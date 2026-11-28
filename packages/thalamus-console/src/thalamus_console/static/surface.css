@@ -117,6 +117,15 @@ body.surface {
   border: 1px solid var(--accent); background: var(--accent); color: #12101f; font: 600 13px var(--ui); }
 .f-done:disabled { cursor: default; }
 .f-saved { margin: 10px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+/* While a reasons panel is open the component holds the page still itself (surface.js
+   OPEN_PANELS), so the browser's own scroll anchoring is off. */
+body.f-panels-open { overflow-anchor: none; }
+/* R6: what a rated item's reasons and note were, under its verdicts, with Edit. */
+.f-said { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; }
+.f-said-t { flex: 1; min-width: 0; margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.f-edit { appearance: none; flex: none; border: 0; background: none; padding: 0 0 0 8px; min-height: 24px; cursor: pointer;
+  color: var(--accent); font: 600 12.5px/1.4 var(--ui); }
 
 /* R2, the finding sheet: a bottom sheet over the page, its body scrolling inside it. */
 body.f-sheet-open { overflow: hidden; }

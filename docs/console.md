@@ -557,7 +557,8 @@ aside, its raw stream in words, and the repository's commits. A finding leads wi
 plain headline and why it matters; tapping it opens all of it in a sheet. Rating one
 (Useful, Not worth it, Incorrect, or whatever verdicts the source serves) saves at once
 and opens a panel of reasons and a note, the same on the board, in the sheet and on the
-run page. On a window 1024 px wide or more the list is a canvas
+run page. Closing the panel any way but **Skip reasons** keeps what was picked, and a
+rated finding shows what you said under its buttons, with **Edit**. On a window 1024 px wide or more the list is a canvas
 instead: the jobs as a graph from sources to the phone, a version lane, and an inspector.
 
 The console knows nothing about that program. It forwards `/api/jobs/<path>` to

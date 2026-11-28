@@ -156,6 +156,7 @@ function errorBox(e) {
 // given in the sheet is the row's verdict when the sheet closes.
 
 const RATING_DRAFTS = new WeakMap();
+document.addEventListener("scroll", () => foldPassed(), true);
 
 function ratingDraft(item) {
   let d = RATING_DRAFTS.get(item);
@@ -198,42 +199,115 @@ async function saveRating(item, body) {
   return item.rating;
 }
 
-// The verdict buttons and, under them, the reasons panel. `repaint` redraws this block
-// only, so a tap does not rebuild the row around it.
+// The verdict buttons and, under them, the reasons panel or, once a rating has reasons
+// or a note, the line saying what was said (R6). `repaint` redraws this block only, so a
+// tap does not rebuild the row around it.
 function ratingBlock(item, set, onRated) {
   const block = h("div.f-rating");
   const d = ratingDraft(item);
   const verdicts = (set && set.verdicts) || [];
   let outside = null;
+  const close = (keep) => closePanel(item, d, set, block, repaint, keep);
   const repaint = () => {
     block.replaceChildren();
-    appendKids(block, ratingKids(item, set, d, verdicts, repaint, onRated));
+    appendKids(block, ratingKids(item, set, d, verdicts, repaint, onRated, close));
+    if (d.open) OPEN_PANELS.add(block); else OPEN_PANELS.delete(block);
+    for (const b of OPEN_PANELS) if (!b.isConnected) OPEN_PANELS.delete(b);
+    document.body.classList.toggle("f-panels-open", OPEN_PANELS.size > 0);
     if (d.open && !outside) {
-      outside = (e) => closeOutside(e, block, () => { resetDraft(item, d); d.open = false; repaint(); });
+      outside = (e) => onOutside(e, block, d, close);
       document.addEventListener("click", outside, true);
     } else if (!d.open && outside) {
       document.removeEventListener("click", outside, true);
       outside = null;
+      PENDING_FOLDS.delete(block);
     }
   };
   repaint();
   return block;
 }
 
-// A tap anywhere outside an open panel closes it as Skip would, so moving on costs no
-// extra tap (designer, 2026-11-28). It runs in the capture phase, before the tap reaches
-// what it was aimed at, and the page is scrolled by however far the closing panel moved
-// that target, so the tap lands where it was aimed and nothing jumps under the thumb.
-function closeOutside(e, block, close) {
-  if (!block.isConnected) { close(); return; }
+// Whether the panel holds picks or a note that differ from what is saved.
+function draftDirty(item, d) {
+  const r = item.rating || {};
+  const saved = new Set(r.reasons || []);
+  if (saved.size !== d.picks.size || Array.from(d.picks).some((id) => !saved.has(id))) return true;
+  return d.note.trim() !== ((r.note || "").trim());
+}
+
+// Every way a panel closes except Skip keeps what was picked: picks or a note are
+// posted as Done would post them; with nothing changed it closes as a skip (designer,
+// 2026-11-28). The panel folds at once and the save follows; a refused save is printed
+// and the picks stay in the draft for the next open.
+async function closePanel(item, d, set, block, repaint, keep) {
+  const save = keep && draftDirty(item, d) && item.rating;
+  if (!save) resetDraft(item, d);
+  d.open = false;
+  keepBelow(block, repaint);
+  if (!save) return;
+  try {
+    const note = d.note.trim();
+    await saveRating(item, { label: item.rating.label, reasons: Array.from(d.picks), note: note || null });
+    resetDraft(item, d);
+  } catch (err) {
+    toast(err.message);
+  }
+  keepBelow(block, repaint);
+}
+
+// A tap outside an open panel (designer, 2026-11-28). On another row's verdict or panel,
+// this panel stays open and folds once it has scrolled fully above the view, so nothing
+// under the thumb moves; anywhere else, nothing was aimed at, so it closes at once. The
+// close runs in the capture phase, before the tap reaches its target, and the page is
+// scrolled by however far the closing panel moved that target where there is room to.
+function onOutside(e, block, d, close) {
+  if (!d.open) return;
+  if (!block.isConnected) { close(true); return; }
   if (block.contains(e.target)) return;
+  if (inRating(e.target)) { PENDING_FOLDS.set(block, () => close(true)); return; }
   const target = e.target && e.target.getBoundingClientRect ? e.target : null;
   const before = target ? target.getBoundingClientRect().top : 0;
-  close();
+  close(true);
   if (target && target.isConnected) {
     const moved = target.getBoundingClientRect().top - before;
     if (moved) scrollerOf(target).scrollBy(0, moved);
   }
+}
+
+function inRating(el) {
+  for (let n = el; n; n = n.parentElement) if (n.classList && n.classList.contains("f-rating")) return true;
+  return false;
+}
+
+// Blocks with a panel open. While any is, the browser's scroll anchoring is off
+// (surface.css): it would otherwise move the page when a second panel opens, which
+// measured 481 px on a 430 px phone with the first panel scrolled half out of view; the
+// component keeps content still itself (onOutside, keepBelow).
+const OPEN_PANELS = new Set();
+
+// Panels waiting to fold until they are out of view above. One capture listener sees
+// the page's scroll and any container's.
+const PENDING_FOLDS = new Map();
+
+function foldPassed() {
+  for (const [block, fold] of PENDING_FOLDS) {
+    if (!block.isConnected) { PENDING_FOLDS.delete(block); continue; }
+    const sc = scrollerOf(block);
+    const top = sc === window ? 0 : sc.getBoundingClientRect().top;
+    if (block.getBoundingClientRect().bottom <= top) { PENDING_FOLDS.delete(block); fold(); }
+  }
+}
+
+// Repaint a block, and when it sits above the view, scroll by however much it changed
+// height, so the content in view stays where it is.
+function keepBelow(block, repaint) {
+  const sc = block.isConnected ? scrollerOf(block) : null;
+  const top = sc && sc !== window ? sc.getBoundingClientRect().top : 0;
+  const r = block.getBoundingClientRect();
+  repaint();
+  if (!sc || r.bottom > top) return;
+  const grew = block.getBoundingClientRect().height - r.height;
+  if (grew) sc.scrollBy(0, grew);
 }
 
 // The element that scrolls `el` into view: its nearest ancestor that scrolls (a desktop
@@ -246,15 +320,27 @@ function scrollerOf(el) {
   return window;
 }
 
-function ratingKids(item, set, d, verdicts, repaint, onRated) {
+// R6: "You said: <reason words joined by ·> · “<note>”", or null for a rating with
+// neither. A reason id the set no longer offers is left out rather than printed raw.
+function saidLine(item, set) {
+  const r = item.rating;
+  if (!r) return null;
+  const words = new Map();
+  for (const v of (set && set.verdicts) || []) for (const x of v.reasons || []) words.set(x.id, x.words);
+  for (const x of (set && set.writing && set.writing.reasons) || []) words.set(x.id, x.words);
+  const parts = (r.reasons || []).map((id) => words.get(id)).filter(Boolean);
+  if (r.note && r.note.trim()) parts.push("“" + r.note.trim() + "”");
+  return parts.length ? "You said: " + parts.join(" · ") : null;
+}
+
+function ratingKids(item, set, d, verdicts, repaint, onRated, close) {
   const current = item.rating ? item.rating.label : null;
+  const reopen = () => { resetDraft(item, d); d.open = true; repaint(); };
   const tap = async (value) => {
     if (d.busy) return;
     if (current === value) {
-      // The saved verdict again: open its reasons to edit, or fold them away.
-      d.open = !d.open;
-      if (!d.open) resetDraft(item, d);
-      repaint();
+      // The lit verdict: reopen its reasons as saved, or fold them away keeping picks.
+      if (d.open) close(true); else reopen();
       return;
     }
     d.busy = true;
@@ -280,13 +366,18 @@ function ratingKids(item, set, d, verdicts, repaint, onRated) {
       }, v.words);
     }));
   const verdict = verdicts.find((v) => v.id === current);
-  if (!d.open || !verdict) return [row];
-  return [row, reasonsPanel(item, set, d, verdict, repaint), set.saved ? h("p.f-saved", set.saved) : null];
+  if (!verdict) return [row];
+  if (!d.open) {
+    const said = saidLine(item, set);
+    return [row, said ? h("div.f-said", h("p.f-said-t", said),
+      h("button.f-edit", { type: "button", onclick: reopen }, "Edit ›")) : null];
+  }
+  return [row, reasonsPanel(item, set, d, verdict, repaint, close), set.saved ? h("p.f-saved", set.saved) : null];
 }
 
 // R5: the verdict's question and reasons, the writing reasons, a note, Skip and Done.
 // A chip toggles in place, so the note keeps its focus and its text.
-function reasonsPanel(item, set, d, verdict, repaint) {
+function reasonsPanel(item, set, d, verdict, repaint, close) {
   const chip = (r) => {
     const el = h("button.f-chip", { type: "button", "aria-pressed": d.picks.has(r.id) ? "true" : "false" }, r.words);
     el.addEventListener("click", () => {
@@ -300,6 +391,7 @@ function reasonsPanel(item, set, d, verdict, repaint) {
     placeholder: noteSet.placeholder || "", "aria-label": noteSet.placeholder || "note" });
   note.value = d.note;
   note.addEventListener("input", () => { d.note = note.value; });
+  // Done posts the reasons as a list even when none is picked: "looked, chose none".
   const done = h("button.f-done", { type: "button", disabled: d.busy, onclick: async () => {
     if (d.busy) return;
     d.busy = true;
@@ -323,7 +415,7 @@ function reasonsPanel(item, set, d, verdict, repaint) {
     (writing.reasons || []).length ? [h("p.f-panel-label", writing.words), h("div.f-chips", writing.reasons.map(chip))] : null,
     note,
     h("div.f-panel-foot",
-      h("button.f-skip", { type: "button", onclick: () => { resetDraft(item, d); d.open = false; repaint(); } }, "Skip reasons"),
+      h("button.f-skip", { type: "button", onclick: () => close(false) }, "Skip reasons"),
       done));
 }
 

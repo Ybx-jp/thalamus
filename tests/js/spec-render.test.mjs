@@ -33,6 +33,7 @@ class El extends Node {
     super();
     this.tagName = tag; this.children = []; this.attrs = {}; this.className = "";
     this.style = { setProperty: (k, v) => { this.style[k] = v; } };
+    this.classList = { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false };
   }
   appendChild(c) { this.children.push(c); return c; }
   replaceChildren(...c) { this.children = c; }
@@ -58,7 +59,8 @@ const constOf = (name, src) => {
 };
 
 const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard",
-  "ratingDraft", "resetDraft", "writingIds", "verdictBody", "saveRating", "ratingBlock", "ratingKids", "reasonsPanel",
+  "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft", "saveRating", "ratingBlock", "draftDirty",
+  "closePanel", "onOutside", "inRating", "keepBelow", "scrollerOf", "saidLine", "ratingKids", "reasonsPanel",
   "sourceLink", "findingSheet"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
@@ -70,7 +72,7 @@ const F = evaluate(
   {
     document, Node, window: {}, location: { hash: "" },
     TONES: constOf("TONES", surface), PALETTE: constOf("PALETTE", surface), MAIN_HUE: constOf("MAIN_HUE", surface),
-    RATING_DRAFTS: new WeakMap(), requestAnimationFrame: () => 0, CANVAS: constOf("CANVAS", jobs), canvasState: constOf("canvasState", jobs),
+    RATING_DRAFTS: new WeakMap(), PENDING_FOLDS: new Map(), OPEN_PANELS: new Set(), requestAnimationFrame: () => 0, CANVAS: constOf("CANVAS", jobs), canvasState: constOf("canvasState", jobs),
     LANE: constOf("LANE", jobs),
     api: async () => ({}), apiPost: async () => ({}), route: () => {}, replayOnHead: () => {},
     setTimeout: () => 0, clearTimeout: () => {},

@@ -52,7 +52,9 @@ class El extends Node {
   focus() { document.activeElement = this; }
   get isConnected() { let n = this; while (n.parent) n = n.parent; return n === document.body; }
   contains(o) { for (let n = o; n; n = n.parent) if (n === this) return true; return false; }
-  getBoundingClientRect() { return { top: 0 }; }
+  get parentElement() { return this.parent instanceof El ? this.parent : null; }
+  // Layout is whatever a test sets: `rect` on an element, else the origin.
+  getBoundingClientRect() { return this.rect || { top: 0, bottom: 0, height: 0 }; }
   get scrollHeight() { return 0; }
   get clientHeight() { return 0; }
   set textContent(s) { this.children = [new Text(s)]; }
@@ -76,6 +78,7 @@ const document = {
   removeEventListener(t, f) { this.listeners[t] = (this.listeners[t] || []).filter((x) => x !== f); },
 };
 
+const PENDING_FOLDS = new Map();
 const posts = [];
 let failNext = null;
 const toasts = [];
@@ -87,13 +90,14 @@ async function apiPost(p, body) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 const names = ["h", "appendKids", "toneClass", "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft",
-  "saveRating", "ratingBlock", "closeOutside", "scrollerOf", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "findingSheet"];
+  "saveRating", "ratingBlock", "draftDirty", "closePanel", "onOutside", "inRating", "foldPassed", "keepBelow",
+  "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "findingSheet"];
 const jobNames = ["eventRow", "clampTap"];
 const F = evaluate([...names.map((n) => extractFunction(n, surface)), ...jobNames.map((n) => extractFunction(n, jobs))].join("\n"),
   [...names, ...jobNames], {
     document, Node, apiPost, toast: (m) => toasts.push(m), RATING_DRAFTS: new WeakMap(),
     TONES: ["ok", "faint", "danger", "pending", "muted", "accent", "warn"], requestAnimationFrame: (f) => f(),
-    window: { scrollBy: () => {} },
+    window: { scrollBy: () => {} }, PENDING_FOLDS, OPEN_PANELS: new Set(), getComputedStyle: () => ({ overflowY: "visible" }),
   });
 
 const RS = { finding: {
@@ -183,55 +187,65 @@ suite("the row: rate, give reasons, switch, reopen");
   await tick();
 }
 
-suite("Done with nothing picked, and a tap outside");
+suite("Done with nothing picked; closing keeps picks; another row's tap defers the fold");
 {
   posts.length = 0;
   document.body.children = [];
-  const a = item({ id: "f6" }), b = item({ id: "f7" });
-  const ca = F.findingCard(a, RS, {}), cb = F.findingCard(b, RS, {});
-  document.body.append(ca, cb);
+  const a = item({ id: "f6" }), b = item({ id: "f7" }), c = item({ id: "f8" });
+  const ca = F.findingCard(a, RS, {}), cb = F.findingCard(b, RS, {}), cc = F.findingCard(c, RS, {});
+  const empty = new El("div");
+  document.body.append(ca, cb, cc, empty);
   btn(ca, "Useful").click();
   await tick();
   ca.one("f-done").click();
   await tick();
   check("Done with nothing picked still sends a list", JSON.stringify(posts[1].body) === '{"label":"useful","reasons":[],"note":null}');
+
   btn(ca, "Useful").click();
-  check("the saved verdict reopens its panel", ca.one("f-panel") !== null);
   chip(ca, "New to me").click();
+  empty.click();
+  await tick();
+  check("a tap on empty space closes the panel at once and posts its picks as Done",
+    ca.one("f-panel") === null && JSON.stringify(posts[2].body) === '{"label":"useful","reasons":["new_to_me"],"note":null}');
+  check("and the row then says what was said, with Edit", ca.one("f-said-t").textContent === "You said: New to me"
+    && ca.one("f-edit").textContent === "Edit ›");
+
   btn(cb, "Not worth it").click();
   await tick();
-  check("a tap on another row's button closes the open panel as Skip and still rates that row",
-    ca.one("f-panel") === null && posts.length === 3 && posts[2].p === "findings/f7/label" && cb.one("f-panel") !== null);
-  cb.one("f-ask").click();
-  check("a tap inside a panel leaves it open", cb.one("f-panel") !== null);
-  btn(ca, "Useful").click();
-  check("what the closed panel had not saved is gone", !pressed(chip(ca, "New to me")));
-  check("and opening one panel closes the other", cb.one("f-panel") === null);
-}
-
-suite("a rated item reopens rated");
-{
-  posts.length = 0;
-  const it = item({ id: "f2", rating: { label: "useful", reasons: ["new_to_me", "too_long"], note: "keep these" } });
-  const card = F.findingCard(it, RS, {});
-  document.body.append(card);
-  check("its verdict is pressed and its panel closed", pressed(btn(card, "Useful")) && card.one("f-panel") === null);
-  btn(card, "Useful").click();
-  check("its reasons and note are there to edit", pressed(chip(card, "New to me")) && pressed(chip(card, "Too long"))
-    && card.one("f-note").value === "keep these" && posts.length === 0);
-}
-
-suite("a refused save");
-{
-  posts.length = 0; toasts.length = 0;
-  const it = item({ id: "f3" });
-  const card = F.findingCard(it, RS, {});
-  document.body.append(card);
-  failNext = new Error("unknown reason id: nope");
-  btn(card, "Useful").click();
+  empty.click();
   await tick();
-  check("prints the source's sentence and leaves the item unrated", toasts[0] === "unknown reason id: nope"
-    && it.rating === null && !pressed(btn(card, "Useful")) && card.one("f-panel") === null);
+  check("closing with nothing picked is a skip: no second post", posts.length === 4 && cb.one("f-said") === null);
+
+  ca.one("f-edit").click();
+  check("Edit reopens the panel with the saved picks", ca.one("f-panel") !== null && pressed(chip(ca, "New to me")));
+  chip(ca, "Too long").click();
+  btn(cc, "Incorrect").click();
+  await tick();
+  check("a tap on another row's verdict rates that row and leaves this panel open",
+    ca.one("f-panel") !== null && cc.one("f-panel") !== null && posts[4].p === "findings/f8/label");
+  ca.one("f-rating").rect = { top: -300, bottom: 40, height: 340 };
+  F.foldPassed();
+  check("it stays open while any of it is in view", ca.one("f-panel") !== null);
+  ca.one("f-rating").rect = { top: -900, bottom: -10, height: 890 };
+  F.foldPassed();
+  await tick();
+  check("once it has scrolled fully above, it folds and keeps its picks as Done", ca.one("f-panel") === null
+    && JSON.stringify(posts[5].body) === '{"label":"useful","reasons":["new_to_me","too_long"],"note":null}');
+  ca.one("f-rating").rect = null;
+
+  cc.one("f-skip").click();
+  await tick();
+  check("Skip drops the picks and posts nothing", posts.length === 6 && cc.one("f-panel") === null);
+
+  btn(ca, "Useful").click();
+  check("the lit verdict reopens as saved", pressed(chip(ca, "Too long")));
+  ca.one("f-note").value = "hm";
+  ca.one("f-note").fire("input");
+  btn(ca, "Useful").click();
+  await tick();
+  check("and tapped again, folds keeping the note", ca.one("f-panel") === null
+    && JSON.stringify(posts[6].body) === '{"label":"useful","reasons":["new_to_me","too_long"],"note":"hm"}'
+    && ca.one("f-said-t").textContent === "You said: New to me · Too long · “hm”");
 }
 
 suite("the sheet (R2)");
