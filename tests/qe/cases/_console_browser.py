@@ -179,6 +179,27 @@ def payload(n: int) -> str:
     )[n % 7]
 
 
+def rating_sets(s) -> dict:
+    """The source's rating words (Ratings), every one of them a display string."""
+    return {"finding": {
+        "verdicts": [{"id": "useful", "words": s(), "ask": s(),
+                      "reasons": [{"id": "r1", "words": s(), "kind": "k"}]},
+                     {"id": "wrong", "words": s(), "ask": s(),
+                      "reasons": [{"id": "r2", "words": s(), "kind": "k"}]}],
+        "writing": {"words": s(), "reasons": [{"id": "w1", "words": s(), "kind": "k"}]},
+        "note": {"placeholder": s(), "max": 1000}, "saved": s()}}
+
+
+def finding_item(s, fid: str, *, rated: bool = False, disputed: bool = False) -> dict:
+    """A Finding as every rating surface draws it. A rated one shows its "You said" line on
+    the row; a disputed one carries a doubt line and opens its sheet on the code terms."""
+    return {"id": fid, "kind": "finding", "meta": s(), "headline": s(), "why": s(),
+            "code": {"title": s(), "observation": s(), "line": s()},
+            "source": {"text": s(), "url": None, "run": "r1"},
+            "rating": {"label": "useful", "reasons": ["r1"], "note": s()} if rated else None,
+            "doubt": {"line": s()} if disputed else None}
+
+
 def jobs_world(S) -> dict:
     """Responses for every screen of the jobs page, each display string from `S(n)`."""
     c = iter(range(10_000))
@@ -219,14 +240,28 @@ def jobs_world(S) -> dict:
                                     "rows": [{"label": s(), "before": s(), "after": s()}],
                                     "checks": [{"label": s(), "passed": True}]},
                            "diff": [diff()]},
-        "runs/r1": {"id": "r1", "title": s(), "job": s(), "status": st(), "line": s(),
+        "runs/r1": {"id": "r1", "title": s(), "job": s(), "replay_of": None, "version": s(),
+                    "status": st(), "line": s(),
                     "tiles": [{"label": s(), "value": s(), "sub": s()}], "events": 3,
-                    "findings": {"heading": s(), "more": 2, "items": [
-                        {"id": "f1", "title": s(), "kind": s(), "label": None},
-                        {"id": "f2", "title": s(),
-                         "rejected": {"word": s(), "line": s()}}]}},
-        "runs/r1/events": {"more": False, "events": [
-            {"seq": 1, "type": s(), "subtype": s(), "text": s()}]},
+                    "replayable": True, "ratings": rating_sets(s),
+                    "findings": {"heading": s(), "more": 2, "hidden": s(), "items": [
+                        finding_item(s, "f1", rated=True, disputed=True),
+                        finding_item(s, "f3"),
+                        # A source on the older shape: drawn through the page's fallback.
+                        {"id": "f4", "title": s(), "observation": s()}],
+                        "set_aside": {"heading": s(), "items": [
+                            {"id": "f2", "headline": s(), "line": s()}]}}},
+        "runs/r1/events": {"heading": s(), "more": False, "events": [
+            {"seq": 1, "last": None, "word": s(), "detail": s(), "tone": None, "raw": s(),
+             "stage": None, "rows": None},
+            {"seq": 2, "last": 3, "word": s(), "detail": s(), "tone": None, "raw": s(),
+             "stage": None, "rows": [
+                 {"seq": 2, "last": None, "word": s(), "detail": s(), "tone": None, "raw": s(),
+                  "stage": None, "rows": None},
+                 {"seq": 3, "last": None, "word": s(), "detail": s(), "tone": None, "raw": s(),
+                  "stage": None, "rows": None}]},
+            # A source on the older shape: drawn through the page's fallback.
+            {"seq": 4, "type": s(), "subtype": s(), "text": s()}]},
         "repo": {"name": s(), "status": st(), "line": s(), "summary": s(), "jobs": 2,
                  "commits": [{"sha": s(), "subject": s(), "line": s(), "tag": s()}]},
         "commits/abc123": {"sha": s(), "subject": s(), "line": s(), "tag": s(), "body": s(),
@@ -268,8 +303,9 @@ def board_world(S) -> dict:
         "table": {"title": s(), "columns": [s(), s()], "rows": [[s(), s()]],
                   "total": [s(), s()], "runs": ["r1"], "foot": s()},
         "tail": {"title": s(), "rows": [{"time": s(), "source": s(), "kind": s()}]},
-        "inbox": {"title": s(), "items": [{"id": "f1", "title": s(), "kind": s(),
-                                           "label": None}]},
+        "inbox": {"foot": s(), "source": None, "more": s(),
+                  "items": [finding_item(s, "f1", rated=True, disputed=True)],
+                  "ratings": rating_sets(s)},
         "control": {"title": s(), "items": [
             {"type": "mute", "scope": "main", "label": s(), "line": s(), "on": True},
             {"type": "run", "job": "j1", "label": s()}]},

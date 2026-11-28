@@ -24,11 +24,19 @@ opens each screen in Chromium and asserts, per screen:
 The pages ship a CSP (`script-src 'self'`) that blocks inline handlers, so (1) alone
 would pass even over an `innerHTML` sink; (2) is what catches the sink. Screens: J1,
 J2, J3, J4, J5 (and its raw event stream), J6, a commit, and D1 at desktop width (the
-graph and version lane). The board case does the same for all eight widget kinds.
+graph and version lane). Three more are reached by a tap, each loaded fresh and judged
+on what the tap brought on screen: J5's finding sheet (drawn on `body`, outside `#main`,
+and opened on the code terms because the finding is disputed), J5's reasons panel, and
+the raw stream's expanded group. The board case does the same for all eight widget
+kinds, and for the inbox's finding sheet. The fixtures are the jobs-source contract's
+shapes (`jobs_source.openapi.json`: Finding, Ratings, EventRow), plus one finding and
+one stream row on the older shape the pages still draw.
 
 **Driven red** by mutating a copy of `jobs.js` so `jobRow` builds its name with
 `innerHTML`: the observer reports the inserted `<img>` / attribute on J1, naming the
-payload tag. Arms with `CONSOLE_UNBUILT_JOBS_PAGE`; the board case with `_BOARD_PAGE`.
+payload tag. The tapped screens, by mutated copies (`QE_CONSOLE_SRC`) that set the
+sheet's doubt line, a reasons chip, or an expanded stream row with `innerHTML`: each is
+reported on its own screen, and the doubt line on the board inbox sheet too. Arms with `CONSOLE_UNBUILT_JOBS_PAGE`; the board case with `_BOARD_PAGE`.
 """
 
 from __future__ import annotations
@@ -52,9 +60,17 @@ _JOBS_ROUTES = (
     ("commit", "#/commit/abc123"),
 )
 
-_DOM_SCAN = """() => {
+# Screens whose strings appear only after a tap: (label, route, what to tap, the element
+# that holds what the tap shows). The finding sheet is drawn outside `#main`, on `body`.
+_JOBS_TAPS = (
+    ("J5 finding sheet", "#/run/r1", (".f-open",), ".f-sheet-root"),
+    ("J5 reasons panel", "#/run/r1", (".f-edit",), "#main"),
+    ("J5 raw stream group", "#/run/r1?view=events", (".j-ev-more",), "#main"),
+)
+
+_DOM_SCAN = """(root) => {
   const bad = [];
-  document.querySelectorAll('#main *').forEach((e) => {
+  document.querySelectorAll(root + ' *').forEach((e) => {
     const t = e.tagName;
     if (['IMG', 'SCRIPT', 'OBJECT', 'EMBED', 'STYLE', 'LINK'].includes(t)) bad.push(e.outerHTML.slice(0, 140));
     else if (t === 'IFRAME' && !e.classList.contains('b-app-frame')) bad.push(e.outerHTML.slice(0, 140));
@@ -68,9 +84,14 @@ _DOM_SCAN = """() => {
 }"""
 
 
-def _screen(page, base: str, where: str, label: str, *, page_path: str, ready: str
-            ) -> Finding | None:
-    """Open one screen, wait for it, and judge it. None = clean and the control held."""
+def _screen(page, base: str, where: str, label: str, *, page_path: str, ready: str,
+            taps: tuple[str, ...] = (), root: str = "#main") -> Finding | None:
+    """Open one screen, wait for it, tap `taps` in order, and judge what `root` holds.
+    None = clean and the control held. A screen reached by a tap is loaded fresh, so a
+    sheet or panel an earlier screen left open is not what is judged, and its control
+    counts only the strings the tap brought on screen."""
+    if taps:
+        page.goto("about:blank")
     page.goto(base + page_path + where)
     deadline = time.monotonic() + 8
     text = ""
@@ -80,9 +101,19 @@ def _screen(page, base: str, where: str, label: str, *, page_path: str, ready: s
             break
         time.sleep(0.15)
     time.sleep(0.4)
-    text = page.inner_text("#main")
+    before: set[str] = set()
+    if taps:
+        before = set(re.findall(r"QX\d+", page.inner_text("#main")))
+        for sel in taps:
+            try:
+                page.click(sel, timeout=4000)
+            except Exception as e:      # noqa: BLE001 - any failure to tap means no verdict
+                return collapsed(f"the {label} screen has no {sel} to tap, so what it opens "
+                                 "was never drawn", f"{page_path}{where}: {type(e).__name__}")
+            time.sleep(0.4)
+    text = page.inner_text(root) if page.query_selector(root) else ""
     executed, inserted = xss_state(page)
-    scan = page.evaluate(_DOM_SCAN)
+    scan = page.evaluate(_DOM_SCAN, root)
     if executed or inserted or scan:
         return finding(
             FailureClass.BOUNDARY_LEAK,
@@ -91,7 +122,7 @@ def _screen(page, base: str, where: str, label: str, *, page_path: str, ready: s
             f"{[i[:140] for i in inserted[:3]]}; DOM scan={scan[:3]}",
             site="packages/thalamus-console/src/thalamus_console/static/"
                  + page_path.lstrip("/").replace(".html", ".js"))
-    tags = set(re.findall(r"QX\d+", text))
+    tags = set(re.findall(r"QX\d+", text)) - before
     if ("<img src=x" not in text and "<script>" not in text) or len(tags) < 2:
         return collapsed(
             f"the {label} screen did not show the hostile strings as visible text, so "
@@ -109,6 +140,11 @@ def run_jobs() -> Finding | None:
                 for label, where in _JOBS_ROUTES:
                     r = _screen(page, rig.base, where, label,
                                 page_path="/jobs.html", ready="QX")
+                    if r:
+                        return r
+                for label, where, taps, root in _JOBS_TAPS:
+                    r = _screen(page, rig.base, where, label, page_path="/jobs.html",
+                                ready="QX", taps=taps, root=root)
                     if r:
                         return r
             # D1: the desktop canvas draws the graph and the version lane.
@@ -140,6 +176,12 @@ def run_board() -> Finding | None:
                                 ready="QX")
                     if r:
                         return r
+            # The inbox's finding sheet, drawn only once a finding is tapped.
+            with browser(rig.base, init_script=XSS_WATCH) as (page, _w):
+                r = _screen(page, rig.base, "", "board inbox sheet", page_path="/board.html",
+                            ready="QX", taps=(".b-inbox .f-open",), root=".f-sheet-root")
+                if r:
+                    return r
     return None
 
 
