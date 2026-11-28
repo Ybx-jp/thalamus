@@ -33,6 +33,7 @@ class El extends Node {
     super();
     this.tagName = tag; this.children = []; this.attrs = {}; this.className = "";
     this.style = { setProperty: (k, v) => { this.style[k] = v; } };
+    this.classList = { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false };
   }
   appendChild(c) { this.children.push(c); return c; }
   replaceChildren(...c) { this.children = c; }
@@ -57,10 +58,13 @@ const constOf = (name, src) => {
   return new Function(`return ${m[1]};`)();
 };
 
-const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard"];
+const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard",
+  "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft", "saveRating", "ratingBlock", "draftDirty",
+  "closePanel", "onOutside", "inRating", "keepBelow", "scrollerOf", "saidLine", "ratingKids", "reasonsPanel",
+  "sourceLink", "longPlainless", "findingSheet", "findingShape"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
-  "findingRow", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
+  "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
   "sharedItem", "commonIndent", "pickJob"];
 const F = evaluate(
   [...surfaceFns.map((n) => extractFunction(n, surface)), ...jobsFns.map((n) => extractFunction(n, jobs))].join("\n"),
@@ -68,7 +72,7 @@ const F = evaluate(
   {
     document, Node, window: {}, location: { hash: "" },
     TONES: constOf("TONES", surface), PALETTE: constOf("PALETTE", surface), MAIN_HUE: constOf("MAIN_HUE", surface),
-    RATINGS: constOf("RATINGS", surface), CANVAS: constOf("CANVAS", jobs), canvasState: constOf("canvasState", jobs),
+    RATING_DRAFTS: new WeakMap(), PENDING_FOLDS: new Map(), OPEN_PANELS: new Set(), requestAnimationFrame: () => 0, CANVAS: constOf("CANVAS", jobs), canvasState: constOf("canvasState", jobs),
     LANE: constOf("LANE", jobs),
     api: async () => ({}), apiPost: async () => ({}), route: () => {}, replayOnHead: () => {},
     setTimeout: () => 0, clearTimeout: () => {},
@@ -81,7 +85,8 @@ function words(obj, out = []) {
   else if (obj && typeof obj === "object") {
     if (typeof obj.word === "string" && typeof obj.tone === "string") out.push(obj.word);
     for (const [k, v] of Object.entries(obj)) {
-      if (["line", "title", "subject", "summary", "heading", "meta", "observation", "hidden"].includes(k) && typeof v === "string") out.push(v);
+      if (["line", "title", "subject", "summary", "heading", "meta", "observation", "hidden", "headline", "why"].includes(k)
+          && typeof v === "string") out.push(v);
       words(v, out);
     }
   }
@@ -103,10 +108,12 @@ const job = example("Job");
 renders("Job (J2)", F.jobView(job, { job: job.id, params: {} }), job, [job.pinned.title, job.pinned.line]);
 renders("History (J3)", F.historyView(example("History"), { job: "weekly-digest", params: {} }, true), example("History"));
 renders("ChangeReceipt (J4)", F.changeView(example("ChangeReceipt")), example("ChangeReceipt"));
-// A run's title is the page header (setChrome), not part of the view; a rejected
-// finding is drawn as its headline and why it was rejected (J5), without the meta line.
-const rejectedMeta = example("Run").findings.items.filter((x) => x.rejected).map((x) => x.meta);
-renders("Run (J5)", F.runView(example("Run")), example("Run"), [example("Run").title, ...rejectedMeta]);
+// A run's title is the page header (setChrome), not part of the view. A finding's code
+// terms and the rating sets' words are drawn in the sheet and the reasons panel, which a
+// tap opens, not in the row.
+const run = example("Run");
+const codeWords = run.findings.items.flatMap((x) => (x.code ? words(x.code) : []));
+renders("Run (J5)", F.runView(run), run, [run.title, ...codeWords, ...words(run.ratings)]);
 renders("Repo (J6)", F.repoView(example("Repo"), true), example("Repo"));
 const graph = example("Graph");
 const g = F.graphView(graph);
@@ -125,7 +132,7 @@ for (const t of specTones) {
 
 suite("board renders the spec's eval example");
 const B = evaluate(extractFunction("evalModel", board) + "\n" + extractFunction("barsModel", board) + "\n" +
-  extractFunction("lineModel", board), ["evalModel"], {});
+  extractFunction("lineModel", board) + "\n" + extractFunction("findingShape", surface), ["evalModel"], {});
 const num = B.evalModel("number", example("Eval"));
 check("a number keeps its value and comparison", num.value === example("Eval").value && num.compare === example("Eval").compare);
 
