@@ -262,6 +262,8 @@ function evalModel(kind, r) {
   };
   const arr = (v) => (Array.isArray(v) ? v : []);
   const str = (v) => (v == null ? "" : String(v));
+  // The chosen scope leaves this widget out (N7 §7): the card hides until it is back.
+  if (res.hidden === true) return Object.assign(base, { hidden: true });
   switch (kind) {
     case "number":
       // `period` names what the value covers ("W47"); the title prints it after the
@@ -283,14 +285,11 @@ function evalModel(kind, r) {
         rows: arr(res.rows).map((x) => ({ time: str(x && x.time), source: str(x && x.source), kind: str(x && x.kind) })),
       });
     case "inbox":
+      // Items are the spec's Finding and go to surface.js's findingCard as sent, with
+      // the rating sets beside them; the card reads only the fields it draws.
       return Object.assign(base, {
-        items: arr(res.items).filter((x) => x && typeof x === "object").map((x) => ({
-          id: str(x.id), meta: str(x.meta), title: x.title ? str(x.title) : null, observation: str(x.observation),
-          source: x.source && typeof x.source === "object" && x.source.text
-            ? { text: str(x.source.text), url: x.source.url ? str(x.source.url) : null,
-                run: x.source.run ? str(x.source.run) : null } : null,
-          label: x.label ? str(x.label) : null,
-        })),
+        items: arr(res.items).filter((x) => x && typeof x === "object" && x.id != null && x.headline),
+        ratings: res.ratings && typeof res.ratings === "object" ? res.ratings : null,
         more: res.more ? str(res.more) : null,
       });
     case "control":
@@ -616,7 +615,9 @@ function layoutGrid(grid) {
     card.style.setProperty("--pw", spans[w.id]);
     card.style.order = order.indexOf(w.id);
     card.classList.toggle("sel", editing() && S.selected === w.id);
-    if (card._slots) paintFoot(card._slots, w, S.results.get(w.id));
+    const m = S.results.get(w.id);
+    if (m && m.hidden) fillCard(card, w, m);
+    if (card._slots) paintFoot(card._slots, w, m);
     card.querySelectorAll(".b-tools").forEach((t) => t.remove());
     if (editing() && S.selected === w.id) card.appendChild(toolsFor(w));
   }
@@ -677,9 +678,30 @@ function fillCard(card, w, model) {
   s.title.textContent = titleText;
   s.handle.setAttribute("aria-label", "Move " + titleText);
   const frame = s.body.querySelector(":scope > iframe.b-app-frame");
-  const keep = w.kind === "app" && frame && model && !model.error && frame.dataset.app === model.app;
+  const keep = (w.kind === "app" && frame && model && !model.error && frame.dataset.app === model.app)
+    || (model && model.hidden && !editing());
   if (!keep) s.body.replaceChildren(...[].concat(cardBody(w, model)).filter((x) => x != null));
   paintFoot(s, w, model);
+  card.hidden = !!(model && model.hidden) && !editing();
+  paintScopeEmpty();
+}
+
+// N7 §7: when the chosen scope leaves every widget out, the board says so and offers
+// the edit that adds one, instead of showing an empty grid.
+function paintScopeEmpty() {
+  const grid = mainEl.querySelector(".b-grid");
+  if (!grid) return;
+  const ws = live();
+  const empty = !editing() && S.scope !== "all" && ws.length > 0
+    && ws.every((w) => { const m = S.results.get(w.id); return m && m.hidden; });
+  let el = mainEl.querySelector(".b-scope-empty");
+  if (!empty) { if (el) el.remove(); return; }
+  if (!el) {
+    el = h("div.b-scope-empty");
+    mainEl.insertBefore(el, grid);
+  }
+  el.replaceChildren(h("p.b-scope-empty-t", "Nothing on the board for " + S.scope + "."),
+    h("button.s-link.b-scope-empty-a", { type: "button", onclick: () => startEditing() }, "Edit to add one ›"));
 }
 
 // The footer alone, repainted whenever edit mode turns on or off: the body is left as it
@@ -712,6 +734,7 @@ function cardBody(w, m) {
   if (!m) return h("div.b-wait.muted", "…");
   if (m.error) return h("div.b-wid-err", "could not evaluate · " + m.error);
   if (m.unknown) return h("div.muted", "this page cannot draw a “" + w.kind + "” widget");
+  if (m.hidden) return h("div.muted.b-none", "hidden while the scope is " + S.scope);
   switch (w.kind) {
     case "number": return numberBody(m);
     case "series": return m.chart === "line" ? lineBody(m.line) : barsBody(m.bars);
@@ -792,14 +815,15 @@ function tailBody(m) {
     h("span", r.time), h("span", r.source), h("span", r.kind))));
 }
 
-// B1's "Rate what jobs found": a caption, then each finding as surface.js's findingCard.
-// "evidence ›" opens the run on the jobs page, where the finding sits among what its run
-// read and spent.
+// R1's "Rate what jobs found": a caption, then each finding as surface.js's findingCard.
+// Its source link is in the sheet a row opens; an "evidence ›" there opens the run on the
+// jobs page, where the finding sits among what its run read and spent. A rated row stays
+// until the next evaluation, so its reasons panel has somewhere to open.
 function inboxBody(w, m) {
-  const cap = h("div.b-inbox-cap", "Your ratings tune what each job reports.");
+  const cap = h("div.b-inbox-cap", "Tap one to read all of it. Your ratings tune what each job reports.");
   if (!m.items.length) return [cap, h("div.muted.b-none", "nothing left to rate")];
   return [cap, h("div.b-inbox", m.items.map((it) =>
-    findingCard(it, (run) => "jobs.html#/run/" + encodeURIComponent(run))))];
+    findingCard(it, m.ratings, { runHref: (run) => "jobs.html#/run/" + encodeURIComponent(run) })))];
 }
 
 function controlBody(w, m) {

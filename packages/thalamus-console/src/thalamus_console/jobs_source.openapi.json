@@ -752,43 +752,111 @@
           }
          ],
          "findings": {
-          "heading": "findings · 2 kept · 1 rejected",
+          "heading": "findings · 1 kept · 1 set aside",
           "more": 0,
           "items": [
            {
             "id": "f1",
-            "meta": "market vocabulary · supported",
-            "title": "A finding",
-            "observation": "Seen in three postings this week; the collector reads none of them.",
-            "source": {
-             "text": "evidence",
-             "url": null,
-             "run": "a1b2c3d4"
-            },
-            "label": "useful",
-            "rejected": null
-           },
-           {
-            "id": "f2",
-            "meta": "belief to update · supported",
-            "title": "A rejected finding",
-            "observation": "Seen in three postings this week; the collector reads none of them.",
-            "source": {
-             "text": "evidence",
-             "url": null,
-             "run": "a1b2c3d4"
-            },
-            "label": null,
-            "rejected": {
-             "word": "rejected · numbers not in the input",
+            "kind": "finding",
+            "meta": "qe bug",
+            "headline": "Two tool calls with the same id: the second silently replaces the first",
+            "why": "When thalamus reads a Cursor session, it files each tool call under its id. If two calls share one, the first is lost.",
+            "code": {
+             "title": "cursor_store keys tool calls by id alone",
+             "observation": "store_tool_call overwrites on a repeated id.",
              "line": null
+            },
+            "source": {
+             "text": "issue #433",
+             "url": "https://github.com/Ybx-jp/thalamus/issues/433",
+             "run": null
+            },
+            "rating": {
+             "label": "not_useful",
+             "reasons": [
+              "too_minor",
+              "didnt_understand"
+             ],
+             "note": null
             }
            }
           ],
-          "hidden": "1 finding without a readable title isn't shown"
+          "hidden": "1 finding without a readable title isn't shown",
+          "set_aside": {
+           "heading": "set aside · not filed, kept as candidates",
+           "items": [
+            {
+             "id": "f2",
+             "headline": "A session id with wildcard characters can open another session's file",
+             "line": "Nothing in the repository says it should work differently, so qe couldn't show it's a defect."
+            }
+           ]
+          }
          },
          "events": 162,
-         "replayable": true
+         "replayable": true,
+         "ratings": {
+          "finding": {
+           "verdicts": [
+            {
+             "id": "useful",
+             "words": "Useful",
+             "ask": "What made it useful? Pick any.",
+             "reasons": [
+              {
+               "id": "new_to_me",
+               "words": "New to me",
+               "kind": "fit"
+              },
+              {
+               "id": "will_act",
+               "words": "I'll act on it",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "not_useful",
+             "words": "Not worth it",
+             "ask": "Why isn't it worth it? Pick any.",
+             "reasons": [
+              {
+               "id": "too_minor",
+               "words": "Too minor",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "wrong",
+             "words": "Incorrect",
+             "ask": "What's wrong with it? Pick any.",
+             "reasons": [
+              {
+               "id": "facts_wrong",
+               "words": "Facts are wrong",
+               "kind": "fit"
+              }
+             ]
+            }
+           ],
+           "writing": {
+            "words": "About the writing",
+            "reasons": [
+             {
+              "id": "didnt_understand",
+              "words": "Didn't understand it",
+              "kind": "writing"
+             }
+            ]
+           },
+           "note": {
+            "placeholder": "Anything else? Say it in your own words (optional)",
+            "max": 1000
+           },
+           "saved": "The rating saved when you tapped it. Reasons and notes are extra."
+          }
+         }
         }
        }
       },
@@ -859,13 +927,58 @@
          "$ref": "#/components/schemas/Events"
         },
         "example": {
+         "heading": "Resume library check · Nov 23 22:05 · 4 events",
          "events": [
           {
            "seq": 0,
-           "type": "system",
-           "subtype": "init",
+           "last": null,
+           "word": "started",
+           "detail": "no tools for this job",
+           "tone": null,
+           "raw": "system/init",
            "stage": "draft",
-           "text": "session started"
+           "rows": null
+          },
+          {
+           "seq": 1,
+           "last": 2,
+           "word": "thinking",
+           "detail": "2 progress updates",
+           "tone": null,
+           "raw": "system/thinking_tokens",
+           "stage": "draft",
+           "rows": [
+            {
+             "seq": 1,
+             "last": null,
+             "word": "thinking",
+             "detail": "120 tokens",
+             "tone": null,
+             "raw": "system/thinking_tokens",
+             "stage": "draft",
+             "rows": null
+            },
+            {
+             "seq": 2,
+             "last": null,
+             "word": "thinking",
+             "detail": "240 tokens",
+             "tone": null,
+             "raw": "system/thinking_tokens",
+             "stage": "draft",
+             "rows": null
+            }
+           ]
+          },
+          {
+           "seq": 3,
+           "last": null,
+           "word": "usage",
+           "detail": "limit reached, resets 14:30",
+           "tone": "warn",
+           "raw": "rate_limit_event",
+           "stage": "draft",
+           "rows": null
           }
          ],
          "more": false
@@ -1652,7 +1765,7 @@
   "/findings/{finding}/label": {
    "post": {
     "operationId": "labelFinding",
-    "summary": "Label a finding",
+    "summary": "Rate a finding",
     "parameters": [
      {
       "name": "finding",
@@ -1677,18 +1790,25 @@
           "ok": {
            "const": true
           },
-          "label": {
-           "$ref": "#/components/schemas/Label"
+          "rating": {
+           "$ref": "#/components/schemas/Rating"
           }
          },
          "required": [
           "ok",
-          "label"
+          "rating"
          ]
         },
         "example": {
          "ok": true,
-         "label": "useful"
+         "rating": {
+          "label": "not_useful",
+          "reasons": [
+           "too_minor",
+           "didnt_understand"
+          ],
+          "note": null
+         }
         }
        }
       }
@@ -1716,14 +1836,38 @@
         "properties": {
          "label": {
           "$ref": "#/components/schemas/Label"
+         },
+         "reasons": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          },
+          "description": "Ids from the verdict's reasons or the writing reasons. Sent by Done only, as a list even when empty; a verdict tap leaves it out and the source stores no reasons."
+         },
+         "note": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 1000
+           },
+           {
+            "type": "null"
+           }
+          ]
          }
         },
         "required": [
          "label"
-        ]
+        ],
+        "description": "The whole rating: each POST is a new feedback row and the newest wins. A verdict tap sends the label alone; Done sends the label, the reasons and the note."
        },
        "example": {
-        "label": "useful"
+        "label": "not_useful",
+        "reasons": [
+         "too_minor",
+         "didnt_understand"
+        ],
+        "note": null
        }
       }
      }
@@ -2347,9 +2491,10 @@
      "danger",
      "pending",
      "muted",
-     "accent"
+     "accent",
+     "warn"
     ],
-    "description": "The colour a word is printed in. It only ever repeats the word beside it. ok: a run or stage that produced output (a stage's dot, a history cell); the words say what it produced. faint: a run that skipped. danger: a failure. pending: running, or changed and not yet re-run. muted: a neutral fact with no status, such as when a run last ran, what it produced, or that it found nothing. accent: the console's own emphasis, for a tagged commit or the next run. A new tone is a design decision: it is added here only after the designer assigns it a meaning. A page shown a tone it does not know prints the word muted."
+    "description": "The colour a word is printed in. It only ever repeats the word beside it. ok: a run or stage that produced output (a stage's dot, a history cell); the words say what it produced. faint: a run that skipped. danger: a failure. pending: running, or changed and not yet re-run. muted: a neutral fact with no status, such as when a run last ran, what it produced, or that it found nothing. accent: the console's own emphasis, for a tagged commit or the next run. warn: a limit the run reached, such as a rate-limit event the source reports as not allowed (designer N7 §5). A new tone is a design decision: it is added here only after the designer assigns it a meaning. A page shown a tone it does not know prints the word muted."
    },
    "Status": {
     "type": "object",
@@ -3859,24 +4004,72 @@
      "id": {
       "type": "string"
      },
+     "kind": {
+      "const": "finding"
+     },
      "meta": {
       "type": "string",
       "description": "\"<job> · <kind> · <verdict>\" in the job's declared words; J5 leaves the job out. Printed as text."
      },
-     "title": {
+     "headline": {
+      "type": "string",
+      "description": "The finding's plain headline: its plain block's headline, else the title the job wrote, else the observation. Never empty. Printed as text; a row clamps it to two lines."
+     },
+     "why": {
       "anyOf": [
        {
         "type": "string",
-        "description": "The one-line title the job wrote, or null when it writes none."
+        "description": "Why it matters, in full: the plain block's why, else the observation. Null when the headline already is the observation. A row clamps it to two lines and the finding sheet prints it whole. Printed as text."
        },
        {
         "type": "null"
        }
       ]
      },
-     "observation": {
-      "type": "string",
-      "description": "What the job observed, as prose: never empty and never a stored JSON document. The body under a title; with no title, the headline. A finding with neither a title nor a prose observation is not sent at all. Printed as text."
+     "code": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "title": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "Display text the source composed for this place. Printed as text."
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "observation": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         },
+         "line": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "A mono line under \"What it found, in code terms\" (\"authoring.render_entry · 333a693\"), or null."
+           },
+           {
+            "type": "null"
+           }
+          ]
+         }
+        },
+        "required": [
+         "title",
+         "observation",
+         "line"
+        ],
+        "description": "The technical title and observation, under the sheet's \"What it found, in code terms\". Null when there is no plain block, since `why` is then already the technical text."
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "source": {
       "anyOf": [
@@ -3888,42 +4081,10 @@
        }
       ]
      },
-     "label": {
+     "rating": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/Label"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "rejected": {
-      "anyOf": [
-       {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "word": {
-          "type": "string",
-          "description": "Display text the source composed for this place. Printed as text."
-         },
-         "line": {
-          "anyOf": [
-           {
-            "type": "string",
-            "description": "Display text the source composed for this place. Printed as text."
-           },
-           {
-            "type": "null"
-           }
-          ]
-         }
-        },
-        "required": [
-         "word",
-         "line"
-        ]
+        "$ref": "#/components/schemas/Rating"
        },
        {
         "type": "null"
@@ -3933,13 +4094,15 @@
     },
     "required": [
      "id",
+     "kind",
      "meta",
-     "title",
-     "observation",
+     "headline",
+     "why",
+     "code",
      "source",
-     "label",
-     "rejected"
-    ]
+     "rating"
+    ],
+    "description": "A finding as every rating surface draws it (board inbox, finding sheet, run page): plain words first."
    },
    "Run": {
     "type": "object",
@@ -4030,7 +4193,8 @@
         "type": "array",
         "items": {
          "$ref": "#/components/schemas/Finding"
-        }
+        },
+        "description": "The kept findings."
        },
        "more": {
         "type": "integer",
@@ -4046,13 +4210,61 @@
           "type": "null"
          }
         ]
+       },
+       "set_aside": {
+        "anyOf": [
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "heading": {
+            "type": "string",
+            "description": "Display text the source composed for this place. Printed as text."
+           },
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "additionalProperties": false,
+             "properties": {
+              "id": {
+               "type": "string"
+              },
+              "headline": {
+               "type": "string",
+               "description": "As Finding.headline."
+              },
+              "line": {
+               "type": "string",
+               "description": "Why it was set aside, one plain sentence per failed check joined with \"; \". Printed as text."
+              }
+             },
+             "required": [
+              "id",
+              "headline",
+              "line"
+             ]
+            }
+           }
+          },
+          "required": [
+           "heading",
+           "items"
+          ],
+          "description": "Findings the job's checks set aside: kept as candidates, never filed, never rated."
+         },
+         {
+          "type": "null"
+         }
+        ]
        }
       },
       "required": [
        "heading",
        "items",
        "more",
-       "hidden"
+       "hidden",
+       "set_aside"
       ]
      },
      "events": {
@@ -4061,6 +4273,9 @@
      },
      "replayable": {
       "type": "boolean"
+     },
+     "ratings": {
+      "$ref": "#/components/schemas/Ratings"
      }
     },
     "required": [
@@ -4074,7 +4289,8 @@
      "tiles",
      "findings",
      "events",
-     "replayable"
+     "replayable",
+     "ratings"
     ],
     "description": "J5.",
     "examples": [
@@ -4095,43 +4311,111 @@
        }
       ],
       "findings": {
-       "heading": "findings · 2 kept · 1 rejected",
+       "heading": "findings · 1 kept · 1 set aside",
        "more": 0,
        "items": [
         {
          "id": "f1",
-         "meta": "market vocabulary · supported",
-         "title": "A finding",
-         "observation": "Seen in three postings this week; the collector reads none of them.",
-         "source": {
-          "text": "evidence",
-          "url": null,
-          "run": "a1b2c3d4"
-         },
-         "label": "useful",
-         "rejected": null
-        },
-        {
-         "id": "f2",
-         "meta": "belief to update · supported",
-         "title": "A rejected finding",
-         "observation": "Seen in three postings this week; the collector reads none of them.",
-         "source": {
-          "text": "evidence",
-          "url": null,
-          "run": "a1b2c3d4"
-         },
-         "label": null,
-         "rejected": {
-          "word": "rejected · numbers not in the input",
+         "kind": "finding",
+         "meta": "qe bug",
+         "headline": "Two tool calls with the same id: the second silently replaces the first",
+         "why": "When thalamus reads a Cursor session, it files each tool call under its id. If two calls share one, the first is lost.",
+         "code": {
+          "title": "cursor_store keys tool calls by id alone",
+          "observation": "store_tool_call overwrites on a repeated id.",
           "line": null
+         },
+         "source": {
+          "text": "issue #433",
+          "url": "https://github.com/Ybx-jp/thalamus/issues/433",
+          "run": null
+         },
+         "rating": {
+          "label": "not_useful",
+          "reasons": [
+           "too_minor",
+           "didnt_understand"
+          ],
+          "note": null
          }
         }
        ],
-       "hidden": "1 finding without a readable title isn't shown"
+       "hidden": "1 finding without a readable title isn't shown",
+       "set_aside": {
+        "heading": "set aside · not filed, kept as candidates",
+        "items": [
+         {
+          "id": "f2",
+          "headline": "A session id with wildcard characters can open another session's file",
+          "line": "Nothing in the repository says it should work differently, so qe couldn't show it's a defect."
+         }
+        ]
+       }
       },
       "events": 162,
-      "replayable": true
+      "replayable": true,
+      "ratings": {
+       "finding": {
+        "verdicts": [
+         {
+          "id": "useful",
+          "words": "Useful",
+          "ask": "What made it useful? Pick any.",
+          "reasons": [
+           {
+            "id": "new_to_me",
+            "words": "New to me",
+            "kind": "fit"
+           },
+           {
+            "id": "will_act",
+            "words": "I'll act on it",
+            "kind": "fit"
+           }
+          ]
+         },
+         {
+          "id": "not_useful",
+          "words": "Not worth it",
+          "ask": "Why isn't it worth it? Pick any.",
+          "reasons": [
+           {
+            "id": "too_minor",
+            "words": "Too minor",
+            "kind": "fit"
+           }
+          ]
+         },
+         {
+          "id": "wrong",
+          "words": "Incorrect",
+          "ask": "What's wrong with it? Pick any.",
+          "reasons": [
+           {
+            "id": "facts_wrong",
+            "words": "Facts are wrong",
+            "kind": "fit"
+           }
+          ]
+         }
+        ],
+        "writing": {
+         "words": "About the writing",
+         "reasons": [
+          {
+           "id": "didnt_understand",
+           "words": "Didn't understand it",
+           "kind": "writing"
+          }
+         ]
+        },
+        "note": {
+         "placeholder": "Anything else? Say it in your own words (optional)",
+         "max": 1000
+        },
+        "saved": "The rating saved when you tapped it. Reasons and notes are extra."
+       }
+      }
      }
     ]
    },
@@ -4143,65 +4427,83 @@
       "type": "array",
       "maxItems": 200,
       "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "seq": {
-         "type": "integer"
-        },
-        "type": {
-         "type": "string"
-        },
-        "subtype": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
-        },
-        "stage": {
-         "anyOf": [
-          {
-           "type": "string"
-          },
-          {
-           "type": "null"
-          }
-         ]
-        },
-        "text": {
-         "type": "string",
-         "description": "One line. Raw model output: printed as text."
-        }
-       },
-       "required": [
-        "seq",
-        "type",
-        "subtype",
-        "text"
-       ]
+       "$ref": "#/components/schemas/EventRow"
       }
      },
      "more": {
       "type": "boolean"
+     },
+     "heading": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "\"Resume library check · Nov 23 22:05 · 27 events\" on the first page, or null."
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
+     "heading",
      "events",
      "more"
     ],
     "examples": [
      {
+      "heading": "Resume library check · Nov 23 22:05 · 4 events",
       "events": [
        {
         "seq": 0,
-        "type": "system",
-        "subtype": "init",
+        "last": null,
+        "word": "started",
+        "detail": "no tools for this job",
+        "tone": null,
+        "raw": "system/init",
         "stage": "draft",
-        "text": "session started"
+        "rows": null
+       },
+       {
+        "seq": 1,
+        "last": 2,
+        "word": "thinking",
+        "detail": "2 progress updates",
+        "tone": null,
+        "raw": "system/thinking_tokens",
+        "stage": "draft",
+        "rows": [
+         {
+          "seq": 1,
+          "last": null,
+          "word": "thinking",
+          "detail": "120 tokens",
+          "tone": null,
+          "raw": "system/thinking_tokens",
+          "stage": "draft",
+          "rows": null
+         },
+         {
+          "seq": 2,
+          "last": null,
+          "word": "thinking",
+          "detail": "240 tokens",
+          "tone": null,
+          "raw": "system/thinking_tokens",
+          "stage": "draft",
+          "rows": null
+         }
+        ]
+       },
+       {
+        "seq": 3,
+        "last": null,
+        "word": "usage",
+        "detail": "limit reached, resets 14:30",
+        "tone": "warn",
+        "raw": "rate_limit_event",
+        "stage": "draft",
+        "rows": null
        }
       ],
       "more": false
@@ -5537,60 +5839,7 @@
        "items": {
         "type": "array",
         "items": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "id": {
-           "type": "string"
-          },
-          "meta": {
-           "type": "string",
-           "description": "\"<job> · <kind> · <verdict>\" in the job's declared words; J5 leaves the job out. Printed as text."
-          },
-          "title": {
-           "anyOf": [
-            {
-             "type": "string",
-             "description": "The one-line title the job wrote, or null when it writes none."
-            },
-            {
-             "type": "null"
-            }
-           ]
-          },
-          "observation": {
-           "type": "string",
-           "description": "What the job observed, as prose: never empty and never a stored JSON document. The body under a title; with no title, the headline. A finding with neither a title nor a prose observation is not sent at all. Printed as text."
-          },
-          "source": {
-           "anyOf": [
-            {
-             "$ref": "#/components/schemas/FindingSource"
-            },
-            {
-             "type": "null"
-            }
-           ]
-          },
-          "label": {
-           "anyOf": [
-            {
-             "$ref": "#/components/schemas/Label"
-            },
-            {
-             "type": "null"
-            }
-           ]
-          }
-         },
-         "required": [
-          "id",
-          "meta",
-          "title",
-          "observation",
-          "source",
-          "label"
-         ]
+         "$ref": "#/components/schemas/Finding"
         }
        },
        "foot": {
@@ -5617,15 +5866,19 @@
           "type": "null"
          }
         ]
+       },
+       "ratings": {
+        "$ref": "#/components/schemas/Ratings"
        }
       },
       "required": [
        "items",
+       "ratings",
        "foot",
        "source",
        "more"
       ],
-      "description": "inbox: kept findings with no rating yet, worded as Finding is"
+      "description": "inbox: kept findings with no rating yet, as Finding, and the rating sets they take"
      },
      {
       "type": "object",
@@ -5722,6 +5975,19 @@
        "tile"
       ],
       "description": "app"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "hidden": {
+        "const": true
+       }
+      },
+      "required": [
+       "hidden"
+      ],
+      "description": "hidden: the widget's source does not belong to the chosen scope, so the board leaves it out"
      }
     ],
     "description": "What a widget shows, composed.",
@@ -6340,6 +6606,264 @@
      "text",
      "job"
     ]
+   },
+   "Rating": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "label": {
+      "$ref": "#/components/schemas/Label"
+     },
+     "reasons": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Reason ids from the item kind's RatingSet, as Done saved them; [] when Done was tapped with none picked, null when only a verdict was tapped."
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000,
+        "description": "The operator's own words. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "label",
+     "reasons",
+     "note"
+    ],
+    "description": "The newest rating of an item: a verdict, the reasons picked for it, and a note. A verdict tap saves the verdict alone; the reasons panel's Done saves all three."
+   },
+   "RatingSet": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "verdicts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "$ref": "#/components/schemas/Label"
+        },
+        "words": {
+         "type": "string",
+         "description": "The button's word (\"Not worth it\"). Printed as text."
+        },
+        "ask": {
+         "type": "string",
+         "description": "The reasons panel's question for this verdict (\"Why isn't it worth it? Pick any.\"). Printed as text."
+        },
+        "reasons": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "words": {
+            "type": "string",
+            "description": "Display text the source composed for this place. Printed as text."
+           },
+           "kind": {
+            "type": "string",
+            "description": "What the reason is about, for the source's reports. The page does not read it."
+           }
+          },
+          "required": [
+           "id",
+           "words",
+           "kind"
+          ]
+         }
+        }
+       },
+       "required": [
+        "id",
+        "words",
+        "ask",
+        "reasons"
+       ]
+      }
+     },
+     "writing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "words": {
+        "type": "string",
+        "description": "The heading over the writing reasons (\"About the writing\"). Printed as text."
+       },
+       "reasons": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "words": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "kind": {
+           "type": "string",
+           "description": "What the reason is about, for the source's reports. The page does not read it."
+          }
+         },
+         "required": [
+          "id",
+          "words",
+          "kind"
+         ]
+        }
+       }
+      },
+      "required": [
+       "words",
+       "reasons"
+      ]
+     },
+     "note": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "placeholder": {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       "max": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 1000
+       }
+      },
+      "required": [
+       "placeholder",
+       "max"
+      ]
+     },
+     "saved": {
+      "type": "string",
+      "description": "The line under the reasons panel, saying the verdict is already stored. Printed as text."
+     }
+    },
+    "required": [
+     "verdicts",
+     "writing",
+     "note",
+     "saved"
+    ],
+    "description": "The verdicts an item kind takes and the reasons each offers, served as data so a set changes without a console release. The verdict buttons are drawn from `verdicts` in order. Switching verdict keeps the writing reasons and the note in the panel and clears the verdict's own reasons (designer N7 §2); Done saves them."
+   },
+   "Ratings": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "finding": {
+      "$ref": "#/components/schemas/RatingSet"
+     }
+    },
+    "required": [
+     "finding"
+    ],
+    "description": "Rating sets keyed by item kind."
+   },
+   "EventRow": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "seq": {
+      "type": "integer"
+     },
+     "last": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "description": "The last seq a collapsed row covers (\"4–23\"), or null for one event."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "word": {
+      "type": "string",
+      "description": "What the event was, in a word (\"thinking\", \"usage\"). Printed as text."
+     },
+     "detail": {
+      "type": "string",
+      "description": "The event in words; for an assistant's text, the text whole. Raw model output: printed as text."
+     },
+     "tone": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Tone"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "raw": {
+      "type": "string",
+      "description": "The stream's own type, \"type/subtype\" or \"type\", printed in mono under the word."
+     },
+     "stage": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rows": {
+      "anyOf": [
+       {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/EventRow"
+        },
+        "description": "A collapsed row's events, each as its own row; the page expands them in place."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "seq",
+     "last",
+     "word",
+     "detail",
+     "tone",
+     "raw",
+     "stage",
+     "rows"
+    ],
+    "description": "One row of the raw stream."
    }
   },
   "responses": {

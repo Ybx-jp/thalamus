@@ -114,17 +114,20 @@ suite("board — eval result to render model");
   const t = F.evalModel("tail", { rows: [{ time: "10:55", source: "usage", kind: "app_resumed", app: "com.example" }] });
   check("the tail keeps time, source and kind and drops everything else",
     JSON.stringify(t.rows[0]) === '{"time":"10:55","source":"usage","kind":"app_resumed"}');
-  const i = F.evalModel("inbox", { more: "3 more to rate", items: [
-    { id: "f1", meta: "Career discovery · blind spot · still open", title: "t", observation: "o", label: "useful",
-      source: { text: "evidence", url: null, run: "r1" } },
-    { id: "f2", meta: "Resume library check · entry out of date", title: null, observation: "only an observation",
-      source: { text: "pull #359", url: "https://example.com/o/r/pull/359", run: null } }, null] });
-  check("inbox items keep their rating or null", i.items[0].label === "useful" && i.items[1].label === null);
-  check("an inbox item keeps meta, title, observation and source verbatim", i.items[0].meta === "Career discovery · blind spot · still open"
-    && i.items[0].title === "t" && i.items[0].source.run === "r1" && i.items[1].source.url.endsWith("/pull/359"));
-  check("an untitled finding keeps a null title, so its observation is the headline", i.items[1].title === null
-    && i.items[1].observation === "only an observation");
-  check("a malformed item is dropped", i.items.length === 2);
+  const RS = { finding: { verdicts: [{ id: "useful", words: "Useful", ask: "?", reasons: [] }],
+    writing: { words: "About the writing", reasons: [] }, note: { placeholder: "", max: 1000 }, saved: "saved" } };
+  const i = F.evalModel("inbox", { more: "3 more to rate", ratings: RS, items: [
+    { id: "f1", kind: "finding", meta: "Career discovery · blind spot · still open", headline: "h", why: "w", code: null,
+      source: { text: "evidence", url: null, run: "r1" }, rating: { label: "useful", reasons: ["new_to_me"], note: null } },
+    { id: "f2", kind: "finding", meta: "Resume library check · entry out of date", headline: "only an observation", why: null,
+      code: null, source: { text: "pull #359", url: "https://example.com/o/r/pull/359", run: null }, rating: null },
+    null, { id: "f3", meta: "no headline" }] });
+  check("inbox items reach findingCard as the source sent them", i.items[0].rating.reasons[0] === "new_to_me"
+    && i.items[1].rating === null && i.items[1].why === null && i.items[1].source.url.endsWith("/pull/359"));
+  check("the inbox carries the rating sets beside its items", i.ratings === RS);
+  check("an item that is not an object, or has no headline, is dropped", i.items.length === 2);
+  check("a widget the scope leaves out is hidden, with nothing else", F.evalModel("inbox", { hidden: true }).hidden === true
+    && F.evalModel("app", { hidden: true }).app === undefined && F.evalModel("number", { value: "3" }).hidden === undefined);
   check("the inbox keeps how many are left to rate", i.more === "3 more to rate");
   const c = F.evalModel("control", { items: [{ type: "mute", scope: "career", label: "career notifications", line: "muted until Dec 7", on: false },
     { type: "run", job: "chess-weekly-review", label: "Run chess review now" },

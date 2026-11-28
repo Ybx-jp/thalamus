@@ -37,5 +37,3 @@ none
 ## Verdicts
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
-- docs/console.md · standing · cites-as-live
