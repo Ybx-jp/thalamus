@@ -449,6 +449,13 @@ function findingCard(item, ratings, opts) {
   return card;
 }
 
+// A finding with no plain block whose headline is a long observation rather than a
+// title: the sheet sets it as body text, not as a six-line heading (designer, 2026-11-28).
+// `code` is sent exactly when a plain block exists.
+function longPlainless(item) {
+  return !item.code && String(item.headline || "").length > 140;
+}
+
 // R2: the finding whole. Why it matters in full; the technical title and observation
 // behind "What it found, in code terms" when there is a plain block (without one, `why`
 // already is the technical text and the source sends no `code`); the source link; and
@@ -489,7 +496,7 @@ function findingSheet(item, ratings, opts, onClose) {
       h("div.f-grab", { "aria-hidden": "true" }),
       h("div.f-sheet-b",
         h("div.f-sheet-top", h("span.f-meta", item.meta || ""), closeBtn),
-        h("h2.f-sheet-h", item.headline),
+        h("h2.f-sheet-h" + (longPlainless(item) ? ".long" : ""), item.headline),
         item.why ? [h("p.s-label.f-sheet-l", "Why it matters"), h("p.f-sheet-why", item.why)] : null,
         code || item.source ? h("div.f-sheet-hr") : null,
         codeBox,

@@ -143,6 +143,7 @@ body.f-sheet-open { overflow: hidden; }
 .f-close { appearance: none; border: 0; background: none; color: var(--muted); font: 400 14px var(--ui); cursor: pointer;
   min-height: 44px; min-width: 44px; margin: -12px -8px -12px 0; padding: 0 8px; text-align: right; }
 .f-sheet-h { margin: 6px 0 0; font: 600 17px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.f-sheet-h.long { font: 400 15px/1.5 var(--ui); }
 .f-sheet-l { margin: 18px 0 0; }
 .f-sheet-why { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
 .f-sheet-hr { height: 1px; background: var(--hair); margin-top: 16px; }

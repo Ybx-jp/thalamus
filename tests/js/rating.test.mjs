@@ -91,7 +91,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 const names = ["h", "appendKids", "toneClass", "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft",
   "saveRating", "ratingBlock", "draftDirty", "closePanel", "onOutside", "inRating", "foldPassed", "keepBelow",
-  "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "findingSheet"];
+  "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "longPlainless", "findingSheet"];
 const jobNames = ["eventRow", "clampTap"];
 const F = evaluate([...names.map((n) => extractFunction(n, surface)), ...jobNames.map((n) => extractFunction(n, jobs))].join("\n"),
   [...names, ...jobNames], {
@@ -276,7 +276,14 @@ suite("the sheet (R2)");
   const s2 = document.body.one("f-sheet");
   check("without a plain block there is no code disclosure and no why to repeat",
     s2.one("f-disc") === null && s2.one("f-sheet-why") === null && s2.one("f-sheet-h").textContent === "only the observation");
+  check("a short plainless headline stays a heading", !s2.one("f-sheet-h").classList.contains("long"));
   document.listeners.keydown.forEach((f) => f({ key: "Escape" }));
+  F.findingSheet(item({ id: "f9", why: null, code: null, headline: "x".repeat(141) }), RS, {}, null);
+  check("a plainless headline past 140 characters is set as body text", document.body.one("f-sheet-h").classList.contains("long"));
+  document.body.one("f-close").click();
+  F.findingSheet(item({ id: "f10", headline: "y".repeat(141) }), RS, {}, null);
+  check("a plain headline of any length stays a heading", !document.body.one("f-sheet-h").classList.contains("long"));
+  document.body.one("f-close").click();
   check("Escape closes it", document.body.one("f-sheet") === null);
 }
 

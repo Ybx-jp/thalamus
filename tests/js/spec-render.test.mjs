@@ -61,7 +61,7 @@ const constOf = (name, src) => {
 const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard",
   "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft", "saveRating", "ratingBlock", "draftDirty",
   "closePanel", "onOutside", "inRating", "keepBelow", "scrollerOf", "saidLine", "ratingKids", "reasonsPanel",
-  "sourceLink", "findingSheet"];
+  "sourceLink", "longPlainless", "findingSheet"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
   "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
