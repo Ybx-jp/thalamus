@@ -316,6 +316,9 @@ suite("the raw stream's rows (R4)");
   check("a limit reached is printed in the warn tone, beside its words",
     usage.one("j-ev-d").classList.contains("tone-warn") && usage.one("j-ev-d").textContent === "limit reached, resets 14:30");
   check("a single event shows its seq alone", usage.one("j-ev-seq").textContent === "26");
+  const old = F.eventRow({ seq: 1, type: "system", subtype: "init", text: "session started" });
+  check("a row on the older shape still shows its type and text, not a bare seq",
+    old.one("j-ev-d").textContent === "session started" && old.one("j-ev-raw").textContent === "system/init");
 }
 
 done();

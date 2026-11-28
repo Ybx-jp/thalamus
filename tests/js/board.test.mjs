@@ -20,7 +20,8 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
   "httpsUrl", "routeAppMessage"];
-const F = evaluate(NAMES.map((n) => extractFunction(n, src)).join("\n"), NAMES);
+const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
+const F = evaluate([...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };
@@ -125,7 +126,13 @@ suite("board — eval result to render model");
   check("inbox items reach findingCard as the source sent them", i.items[0].rating.reasons[0] === "new_to_me"
     && i.items[1].rating === null && i.items[1].why === null && i.items[1].source.url.endsWith("/pull/359"));
   check("the inbox carries the rating sets beside its items", i.ratings === RS);
-  check("an item that is not an object, or has no headline, is dropped", i.items.length === 2);
+  check("an item that is not an object, or has no words at all, is dropped", i.items.length === 2);
+  const old = F.evalModel("inbox", { items: [
+    { id: "o1", meta: "m", title: "A title", observation: "What it saw", label: null },
+    { id: "o2", meta: "m", title: null, observation: "Only an observation", label: null }] });
+  check("an item on the older shape is drawn, not dropped: title as headline, observation as why",
+    old.items.length === 2 && old.items[0].headline === "A title" && old.items[0].why === "What it saw"
+    && old.items[1].headline === "Only an observation" && old.items[1].why === null);
   check("a widget the scope leaves out is hidden, with nothing else", F.evalModel("inbox", { hidden: true }).hidden === true
     && F.evalModel("app", { hidden: true }).app === undefined && F.evalModel("number", { value: "3" }).hidden === undefined);
   check("the inbox keeps how many are left to rate", i.more === "3 more to rate");

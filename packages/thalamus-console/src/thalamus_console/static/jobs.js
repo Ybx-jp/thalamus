@@ -491,7 +491,7 @@ function runView(d) {
 // R3 draws it. Its "evidence ›" opens the run's raw stream: J5 is already the run, and
 // the stream is where the quotes it cites were read.
 function findingRow(item, ratings) {
-  return h("div.j-finding", findingCard(item, ratings,
+  return h("div.j-finding", findingCard(findingShape(item), ratings,
     { source: true, runHref: (run) => "#/run/" + encodeURIComponent(run) + "?view=events" }));
 }
 
@@ -528,7 +528,15 @@ async function renderEvents(r, seq) {
 // One stream row. A collapsed run of progress events ("4–23 · 20 progress updates ›")
 // expands its members in place; a detail longer than three lines is clamped and a tap
 // shows the rest (N7 §6). Its tone, when the source sends one, colours the detail.
-function eventRow(e) {
+// A row without the worded fields (a source on the older shape) still shows what it
+// carries, its type and text, rather than a bare seq: content is never left out
+// (operator ruling, 2026-11-28).
+function eventRow(ev) {
+  const e = Object.assign({}, ev, {
+    word: ev.word != null ? String(ev.word) : "",
+    detail: ev.detail != null ? String(ev.detail) : ev.text != null ? String(ev.text) : "",
+    raw: ev.raw != null ? String(ev.raw) : [ev.type, ev.subtype].filter((x) => x != null && x !== "").join("/"),
+  });
   const seqText = e.last != null && e.last !== e.seq ? e.seq + "–" + e.last : String(e.seq);
   const tone = e.tone ? "." + toneClass(e.tone) : "";
   const li = h("li.j-ev", h("span.j-ev-seq.mono", seqText), h("span.j-ev-word", e.word));

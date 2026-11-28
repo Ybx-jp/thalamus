@@ -512,3 +512,14 @@ function findingSheet(item, ratings, opts, onClose) {
 function longPlainless(item) {
   return !item.code && String(item.headline || "").length > 140;
 }
+
+// A finding as findingCard draws it. A source on the older shape sends a title and an
+// observation and no headline; its words are drawn rather than dropped (operator
+// ruling, 2026-11-28: content is never left out): the title, else the observation, as
+// the headline, and the observation under a title as the why.
+function findingShape(x) {
+  if (x.headline) return x;
+  const title = x.title ? String(x.title) : "";
+  const obs = x.observation ? String(x.observation) : "";
+  return Object.assign({}, x, { headline: title || obs, why: title && obs ? obs : null });
+}

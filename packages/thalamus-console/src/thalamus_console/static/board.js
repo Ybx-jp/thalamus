@@ -288,7 +288,8 @@ function evalModel(kind, r) {
       // Items are the spec's Finding and go to surface.js's findingCard as sent, with
       // the rating sets beside them; the card reads only the fields it draws.
       return Object.assign(base, {
-        items: arr(res.items).filter((x) => x && typeof x === "object" && x.id != null && x.headline),
+        items: arr(res.items).filter((x) => x && typeof x === "object" && x.id != null).map(findingShape)
+          .filter((x) => x.headline),
         ratings: res.ratings && typeof res.ratings === "object" ? res.ratings : null,
         more: res.more ? str(res.more) : null,
       });

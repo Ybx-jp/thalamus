@@ -61,7 +61,7 @@ const constOf = (name, src) => {
 const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard",
   "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft", "saveRating", "ratingBlock", "draftDirty",
   "closePanel", "onOutside", "inRating", "keepBelow", "scrollerOf", "saidLine", "ratingKids", "reasonsPanel",
-  "sourceLink", "longPlainless", "findingSheet"];
+  "sourceLink", "longPlainless", "findingSheet", "findingShape"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
   "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
@@ -132,7 +132,7 @@ for (const t of specTones) {
 
 suite("board renders the spec's eval example");
 const B = evaluate(extractFunction("evalModel", board) + "\n" + extractFunction("barsModel", board) + "\n" +
-  extractFunction("lineModel", board), ["evalModel"], {});
+  extractFunction("lineModel", board) + "\n" + extractFunction("findingShape", surface), ["evalModel"], {});
 const num = B.evalModel("number", example("Eval"));
 check("a number keeps its value and comparison", num.value === example("Eval").value && num.compare === example("Eval").compare);
 
