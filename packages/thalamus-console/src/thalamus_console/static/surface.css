@@ -146,6 +146,9 @@ body.f-sheet-open { overflow: hidden; }
 .f-sheet-h.long { font: 400 15px/1.5 var(--ui); }
 .f-sheet-l { margin: 18px 0 0; }
 .f-sheet-why { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+/* The source's line saying a checker disputes the summary above it (operator ruling,
+   2026-11-28: a doubted summary is shown, never hidden). */
+.f-doubt { margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .f-sheet-hr { height: 1px; background: var(--hair); margin-top: 16px; }
 .f-disc { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 12px 0 4px;
   border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

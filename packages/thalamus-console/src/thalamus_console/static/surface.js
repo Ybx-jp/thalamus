@@ -457,7 +457,8 @@ function findingSheet(item, ratings, opts, onClose) {
   const o = opts || {};
   const set = ratings && ratings.finding;
   const before = document.activeElement;
-  let codeOpen = false;
+  // A summary qe's checker disputes opens on the code terms it is checked against.
+  let codeOpen = !!(item.doubt && item.code);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
     root.remove();
@@ -491,6 +492,7 @@ function findingSheet(item, ratings, opts, onClose) {
         h("div.f-sheet-top", h("span.f-meta", item.meta || ""), closeBtn),
         h("h2.f-sheet-h" + (longPlainless(item) ? ".long" : ""), item.headline),
         item.why ? [h("p.s-label.f-sheet-l", "Why it matters"), h("p.f-sheet-why", item.why)] : null,
+        item.doubt && item.doubt.line ? h("p.f-doubt", item.doubt.line) : null,
         code || item.source ? h("div.f-sheet-hr") : null,
         codeBox,
         sourceLink(item.source, o.runHref),

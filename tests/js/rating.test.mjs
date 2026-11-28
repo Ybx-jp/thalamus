@@ -278,6 +278,18 @@ suite("the sheet (R2)");
     s2.one("f-disc") === null && s2.one("f-sheet-why") === null && s2.one("f-sheet-h").textContent === "only the observation");
   check("a short plainless headline stays a heading", !s2.one("f-sheet-h").classList.contains("long"));
   document.listeners.keydown.forEach((f) => f({ key: "Escape" }));
+  const doubted = item({ id: "f11", doubt: { line: "qe's checker thinks this summary may not match what it found: the fix is in authoring, not the checker." } });
+  F.findingSheet(doubted, RS, {}, null);
+  const s3 = document.body.one("f-sheet");
+  check("a disputed summary is shown with the source's line under the why", s3.one("f-sheet-why").textContent === doubted.why
+    && s3.one("f-doubt").textContent === doubted.doubt.line);
+  check("and the sheet opens on the code terms", s3.one("f-disc").getAttribute("aria-expanded") === "true"
+    && s3.one("f-code-o").textContent === doubted.code.observation);
+  document.body.one("f-close").click();
+  F.findingSheet(item({ id: "f12", doubt: null }), RS, {}, null);
+  check("no doubt, no line, code terms folded", document.body.one("f-doubt") === null
+    && document.body.one("f-disc").getAttribute("aria-expanded") === "false");
+  document.body.one("f-close").click();
   F.findingSheet(item({ id: "f9", why: null, code: null, headline: "x".repeat(141) }), RS, {}, null);
   check("a plainless headline past 140 characters is set as body text", document.body.one("f-sheet-h").classList.contains("long"));
   document.body.one("f-close").click();

@@ -778,7 +778,8 @@
               "didnt_understand"
              ],
              "note": null
-            }
+            },
+            "doubt": null
            }
           ],
           "hidden": "1 finding without a readable title isn't shown",
@@ -4090,6 +4091,27 @@
         "type": "null"
        }
       ]
+     },
+     "doubt": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "line": {
+          "type": "string",
+          "description": "Display text the source composed for this place: who disputes the summary and why. Printed as text under the sheet's why."
+         }
+        },
+        "required": [
+         "line"
+        ],
+        "description": "A checker disputes the plain summary. The summary is still shown; the source also ends `meta` with its mark (\"summary disputed\"), and the sheet opens on the code terms."
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -4100,7 +4122,8 @@
      "why",
      "code",
      "source",
-     "rating"
+     "rating",
+     "doubt"
     ],
     "description": "A finding as every rating surface draws it (board inbox, finding sheet, run page): plain words first."
    },
@@ -4337,7 +4360,8 @@
            "didnt_understand"
           ],
           "note": null
-         }
+         },
+         "doubt": null
         }
        ],
        "hidden": "1 finding without a readable title isn't shown",
