@@ -13,6 +13,13 @@
   ],
   "expectations": [
     {
+      "case": "codex-profile-server-keys-round-trip",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "dotted name: declared=['docs.local'] parsed=['docs']",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #443. pin._codex_mcp_tables emits MCP server names and map keys as bare TOML keys, so a dotted server name parses as a nested server and a map key with a newline declares an extra server. The pin is the dotted name parsing as ['docs']; quoting the keys makes it round-trip and this entry goes stale."
+    },
+    {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
       "witness_contains": "relativize gave repo_main='repo-main' repo_secondary='repo-secondary' for the same relative path 'notes/plan.md' \u2014 two Artifact identities for one file",
