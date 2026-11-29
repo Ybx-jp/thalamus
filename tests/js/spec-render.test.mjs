@@ -61,7 +61,8 @@ const constOf = (name, src) => {
 const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "scopeHue", "switchEl", "toast", "findingCard",
   "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft", "saveRating", "ratingBlock", "draftDirty",
   "closePanel", "onOutside", "inRating", "keepBelow", "scrollerOf", "saidLine", "ratingKids", "reasonsPanel",
-  "sourceLink", "longPlainless", "findingSheet", "findingShape"];
+  "sourceLink", "longPlainless", "findingSheet", "findingShape", "evidenceStrip", "seriesOf", "ruleClass", "sparkline",
+  "evidenceSection", "evidenceGroups", "quoteRuns", "quoteRun", "refItem", "seriesValue", "seriesPlaces", "seriesChart", "openAt", "quoted"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
   "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
@@ -128,6 +129,28 @@ check("the page knows exactly the spec's tones", JSON.stringify([...specTones].s
   `spec ${specTones} · page ${pageTones}`);
 for (const t of specTones) {
   check(`surface.css colours tone ${t}`, read("surface.css").includes(`.tone-${t} {`));
+  check(`surface.css rules evidence in tone ${t}`, read("surface.css").includes(`.f-rule-${t} {`));
+}
+
+suite("a finding's evidence renders the spec's example");
+{
+  const ev = example("Finding").evidence;
+  const sec = F.evidenceSection(ev).textContent;
+  const want = [ev.label, ev.note, ev.settle,
+    ...ev.groups.flatMap((g) => [g.label, ...g.items.map((i) => i.text)])];
+  const missing = want.filter((w) => w && !sec.includes(w));
+  check("Finding (E1): the heading, every group, quote, note and next check is printed", missing.length === 0,
+    missing.slice(0, 3).join(" | "));
+  const lines = ev.groups.flatMap((g) => g.items.map((i) => i.source)).filter((s) => s && !sec.includes(s));
+  check("Finding (E1): every source line is printed", lines.length === 0, lines.slice(0, 3).join(" | "));
+  const strip = F.evidenceStrip(ev, () => {}).textContent;
+  check("Finding (E4): the strip prints the lead and the summary", strip.includes(ev.lead.text) && strip.includes(ev.summary));
+  const un = example("Evidence");
+  const us = F.evidenceSection(un).textContent;
+  check("Evidence (unresolved): the run's heading, the line and the fold's title are printed",
+    [un.label, un.unresolved.line, un.unresolved.all.label, un.note, un.settle].every((w) => us.includes(w)));
+  check("Evidence (unresolved): no quote is printed until the fold opens",
+    un.unresolved.all.groups.every((g) => g.items.every((i) => !us.includes(i.text))));
 }
 
 suite("board renders the spec's eval example");

@@ -37,8 +37,11 @@ reply.<!-- (A0266, cites-as-live) -->
   stored words `notable` and `silent` never reach a page. A finding arrives plain words
   first: a meta line ("qe dive · qe design · found Thu 01:12"), a headline, why it
   matters, its technical title and observation only when the job wrote a plain block
-  (otherwise `why` already is the technical text), its source as a short link, and its
-  newest rating. A board widget's result carries two footers: `source`, where its
+  (otherwise `why` already is the technical text) behind a fold the job labels, the
+  evidence it rests on when there is any (quotes, a series or references, drawn in the
+  row as one strip and in the sheet whole), its source as a short link to a page, and its
+  newest rating. A finding never links to its run's raw stream.<!-- (A0276, cites-as-live) -->
+  A board widget's result carries two footers: `source`, where its
   numbers come from in words and the job its link opens, and `foot`, the table and
   column names the board shows only while it is being edited.<!-- (A0273, cites-as-live) -->
 - **A rating set is data.** The verdicts an item kind takes, each verdict's question and

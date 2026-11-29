@@ -488,11 +488,9 @@ function runView(d) {
 }
 
 // A kept finding is surface.js's findingCard, with its source link under the verdicts as
-// R3 draws it. Its "evidence ›" opens the run's raw stream: J5 is already the run, and
-// the stream is where the quotes it cites were read.
+// R3 draws it, or its evidence strip in that place where it has evidence (N8 §1).
 function findingRow(item, ratings) {
-  return h("div.j-finding", findingCard(findingShape(item), ratings,
-    { source: true, runHref: (run) => "#/run/" + encodeURIComponent(run) + "?view=events" }));
+  return h("div.j-finding", findingCard(findingShape(item), ratings, { source: true }));
 }
 
 // A set-aside finding (R3, N7 §4): kept as a candidate, never filed, never rated. Muted,

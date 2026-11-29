@@ -554,7 +554,11 @@ whatever program runs your scheduled jobs: the jobs and their last state, one jo
 stages for a chosen run, its history by commit, a tuned change's replay-gate receipt
 with the diff, a run's telemetry, its kept findings to rate and the ones its checks set
 aside, its raw stream in words, and the repository's commits. A finding leads with its
-plain headline and why it matters; tapping it opens all of it in a sheet. Rating one
+plain headline and why it matters, then what it rests on in one line — a quote, a
+small bar chart or the first of what shipped — where the job sent evidence; tapping it
+opens all of it in a sheet, and tapping that line opens the sheet at the
+evidence.<!-- (A0276, cites-as-live) -->
+Rating one
 (Useful, Not worth it, Incorrect, or whatever verdicts the source serves) saves at once
 and opens a panel of reasons and a note, the same on the board, in the sheet and on the
 run page. Closing the panel any way but **Skip reasons** keeps what was picked, and a

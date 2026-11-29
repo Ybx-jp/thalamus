@@ -89,9 +89,12 @@ async function apiPost(p, body) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
+const EVIDENCE_FNS = ["evidenceStrip", "seriesOf", "ruleClass", "sparkline", "evidenceSection", "evidenceGroups",
+  "quoteRuns", "quoteRun", "refItem", "seriesValue", "seriesPlaces", "seriesChart", "openAt", "quoted"];
 const names = ["h", "appendKids", "toneClass", "ratingDraft", "resetDraft", "writingIds", "verdictBody", "switchDraft",
   "saveRating", "ratingBlock", "draftDirty", "closePanel", "onOutside", "inRating", "foldPassed", "keepBelow",
-  "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "longPlainless", "findingSheet"];
+  "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "longPlainless", "findingSheet",
+  ...EVIDENCE_FNS];
 const jobNames = ["eventRow", "clampTap"];
 const F = evaluate([...names.map((n) => extractFunction(n, surface)), ...jobNames.map((n) => extractFunction(n, jobs))].join("\n"),
   [...names, ...jobNames], {
@@ -252,7 +255,7 @@ suite("the sheet (R2)");
 {
   document.body.children = [];
   const it = item({ id: "f4" });
-  const card = F.findingCard(it, RS, { runHref: (r) => "#/run/" + r });
+  const card = F.findingCard(it, RS, {});
   document.body.append(card);
   card.one("f-open").click();
   const sheet = document.body.one("f-sheet");
@@ -297,6 +300,175 @@ suite("the sheet (R2)");
   check("a plain headline of any length stays a heading", !document.body.one("f-sheet-h").classList.contains("long"));
   document.body.one("f-close").click();
   check("Escape closes it", document.body.one("f-sheet") === null);
+}
+
+suite("evidence beside the finding (E1–E4, N8)");
+{
+  document.body.children = [];
+  const quotes = { kind: "quotes", label: "What it read · 4 quotes from 3 postings",
+    summary: "4 quotes from 3 postings · 3 support it, 1 cuts against",
+    lead: { text: "“1–5 years in software”", tone: "ok" },
+    groups: [
+      { label: "Supports it · 3", tone: "ok", style: "list", items: [
+        { text: "“1–5 years in software”", source: "Mercor · Evals", url: "https://a.example/1" },
+        { text: "“You like testing”", source: "Built In NYC · Eval Engineer", url: "https://b.example/2" },
+        { text: "“Python tests across APIs”", source: "Built In NYC · Eval Engineer", url: "https://b.example/2" }] },
+      { label: "Cuts against it · 1", tone: "warn", style: "list", items: [
+        { text: "“3+ years of ML”", source: "Scale AI · Research Engineer", url: "https://c.example/3" }] }],
+    series: null, against: null, note: "Each quote was found word for word on its page.",
+    settle: "Count the postings with no ML-years clause.", unresolved: null };
+  const it = item({ id: "e1", evidence: quotes, source: { text: "evidence", url: null, run: "r1" },
+    code: { title: "t", observation: "o", line: null, label: "The job's full assessment" } });
+  const card = F.findingCard(it, RS, { source: true });
+  document.body.append(card);
+  const strip = card.one("f-ev-strip");
+  check("the row draws one strip, a button named by its summary", strip !== null && strip.tagName === "BUTTON"
+    && strip.getAttribute("aria-label") === quotes.summary + ", open evidence");
+  check("the strip shows the lead over the summary, the rule in the lead's tone",
+    strip.one("f-ev-lead").textContent === quotes.lead.text && strip.one("f-ev-sum").textContent === quotes.summary + " ›"
+    && strip.one("f-rule-ok") !== null);
+  check("the strip sits between the why and the verdicts", card.children.indexOf(strip) === 1
+    && card.children[2].classList.contains("f-rating"));
+  check("a finding with evidence links to no run, under the row or anywhere", card.one("f-src") === null);
+  strip.click();
+  const sheet = document.body.one("f-sheet");
+  const sec = sheet.one("f-ev");
+  check("tapping the strip opens the sheet scrolled to the evidence", sheet !== null && sec !== null
+    && sheet.one("f-sheet-b").scrollTop !== undefined);
+  check("the section heading is the source's", sec.children[0].textContent === quotes.label);
+  check("each group's word is printed in its tone", sec.one("f-ev-gl").textContent === "Supports it · 3"
+    && sec.one("f-ev-gl").classList.contains("tone-ok") && sec.all("f-ev-gl")[1].classList.contains("tone-warn"));
+  const links = sec.all("f-ev-q");
+  check("consecutive quotes from one page share one link and one source line", links.length === 3
+    && links[1].all("f-ev-qt").length === 2 && links[1].all("f-ev-src").length === 1
+    && links[1].one("f-ev-src").textContent === "Built In NYC · Eval Engineer · 2 quotes from this page");
+  check("each quote link opens its page in a new tab, named by its source line", links.every((a) => a.tagName === "A"
+    && a.getAttribute("target") === "_blank" && a.getAttribute("rel") === "noopener noreferrer")
+    && links[0].getAttribute("href") === "https://a.example/1" && links[0].getAttribute("aria-label") === "Mercor · Evals"
+    && links[1].getAttribute("aria-label") === "Built In NYC · Eval Engineer · 2 quotes from this page");
+  check("each quote's rule repeats its group's tone", links[0].one("f-rule-ok") !== null && links[2].one("f-rule-warn") !== null);
+  check("the note and what would settle it follow the groups", sec.one("f-ev-note").textContent === quotes.note
+    && sec.one("f-ev-settle").textContent === quotes.settle && sec.textContent.includes("What would settle it"));
+  const kids = sheet.one("f-sheet-b").children;
+  const at = (cls) => kids.findIndex((k) => k.classList.contains(cls));
+  check("the section sits after why it matters and before the original-text fold",
+    at("f-sheet-why") < at("f-ev") && at("f-ev") < at("f-code"));
+  check("the fold is labelled by its job", sheet.one("f-disc-t").textContent === "The job's full assessment");
+  check("a run-only source draws no link in the sheet", sheet.one("f-src") === null);
+  document.body.one("f-close").click();
+
+  card.one("f-open").click();
+  check("opened from the headline, the sheet is not scrolled", document.body.one("f-sheet-b").scrollTop === undefined);
+  document.body.one("f-close").click();
+
+  const bare = item({ id: "e2", evidence: null });
+  const bc = F.findingCard(bare, RS, { source: true });
+  check("no evidence: no strip, and the url source stays under an R3 row", bc.one("f-ev-strip") === null
+    && bc.one("f-src").getAttribute("href") === bare.source.url);
+  F.findingSheet(bare, RS, {}, null);
+  check("no evidence: no section and no words saying so", document.body.one("f-ev") === null
+    && !/evidence/i.test(document.body.one("f-sheet").textContent));
+  check("a fold the source has not labelled keeps today's label",
+    document.body.one("f-disc-t").textContent === "What it found, in code terms");
+  document.body.one("f-close").click();
+
+  F.findingSheet(item({ id: "e3", evidence: quotes, doubt: { line: "disputed" } }), RS, {}, null);
+  check("a disputed summary opens with the evidence in view and the code terms open",
+    document.body.one("f-sheet-b").scrollTop !== undefined && document.body.one("f-code-o") !== null);
+  document.body.one("f-close").click();
+
+  const un = Object.assign({}, quotes, { label: "What its run read · 4 quotes",
+    unresolved: { line: "This run numbered its quotes; they can't be told apart.",
+      all: { label: "All 4 quotes this run checked", groups: [
+        Object.assign({}, quotes.groups[0], { label: "Do eval roles ask for software years?" }),
+        Object.assign({}, quotes.groups[1], { label: "Do eval roles ask for ML years?" })] } } });
+  F.findingSheet(item({ id: "e4", evidence: un }), RS, {}, null);
+  const us = document.body.one("f-ev");
+  check("unresolved evidence draws its line in place of the groups", us.one("f-ev-unline").textContent === un.unresolved.line
+    && us.one("f-ev-q") === null);
+  const disc = us.all("f-disc")[0];
+  check("behind a disclosure titled by the source", disc.one("f-disc-t").textContent === un.unresolved.all.label
+    && disc.getAttribute("aria-expanded") === "false");
+  disc.click();
+  check("which expands every group inline under its question", us.all("f-ev-q").length === 3
+    && us.all("f-disc")[0].getAttribute("aria-expanded") === "true"
+    && us.all("f-ev-gl").map((l) => l.textContent).join("|") === "Do eval roles ask for software years?|Do eval roles ask for ML years?");
+  check("the heading names the run, as the source sent it", us.children[0].textContent === "What its run read · 4 quotes");
+  check("every group in the fold is faint whatever tone arrives: no colour claims support or contradiction",
+    us.all("f-ev-gl").every((l) => l.classList.contains("tone-faint"))
+    && us.all("f-ev-q").every((q) => q.one("f-rule-faint") !== null)
+    && us.one("tone-ok") === null && us.one("tone-warn") === null && us.one("f-rule-ok") === null && us.one("f-rule-warn") === null);
+  const ustrip = F.evidenceStrip(Object.assign({}, un, { lead: null, groups: [], summary: "4 quotes this run checked" }), () => {});
+  check("an unresolved strip is its summary alone, behind a faint rule", ustrip.one("f-ev-lead") === null
+    && ustrip.one("f-rule-faint") !== null && ustrip.one("f-ev-sum").textContent === "4 quotes this run checked ›");
+  document.body.one("f-close").click();
+
+  const refs = { kind: "refs", label: "What it checked", summary: "and 3 more shipped since",
+    lead: { text: "Publish the core", tone: "faint" }, series: null,
+    against: "Your evidence library's entry says no release has shipped.",
+    groups: [
+      { label: "What shipped since · 1", tone: "faint", style: "list", items: [
+        { text: "Publish the core", source: "pull #359 · merged Oct 17", url: "https://g.example/359" }] },
+      { label: "On PyPI", tone: "faint", style: "pills", items: [{ text: "0.1.0", source: null, url: "https://p.example/0.1.0" },
+        { text: "0.1.1", source: null, url: null }] }],
+    note: null, settle: null, unresolved: null };
+  F.findingSheet(item({ id: "e5", evidence: refs }), RS, {}, null);
+  const rs = document.body.one("f-ev");
+  check("refs: what it checked against, behind a faint rule", rs.one("f-ev-against").textContent === refs.against
+    && rs.one("f-ev-against").classList.contains("f-rule-faint"));
+  check("refs: a list item is its title over its source line, linking out", rs.one("f-ev-ref").tagName === "A"
+    && rs.one("f-ev-ref-t").textContent === "Publish the core" && rs.one("f-ev-ref").one("f-ev-src").textContent === "pull #359 · merged Oct 17");
+  const pills = rs.all("f-ev-pill");
+  check("refs: pills under their caption, a link only where there is a page", rs.one("f-ev-pl").textContent === "On PyPI"
+    && pills.length === 2 && pills[0].tagName === "A" && pills[1].tagName === "SPAN");
+  check("no note, no settle: neither is drawn", rs.one("f-ev-note") === null && rs.one("f-ev-settle") === null);
+  check("a reference's title and a version are not quotes: no quote marks", rs.one("f-ev-ref-t").textContent === "Publish the core"
+    && pills[0].textContent === "0.1.0");
+  check("a refs strip's lead is not a quote", F.evidenceStrip(refs, () => {}).one("f-ev-lead").textContent === "Publish the core");
+  document.body.one("f-close").click();
+
+  const bareQ = Object.assign({}, quotes, { lead: { text: "Python tests across APIs", tone: "ok" }, groups: [
+    { label: "Context · 2", tone: "faint", style: "list", items: [
+      { text: "Significant experience building agents", source: "pydantic.dev", url: "https://d.example/1" },
+      { text: "“Already marked”", source: "infoworld.com", url: "https://e.example/2" }] }] });
+  F.findingSheet(item({ id: "e7", evidence: bareQ }), RS, {}, null);
+  const qs = document.body.one("f-ev").all("f-ev-qt").map((q) => q.textContent);
+  check("a quote the source sends bare is drawn in curly marks; one already marked is not doubled",
+    qs[0] === "“Significant experience building agents”" && qs[1] === "“Already marked”");
+  check("a quotes strip's lead is drawn in curly marks",
+    F.evidenceStrip(bareQ, () => {}).one("f-ev-lead").textContent === "“Python tests across APIs”");
+  document.body.one("f-close").click();
+
+  const pts = [["Dec 2025", 15.4], ["Jan", 17.3], ["Feb", 0], ["Mar", 19.4], ["Nov 2026", 26.7]].map(([label, value]) => ({ label, value }));
+  const series = { kind: "series", label: "What it measured", summary: "26.7% in Nov · 15.4% a year ago", lead: null,
+    groups: [], series: { caption: "Share of posts naming agent engineering", unit: "%", points: pts,
+      foot: "739 of 3,527 posts over these months." }, against: null, note: null, settle: null, unresolved: null };
+  const sc = F.findingCard(item({ id: "e6", evidence: series }), RS, {});
+  const ss = sc.one("f-ev-strip");
+  const sbars = ss.all("f-spark-bar");
+  check("a series strip draws a sparkline in place of a lead", ss.one("f-ev-lead") === null && sbars.length === 5
+    && ss.one("f-spark").getAttribute("aria-hidden") === "true");
+  check("the sparkline is 24 px at its tallest, zero at zero, on one scale", sbars[4].style.height === "24px"
+    && sbars[2].style.height === "0px" && sbars[0].style.height === Math.round(15.4 / 26.7 * 24) + "px");
+  F.findingSheet(item({ id: "e6", evidence: series }), RS, { at: "evidence" }, null);
+  const chart = document.body.one("f-ev-chart");
+  check("the chart is one image named by its first value, last value and foot", chart.getAttribute("role") === "img"
+    && chart.getAttribute("aria-label") === "Dec 2025: 15.4%. Nov 2026: 26.7%. 739 of 3,527 posts over these months.");
+  const cols = chart.all("f-ev-col");
+  check("direct labels on the first and last bar only", cols.map((c) => c.one("f-ev-bl") ? c.one("f-ev-bl").textContent : "")
+    .join("|") === "15.4%||||26.7%");
+  check("first, middle and last label under the axis", chart.all("f-ev-tick").map((t) => t.textContent).join("|") === "Dec 2025|Feb|Nov 2026");
+  cols[1].click();
+  check("a tapped bar prints its label and value", document.body.one("f-ev-read").textContent === "Jan · 17.3%"
+    && chart.all("f-ev-col")[1].one("f-ev-bl").textContent === "17.3%");
+  chart.all("f-ev-col")[1].click();
+  check("and a second tap clears it", document.body.one("f-ev-read").textContent === "");
+  check("every value is printed at the series' precision, so a zero among tenths reads 0.0",
+    F.seriesValue({ value: 0 }, "%", F.seriesPlaces(pts)) === "0.0%" && F.seriesPlaces([{ value: 3 }, { value: 12 }]) === 0
+    && F.seriesValue({ value: 4.6 }, "%", 1) === "4.6%");
+  check("the foot is the source's, with the page's hint after it",
+    document.body.one("f-ev-series").one("f-ev-note").textContent === "739 of 3,527 posts over these months. Tap a bar for its month.");
+  document.body.one("f-close").click();
 }
 
 suite("the raw stream's rows (R4)");
