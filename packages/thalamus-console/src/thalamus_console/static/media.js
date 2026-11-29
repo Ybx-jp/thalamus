@@ -43,9 +43,10 @@ function fmtAgo(ts, now) {
 }
 
 // What a file that is not there is called — one rule for the feed and the list, by
-// what the transcript proves. `made` is the server's: a Write or Edit that succeeded,
-// so the file existed and has gone. Anything else — a path a command or a reply named,
-// a render that ended without its output — may never have been written at all.
+// what the transcript proves. `made` is the server's: a Write, Edit or Read that
+// succeeded, or a pasted picture whose source file the transcript names, so the file
+// existed and has gone. Anything else — a path a command or a reply named, a render
+// that ended without its output — may never have been there at all.
 function missingWords(e) {
   return e.made ? "no longer at this path" : "no file at this path";
 }

@@ -77,6 +77,12 @@ COLD_OPEN_ITEMS = 60
 MAX_MEDIA = 1000
 # The tools whose success proves the file at their `file_path` was written.
 WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# The tools whose success proves the file existed: the writers, and a Read. An entry
+# they produced is `made`, so once the file is gone it reads "no longer at this path";
+# a path a command or a reply named reads "no file at this path", since nothing shows
+# it was ever there. A pasted picture whose source the transcript names is the one
+# other proof (`_image_sources`).
+PROVERS = (*WRITERS, "Read")
 
 # Paths one tool result may contribute. An `ls` of a frames directory names hundreds,
 # and each is a stat; past this the rest of the listing is not media worth a tile.
@@ -673,6 +679,7 @@ class Feed:
             entry["name"] = path.name
             entry["short"] = md.tildify(shorten(str(path), self.cwd))
             entry["size"] = size
+            entry["made"] = True
             host = self._item_by_id(entry["item"])
             if host is not None:
                 self._touch(host)
@@ -721,7 +728,6 @@ class Feed:
             self._floating.append(item)
 
     def _tool_result_media(self, item: dict, block: dict, index: int, full: str) -> None:
-        wrote = item["name"] in WRITERS and not block.get("is_error")
         for entry in list(item.get("media") or []):
             if entry["state"] == "pending":
                 src = self._sources.get(entry["m"]) or {}
@@ -733,12 +739,6 @@ class Feed:
                 _facts(entry, Path(src["path"]), size)
             elif entry["state"] == "rendering" and not md.BACKGROUND_RE.search(full):
                 self._settle_render(entry, final=True)
-            if wrote and entry["state"] == "ok":
-                # A write that succeeded is the one place the transcript proves the file
-                # was made, so only these say "no longer at this path" once it is gone.
-                # A path a command or a reply named reads "no file at this path": the
-                # console cannot know it was ever written.
-                entry["made"] = True
         content = block.get("content")
         images: list[int] = []
         if isinstance(content, list):
@@ -775,6 +775,11 @@ class Feed:
                     break
                 if md.file_size(p) is not None and self._add_media(item, p) is not None:
                     added += 1
+        if item["name"] in PROVERS and not block.get("is_error"):
+            for entry in item.get("media") or []:
+                if entry["state"] == "ok" and entry["m"] in self._sources and \
+                        self._sources[entry["m"]].get("path"):
+                    entry["made"] = True
         if item.get("media") and not item["sidechain"] and item not in self._floating:
             self._floating.append(item)
 

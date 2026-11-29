@@ -231,20 +231,33 @@ def test_a_render_that_ended_without_its_file_is_missing_and_not_made(tmp_path):
     assert entry["state"] == "missing" and not entry.get("made")
 
 
-def test_only_a_write_that_succeeded_marks_its_file_as_made(tmp_path):
+def test_only_what_the_transcript_proves_existed_is_marked_made(tmp_path):
+    """A Write or Edit that succeeded, a Read that succeeded, and a pasted picture whose
+    source the transcript names all prove the file was there. A path a command or a
+    reply named does not."""
     (tmp_path / "out").mkdir()
-    (tmp_path / "out/sheet.html").write_text("x")
-    (tmp_path / "out/clip.mp4").write_bytes(b"\0")
+    for name in ("sheet.html", "clip.mp4", "read.png", "said.png", "pasted.png"):
+        (tmp_path / "out" / name).write_bytes(PNG)
     feed = feed_of(tmp_path, [
         user("make them"),
         use("a", "Write", file_path=str(tmp_path / "out/sheet.html"), content="x"),
         result("a", "File created"),
         use("b", "Bash", command="ffmpeg -i in.mov out/clip.mp4"),
         result("b", "done"),
-        say("Done."),
+        use("c", "Read", file_path=str(tmp_path / "out/read.png")),
+        result("c", [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                                   "data": base64.b64encode(PNG).decode()}}]),
+        say("Done, see out/said.png."),
+        {"type": "user", "message": {"content": [
+            {"type": "text", "text": "this one [Image #1]"},
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                         "data": base64.b64encode(PNG).decode()}}]}},
+        {"type": "user", "isMeta": True, "message": {"content": [
+            {"type": "text", "text": f"[Image: source: {tmp_path / 'out/pasted.png'}]"}]}},
     ])
     made = {e["name"]: bool(e.get("made")) for e in feed.media}
-    assert made == {"sheet.html": True, "clip.mp4": False}
+    assert made == {"sheet.html": True, "clip.mp4": False, "read.png": True,
+                    "said.png": False, "pasted.png": True}
 
 
 def test_a_listing_draws_nothing(tmp_path):

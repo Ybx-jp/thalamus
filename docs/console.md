@@ -320,9 +320,10 @@ phone's own app or puts "Export it as a PDF" into the composer, unsent.
 
 **The states say what they are.** A file that is not on disk is an empty outlined
 tile, and its words follow what the transcript proves, the same in the feed and the
-list: one a `Write` or `Edit` made and that has since gone reads "no longer at this
-path"; any other path — one a command or a reply named — reads "no file at this path",
-because nothing shows it was ever written. A render whose output is not on disk yet is
+list: one the transcript proves existed — a `Write`, `Edit` or `Read` that succeeded,
+or a pasted picture whose source file it names — and that has since gone reads "no
+longer at this path"; any other path — one a command or a reply named — reads "no file
+at this path", because nothing shows it was ever there. A render whose output is not on disk yet is
 a "rendering" card naming the path; it turns into the tile when the file lands, which
 the server checks on every poll because a render moved to the background writes
 nothing to the transcript when it finishes. "Rendering" is inferred — a producer
