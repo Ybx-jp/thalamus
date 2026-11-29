@@ -158,6 +158,16 @@ def test_two_uploads_of_one_name_reserve_different_files(tmp_path, monkeypatch):
     assert len(md.upload_target("x" * 400 + ".jpg").name) < 200
 
 
+def test_a_multibyte_name_is_cut_under_name_max_in_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(md, "UPLOADS", tmp_path / "uploads")
+    target = md.upload_target("写" * 120 + ".jpg")
+    again = md.upload_target("写" * 120 + ".jpg")
+    assert target.exists() and again.exists()
+    for t in (target, again):
+        assert len(f".{t.name}.part".encode()) <= 255
+        assert t.name.endswith(".jpg") and t.name.startswith("写")
+
+
 def test_a_symlink_out_of_the_pages_directory_is_refused(tmp_path):
     site = tmp_path / "site"
     site.mkdir()

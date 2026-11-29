@@ -462,6 +462,11 @@ UPLOAD_CAP = 512 * 1024 * 1024
 _SAFE = re.compile(r"[^\w.\- ]+")
 
 
+def _cut(text: str, limit: int) -> str:
+    """`text` cut to at most `limit` UTF-8 bytes, never through a character."""
+    return text.encode()[:limit].decode(errors="ignore")
+
+
 def upload_target(name: str) -> Path:
     """Where an upload named `name` is written: its own name when free, numbered after.
 
@@ -472,8 +477,10 @@ def upload_target(name: str) -> Path:
     stem, dot, ext = base.rpartition(".")
     if not dot:
         stem, ext = base, ""
-    # Room for "-NN" and the ".part" the upload is written through, under 255 bytes.
-    stem, ext = stem[:180], ext[:16]
+    # Room for "-NN" and the ".part" the upload is written through, under the 255
+    # bytes NAME_MAX counts. Cut on UTF-8 bytes, not characters: `\w` keeps CJK and
+    # accented letters, and 120 CJK characters are 360 bytes.
+    stem, ext = _cut(stem, 180), _cut(ext, 16)
     UPLOADS.mkdir(parents=True, exist_ok=True)
     n = 1
     while True:
