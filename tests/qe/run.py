@@ -153,6 +153,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_repos",
     "qe.cases.console_browser_hidden",
     "qe.cases.console_browser_layout",
+    "qe.cases.console_browser_overlay_keys",
 )
 
 

@@ -151,6 +151,13 @@
       "witness_contains": "#msg placeholder \"Message eval-methodology\u2026\" needs 2 lines in a 1-line box at 360:term",
       "triaged_at_rev": "4b9db90",
       "note": "Issue #457. The composer placeholder for a 16-character window name needs two lines in the one-line box at 360 px, and the header tagline is clipped to 23 px with no text-overflow on the roster and the admin and spawn sheets. The pin is the placeholder; the tagline half is in the same witness."
+    },
+    {
+      "case": "browser-console-overlay-keys-stay-in-the-overlay",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "Esc closing the media sheet also sent ['key {\"index\":1,\"key\":\"escape\"",
+      "triaged_at_rev": "fe89db6",
+      "note": "Issue #458. media.js's overlay keydown listener and app.js's pane passthrough are both bubbling listeners on document, and app.js registers first, so stopImmediatePropagation in the overlay comes after the key has been sent: Esc on the media sheet, and Esc, \u2190 and \u2192 in the viewer, also reach /api/key. The pin is the Esc on the media sheet; registering the overlay listener in the capture phase makes this entry stale."
     }
   ]
 }
