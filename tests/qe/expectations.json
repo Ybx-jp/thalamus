@@ -102,6 +102,13 @@
       "witness_contains": "listing exit=1 TypeError: 'NoneType' object is not iterable",
       "triaged_at_rev": "cf24a1d",
       "note": "Issue #439. _cmd_bootstrap checks for the None that _claude_bootstrap_groups returns after listing only on the cursor/codex branch (7c685da swapped the branches and left both checks under else:), so `thalamus bootstrap` with no project dir prints the listing and then dies iterating None. The pin is the exit code and the TypeError line; a fix that returns on None for every harness makes the listing exit 0 and this entry goes stale."
+    },
+    {
+      "case": "uninstall-removes-the-subagent-model-install-set",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "settings.json env after install+uninstall carries {'CLAUDE_CODE_SUBAGENT_MODEL': 'sonnet'}",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #441. install() sets env.CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json and uninstall() strips only the hooks, so the key survives the round trip. Stripping the key when it names VANILLA_SUBAGENT_MODEL makes this entry stale."
     }
   ]
 }
