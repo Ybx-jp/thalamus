@@ -31,6 +31,10 @@ The properties, one case each:
    width, plus the ellipsis, fits its box. Driven on the roster with three `career-*`
    windows marked `needs you` and on the media sheet with two Penpot links that differ
    after the 100th character. *Denominator*: at 1280 px the roster names are distinct.
+   A name must also still read as one string: at 1280 px, where every rig name fits,
+   each roster name's rendered text (`innerText`, what find-in-page and a copy see)
+   must equal the name. A name split into block-level pieces reads as two lines there,
+   and the browser's find no longer matches it.
 4. **Targets are at least 24 px, or spaced as if they were** (WCAG 2.2 SC 2.5.8, the
    minimum): a target under 24 px fails when a 24 px circle on its centre reaches
    another target. Links inside running text are exempt under the SC's inline
@@ -103,7 +107,9 @@ def _install(page) -> None:
 
 
 def _open_row(page, name: str) -> None:
-    if page.locator("#roster-btn").is_visible():
+    # The header's logo is drawn on the roster too, inert there; only a session view
+    # has a way back to press.
+    if page.evaluate("document.body.dataset.view") == "session":
         page.click("#roster-btn")
     page.locator(".srow", has_text=name).first.click()
     page.wait_for_selector("#composer", state="visible", timeout=5000)
@@ -118,7 +124,9 @@ def _read_view(page) -> None:
 
 
 def _sheet(page, opener: str, closer: str, fn) -> None:
-    if page.locator("#roster-btn").is_visible():
+    # The header's logo is drawn on the roster too, inert there; only a session view
+    # has a way back to press.
+    if page.evaluate("document.body.dataset.view") == "session":
         page.click("#roster-btn")
     page.click(opener)
     page.wait_for_timeout(600)
@@ -293,6 +301,11 @@ def _distinct() -> Finding | None:
             page.wait_for_selector(".srow", timeout=8000)
             page.wait_for_timeout(1300)
             roster = _collisions(page.evaluate(_VISIBLE, ".srow-name"))
+            if w == 1280:
+                broken = page.evaluate("""() => [...document.querySelectorAll('.srow-name')]
+                  .filter((e) => e.innerText !== e.textContent.trim())
+                  .map((e) => [e.textContent.trim(), e.innerText])""")
+                roster += [f"{full!r} reads as {shown!r}" for full, shown in broken]
             _open_row(page, "eval-methodology")
             _read_view(page)
             page.evaluate("openMediaList(activeIdx)")
@@ -308,6 +321,12 @@ def _distinct() -> Finding | None:
     got = _with_page(412, 800, run)
     if isinstance(got, Finding):
         return got
+    unreadable = [c for c in got[1280][0] if " reads as " in c]
+    if unreadable:
+        return finding(FailureClass.INVARIANT_FALSIFIED,
+                       "a roster name that fits no longer reads as one string, so find-in-page "
+                       "misses it and a copy of it carries a line break",
+                       "1280 px: " + " | ".join(unreadable))
     if got[1280][0]:
         return collapsed("roster names collide even at 1280 px, so the narrow result is not "
                          "about width", json.dumps(got[1280]))
@@ -414,11 +433,11 @@ def _cut_text() -> Finding | None:
     return None
 
 
-def _case(name: str, summary: str, run, issue: int = 0) -> Case:
+def _case(name: str, summary: str, run, issue: int = 0, fixed: bool = False) -> Case:
     return Case(name=name, tier=Tier.BROWSER,
                 substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT),
                 classes=(FailureClass.INVARIANT_FALSIFIED, FailureClass.COLLAPSED_SENTINEL),
-                summary=summary, run=run, issue=issue)
+                summary=summary, run=run, issue=issue, fixed=fixed)
 
 
 CASES = (
@@ -428,10 +447,10 @@ CASES = (
           "wider than the screen", _never_wider),
     _case("browser-console-view-controls-on-screen-at-phone-widths",
           "at 360/390/412 px the key row's read/term toggle and ⌃C are inside the row at rest",
-          _view_controls, issue=455),
+          _view_controls, issue=455, fixed=True),
     _case("browser-console-distinct-names-stay-distinct-when-truncated",
           "at 360/390/412 px no two different roster names (blocked rows) or media link "
-          "names show the same visible text", _distinct, issue=456),
+          "names show the same visible text", _distinct, issue=456, fixed=True),
     _case("browser-console-targets-meet-24px-or-spacing",
           "at 360/390/412 px every non-inline target is 24 px or spaced as if it were "
           "(WCAG 2.2 SC 2.5.8)", _targets),

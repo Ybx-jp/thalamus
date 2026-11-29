@@ -75,7 +75,9 @@ _BANNER_SHOWN = "() => { const b = document.getElementById('read-wait');" \
 
 
 def _open_row(page, name: str) -> None:
-    if page.locator("#roster-btn").is_visible():
+    # The header's logo is drawn on the roster too, inert there; only a session view
+    # has a way back to press.
+    if page.evaluate("document.body.dataset.view") == "session":
         page.click("#roster-btn")
     page.locator(".srow", has_text=name).first.click()
     page.wait_for_selector("#composer", state="visible", timeout=5000)

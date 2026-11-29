@@ -132,32 +132,11 @@
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
     },
     {
-      "case": "browser-console-view-controls-on-screen-at-phone-widths",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "\u2303C, read, A\u2212, A+ past the row's right edge",
-      "triaged_at_rev": "4b9db90",
-      "note": "Issue #455. `.keyrow` scrolls sideways with its scrollbar hidden, and its `.spacer` pushes the read/term toggle, \u2303C and the font controls past the row's right edge at 360/390/412 px. The pin is those four labels named as past the edge; a layout that keeps them on screen at phone widths makes this entry go stale."
-    },
-    {
-      "case": "browser-console-distinct-names-stay-distinct-when-truncated",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "360 px roster (needs you): ['career-evidence', 'career-market', 'career-presence'] all show",
-      "triaged_at_rev": "4b9db90",
-      "note": "Issue #456. A blocked roster row's name gets 58 px at 360, so three career-* names show the same prefix; media link rows are cut from the end, so links differing in their query show the same text at every phone width. The pin is the roster collision at 360; a fix for the roster alone leaves the media witness and makes this entry stale, which is the prompt to re-pin it on the media half."
-    },
-    {
       "case": "browser-console-no-text-cut-without-an-ellipsis",
       "failure_class": "invariant-falsified",
       "witness_contains": "#msg placeholder \"Message eval-methodology\u2026\" needs 2 lines in a 1-line box at 360:term",
       "triaged_at_rev": "4b9db90",
       "note": "Issue #457. The composer placeholder for a 16-character window name needs two lines in the one-line box at 360 px, and the header tagline is clipped to 23 px with no text-overflow on the roster and the admin and spawn sheets. The pin is the placeholder; the tagline half is in the same witness."
-    },
-    {
-      "case": "browser-console-overlay-keys-stay-in-the-overlay",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "Esc closing the media sheet also sent ['key {\"index\":1,\"key\":\"escape\"",
-      "triaged_at_rev": "fe89db6",
-      "note": "Issue #458. media.js's overlay keydown listener and app.js's pane passthrough are both bubbling listeners on document, and app.js registers first, so stopImmediatePropagation in the overlay comes after the key has been sent: Esc on the media sheet, and Esc, \u2190 and \u2192 in the viewer, also reach /api/key. The pin is the Esc on the media sheet; registering the overlay listener in the capture phase makes this entry stale."
     }
   ]
 }

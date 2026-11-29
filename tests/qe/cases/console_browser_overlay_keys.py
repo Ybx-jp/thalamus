@@ -132,4 +132,5 @@ CASE = Case(
             "the overlay and send nothing to /api/key or /api/send",
     run=run,
     issue=458,
+    fixed=True,
 )
