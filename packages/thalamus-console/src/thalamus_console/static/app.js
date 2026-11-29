@@ -1913,6 +1913,10 @@ function openSession(idx) {
 
 function setView(v) {
   document.body.dataset.view = v;
+  // On the roster the logo is the mark alone, not a control: nothing to go back to.
+  const home = document.getElementById("roster-btn");
+  home.tabIndex = v === "roster" ? -1 : 0;
+  home.setAttribute("aria-hidden", v === "roster" ? "true" : "false");
   els.smark.hidden = v !== "session";
   if (v === "session") { scheduleFit(); renderMarker(); }
 }

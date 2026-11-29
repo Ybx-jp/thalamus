@@ -214,6 +214,13 @@ repeats it only when that session's copy is a different one. The header is a lau
 fact, so a session that changes directory into a worktree or a subdirectory does not
 rename the group it sits in.
 
+**The header** leads with the app's mark, the home-screen icon without its tile. In a
+session it sits in one button with a back chevron, back to the roster; on the roster
+it is the mark alone. A desktop shows the THALAMUS wordmark inside the same button.
+The connection is said only when something is wrong: `connecting`, or `no signal` in
+the danger colour; a healthy link says nothing. The header never widens the page: on
+a screen too narrow for every control, the controls wrap to a second row.
+
 **The session marker** sits above the composer in the mirror. It carries the four
 facts the pane cannot: which session you are in, which project it is rooted in, how
 many sessions exist across how many projects, and whether any of them is blocked on
@@ -1110,7 +1117,7 @@ thalamus-console` if you unitized it.
 **The session looks paused and the view toggle does nothing.** Both are the same
 symptom, and the first thing to check is whether it is waiting on you: a question
 renders open in `read`, marked waiting, and is answered in `term` with ↑ ↓ and
-`⏎`. If nothing at all repaints, the beacon reads "no signal" once a request has
+`⏎`. If nothing at all repaints, the header reads "no signal" once a request has
 outlived its deadline; the next poll recovers on its own without a reload.
 
 **No sessions, or "No output captured".** There's no tmux session by that name, or it

@@ -34,11 +34,29 @@
 <body data-view="roster">
 
 <header>
-  <button type="button" class="admin-btn back-btn" id="roster-btn"
-    aria-label="Back to the roster" title="Back to the roster">‹</button>
-  <span class="brand">THALA<b>MUS</b></span>
-  <span class="tagline">console</span>
+  <!-- The logo button (mockup "Console header — the logo button"): the installed
+       icon's mark without its tile, drawn from icon-512's geometry. In a session it
+       is one control with the back chevron, back to the roster; on the roster there
+       is nowhere to go back to, so it is the mark alone and not a control. A desktop
+       keeps the wordmark inside the button. Its colours are the icon's own and never
+       take the session's hue. -->
+  <span class="hgroup">
+  <button type="button" class="home-btn" id="roster-btn"
+    aria-label="Back to the roster" title="Back to the roster"><span class="home-box">
+    <span class="home-chev" aria-hidden="true">‹</span>
+    <svg class="mark" viewBox="129 108 265 295" aria-hidden="true" focusable="false">
+      <circle cx="175" cy="154" r="46" fill="#574a3a"/><circle cx="175" cy="255" r="46" fill="#2b4f51"/>
+      <circle cx="175" cy="357" r="46" fill="#42436b"/>
+      <path d="M205 154H378" stroke="#e0a45c" stroke-width="10"/><path d="M205 255H378" stroke="#4db6a6" stroke-width="10"/>
+      <path d="M205 357H378" stroke="#9a8cff" stroke-width="10"/>
+      <circle cx="175" cy="154" r="30" fill="#e0a45c"/><circle cx="378" cy="154" r="16" fill="#e0a45c"/>
+      <circle cx="175" cy="255" r="30" fill="#4db6a6"/><circle cx="378" cy="255" r="16" fill="#4db6a6"/>
+      <circle cx="175" cy="357" r="30" fill="#9a8cff"/><circle cx="378" cy="357" r="16" fill="#9a8cff"/>
+    </svg>
+    <span class="brand">Thalamus</span></span></button>
+  <!-- Said only when something is wrong: a healthy link says nothing. -->
   <span class="conn" id="conn"><span class="beacon"></span><span id="conn-label">connecting</span></span>
+  </span>
   <!-- The board and jobs pages, shown only when the server has a jobs source to read
        (`jobs` on /api/panes). Words, not glyphs: no symbol says either. -->
   <a class="admin-btn navlink" id="board-link" href="board.html" hidden>board</a>

@@ -115,17 +115,36 @@ header {
   background: var(--panel);
   min-width: 0;
 }
-/* The header must never be wider than the screen. A row wider than the viewport
-   widens the page itself, and a phone then pans it sideways and zooms it out, which
-   shows as dead space under the composer and a media sheet cut off on the right.
-   So the controls keep their size and the words give way: the tagline first, then
-   the brand, cut with an ellipsis rather than wrapped. */
+/* The header must never be wider than the screen: a row wider than the viewport
+   widens the page itself, and a phone then pans it sideways and zooms it out. On a
+   phone the logo button carries no wordmark, which leaves room for every control and
+   the connection word at 412 px. Narrower than the row (360 px with "no signal", the
+   board and jobs links and a 3-digit media count), the controls wrap to a second row
+   rather than widen the page or drop off it. */
+header { flex-wrap: wrap; row-gap: 0; }
 header > * { flex-shrink: 0; }
-header > .brand, header > .tagline {
-  min-width: 0; overflow: hidden; white-space: nowrap;
+/* The logo button and the connection word, held left; the controls sit right. */
+.hgroup { display: flex; align-items: center; gap: .6rem; margin-right: auto; }
+/* The logo button. The hit area is the header's full height; the box drawn inside is
+   about 58 x 32. On the roster it is the mark alone: no chevron, no box, no press. */
+.home-btn {
+  appearance: none; background: none; border: 0; padding: 0; margin: -.35rem 0;
+  min-height: 44px; display: inline-flex; align-items: center; cursor: pointer;
+  align-self: center; color: inherit;
 }
-header > .brand { flex-shrink: 1; text-overflow: ellipsis; }
-header > .tagline { flex-shrink: 1000; }
+.home-box {
+  display: inline-flex; align-items: center; gap: .45rem; height: 32px; box-sizing: border-box;
+  padding: 0 .6rem 0 .5rem; border-radius: 9px;
+  background: var(--panel-hi); border: 1px solid var(--hair);
+}
+.home-chev { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+.home-btn:active .home-box { border-color: var(--chan); }
+.mark { height: 28px; width: auto; display: block; margin: -2px 0; }
+body[data-view="roster"] .home-btn { pointer-events: none; cursor: default; }
+body[data-view="roster"] .home-box { background: none; border-color: transparent; padding-left: 0; }
+body[data-view="roster"] .home-chev { display: none; }
+.home-btn .brand { display: none; }
+body.desktop .home-btn .brand { display: inline; }
 .brand {
   font-family: var(--mono);
   font-size: .82rem;
@@ -134,16 +153,8 @@ header > .tagline { flex-shrink: 1000; }
   color: var(--ink);
   font-weight: 600;
 }
-.brand b { color: var(--chan); font-weight: 600; transition: color .3s; }
-.tagline {
-  font-family: var(--mono);
-  font-size: .6rem;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
 .conn {
-  margin-left: auto;
+  align-self: center;
   font-family: var(--mono);
   font-size: .58rem;
   letter-spacing: .12em;
@@ -155,7 +166,8 @@ header > .tagline { flex-shrink: 1000; }
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--faint);
 }
-.conn.live .beacon { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+.conn.live { display: none; }
+.conn.stale { color: var(--danger-text); }
 .conn.stale .beacon { background: var(--danger); }
 
 /* ---- Install bar ---- */
@@ -986,7 +998,6 @@ body[data-view="roster"] #wsbar,
 body[data-view="roster"] #screen-wrap,
 body[data-view="roster"] #smark,
 body[data-view="roster"] #composer,
-body[data-view="roster"] .back-btn { display: none; }
 body[data-view="session"] .roster { display: none; }
 
 /* 44 px, and a label rather than a target — carried by height, size and colour,
@@ -1294,7 +1305,6 @@ body[data-view="session"] .roster { display: none; }
   font-style: italic;
   color: var(--faint);
 }
-.back-btn { font-size: 1.2rem; line-height: 1; }
 
 /* Opening a row is the operator expressing intent about that session, and that
    discontinuity is what guards the controls inside it. */
