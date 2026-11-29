@@ -1208,6 +1208,11 @@ body[data-view="session"] .roster { display: none; }
    put a step in the column. The lane is reserved rather than the control moved: the
    expander inboard of the slot is a 44 px target adrift in the middle of the row. */
 .srow-slot:last-child { margin-right: var(--more-w); }
+/* A row with the pill keeps only the name and the pill on line 1; its duration leads
+   line 2 instead, in the slot's own type. */
+.srow-2 > .srow-slot { margin: 0; font-size: inherit; }
+/* The expander keeps its place at the right of the column on that row too. */
+.srow-1 > .srow-pill + .srow-more { margin-left: auto; }
 /* The state slot's tones. Reinforcement only — each state is a word first, and the
    sentence is complete without the hue: `restarting 0:42`, `distilling 2:14`,
    `distilling 21:04 · stalled`. Read in greyscale the row loses nothing.

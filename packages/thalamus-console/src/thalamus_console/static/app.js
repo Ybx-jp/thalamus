@@ -1533,22 +1533,28 @@ function sessionRow(r, now, graceS) {
     pill.textContent = st.pill;
     line1.appendChild(pill);
   }
+  // On a row with the pill, the slot's words (how long it has been stopped) go to
+  // line 2 rather than line 1: the name is what the operator acts on and the pill is
+  // the signal, so at a phone's width they keep line 1 and the duration gives way.
+  // At every width, so a blocked row looks the same wherever it is drawn.
+  let slotEl = null;
   if (!st.band) {
-    const slot = document.createElement("span");
+    slotEl = document.createElement("span");
     // The typeface is the claim: a state that was read is monospace, and the console
     // saying it cannot see is not. The distinction survives greyscale. The tone is a
     // second and weaker channel laid over it — the word is what carries the state,
     // and every one of these reads complete with the colour removed.
-    slot.className = "srow-slot" + (st.mono ? "" : " unseen")
+    slotEl.className = "srow-slot" + (st.mono ? "" : " unseen")
       + (st.tone ? ` t-${st.tone}` : "");
-    slot.textContent = st.text;
-    line1.appendChild(slot);
+    slotEl.textContent = st.text;
+    if (!st.pill) line1.appendChild(slotEl);
   }
   row.appendChild(line1);
 
   const line2 = document.createElement("div");
   line2.className = "srow-2";
-  // Everything true of a row that is not its state.
+  // Everything true of a row that is not its state, with one exception: on a row with
+  // the pill, how long it has been stopped leads this line (see the slot above).
   const bits = [];
   // Only a window knows when it opened. A record's `updated` is when its
   // distillation last moved, which is not the same fact and must not borrow the
@@ -1573,7 +1579,12 @@ function sessionRow(r, now, graceS) {
   if (r.showCwd && src.cwd_label) bits.push(src.cwd_label);
   if (r.showIndex) bits.push(`#${w.index}`);
   if (w && w.room) bits.push(`◈ ${w.room}`);
-  line2.textContent = bits.join(" · ");
+  line2.textContent = "";
+  if (st.pill && slotEl && st.text) {
+    line2.appendChild(slotEl);
+    if (bits.length) line2.appendChild(document.createTextNode(" · "));
+  }
+  line2.appendChild(document.createTextNode(bits.join(" · ")));
   row.appendChild(line2);
 
   if (st.band) row.appendChild(terminalBand(r, st));
