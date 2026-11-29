@@ -234,6 +234,8 @@ screen without horizontal scrolling.
 In the read view the composer's placeholder is the session's own suggested next
 prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
 prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
+Nothing is offered before the session's first turn, when the same grey text is an
+example command rather than a next prompt.
 SEND on an empty composer places the suggestion in the field and sends nothing; a
 second SEND sends it, the same Tab-then-Enter Claude Code asks for.
 

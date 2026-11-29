@@ -2771,10 +2771,13 @@ class Handler(BaseHTTPRequestHandler):
                     "agent": feed.agent,
                     # The suggested next prompt the pane shows greyed out, for the
                     # composer's placeholder; "" when there is none or a draft is in
-                    # the input. Claude Code only: no other harness draws one.
+                    # the input. Claude Code only: no other harness draws one. Not
+                    # before the first turn either: a fresh session's input shows an
+                    # example command (`Try "…"`) in the same dim, which is not a
+                    # next prompt and must not be offered as one.
                     "suggestion": (prompt_suggestion(capture_styled(self.cfg, index))
                                    if (window.get("harness") or "claude") == "claude"
-                                   else ""),
+                                   and feed.turn else ""),
                 })
         if path == "/api/read/body":
             # A tool result, fetched only when the reader expands that call.

@@ -376,6 +376,7 @@ def test_a_write_that_never_landed_is_not_media(tmp_path):
 class _Tmux:
     def __init__(self, windows: str):
         self.windows = windows
+        self.screen = ""
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, *args: str) -> subprocess.CompletedProcess:
@@ -383,6 +384,8 @@ class _Tmux:
         out = ""
         if args and args[0] == "list-windows":
             out = "" if "alternate_on" in args[-1] else self.windows
+        elif args and args[0] == "capture-pane":
+            out = self.screen
         return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=out, stderr="")
 
 
@@ -554,3 +557,17 @@ def test_send_will_not_attach_a_file_that_is_not_an_upload(console, tmp_path):
     assert status == 400 and "not an upload" in body["error"]
     assert not [c for c in console.tmux.calls if c[0] == "send-keys"], \
         "a refused attachment must refuse the whole send, text included"
+
+
+def test_the_suggestion_is_offered_only_after_a_turn(console):
+    """A fresh session's input shows an example command in the same dim as a
+    suggestion (measured on 2.1.332: `Try "how do I log an error?"`); it is not a next
+    prompt, so nothing is offered until the session has had a turn."""
+    console.tmux.screen = '\x1b[39m❯\u00a0\x1b[2mTry "how do I log an error?"\x1b[0m\n'
+    console.append([{"type": "permission-mode", "permissionMode": "default"}])
+    _, read = _json(console.request("GET", "/api/read?index=0&since=0"))
+    assert read["available"] and read["suggestion"] == ""
+    console.append([user("tidy the chips"), say("Done.")])
+    console.tmux.screen = "\x1b[39m❯\u00a0\x1b[2mrun the tests\x1b[0m\n"
+    _, read = _json(console.request("GET", "/api/read?index=0&since=0"))
+    assert read["suggestion"] == "run the tests"
