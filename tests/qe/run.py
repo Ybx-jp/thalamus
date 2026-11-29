@@ -91,6 +91,7 @@ CASE_MODULES = (
     "qe.cases.confined_scope_spawn",
     "qe.cases.extraction_hash_value_dropped",
     "qe.cases.extraction_empty_answer",
+    "qe.cases.digest_phantom_elision",
     "qe.cases.console_close_reads_pane_death",
     "qe.cases.console_send_text_is_data_not_argv",
     "qe.cases.console_distill_seed_clock_skew",
