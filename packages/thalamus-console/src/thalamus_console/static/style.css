@@ -147,11 +147,10 @@ body[data-view="roster"] .home-box { background: none; border-color: transparent
 body[data-view="roster"] .home-chev { display: none; }
 .home-btn .brand { display: none; }
 body.desktop .home-btn .brand { display: inline; }
+/* The lockup's wordmark: lowercase Plex Mono, no letter-spacing. */
 .brand {
   font-family: var(--mono);
   font-size: calc(13.12 * var(--hu));
-  letter-spacing: .22em;
-  text-transform: uppercase;
   color: var(--ink);
   font-weight: 600;
 }

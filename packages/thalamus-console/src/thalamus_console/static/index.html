@@ -34,26 +34,24 @@
 <body data-view="roster">
 
 <header>
-  <!-- The logo button (mockup "Console header — the logo button"): the installed
-       icon's mark without its tile, drawn from icon-512's geometry. In a session it
-       is one control with the back chevron, back to the roster; on the roster there
-       is nowhere to go back to, so it is the mark alone and not a control. A desktop
-       keeps the wordmark inside the button. Its colours are the icon's own and never
-       take the session's hue. -->
+  <!-- The logo button (mockup "Console header — the logo button"): the bud mark, the
+       small cut from Penpot "Thalamus mark — plugin ecosystem". The dark lines between
+       its petals and base are gaps between separate paths, so they show whatever is
+       behind. In a session it is one control with the back chevron, back to the
+       roster; on the roster there is nowhere to go back to, so it is the mark alone and
+       not a control. A desktop adds the lockup's wordmark. Its colours are fixed and
+       never take the session's hue. -->
   <span class="hgroup">
   <button type="button" class="home-btn" id="roster-btn"
     aria-label="Back to the roster" title="Back to the roster"><span class="home-box">
     <span class="home-chev" aria-hidden="true">‹</span>
-    <svg class="mark" viewBox="129 108 265 295" aria-hidden="true" focusable="false">
-      <circle cx="175" cy="154" r="46" fill="#574a3a"/><circle cx="175" cy="255" r="46" fill="#2b4f51"/>
-      <circle cx="175" cy="357" r="46" fill="#42436b"/>
-      <path d="M205 154H378" stroke="#e0a45c" stroke-width="10"/><path d="M205 255H378" stroke="#4db6a6" stroke-width="10"/>
-      <path d="M205 357H378" stroke="#9a8cff" stroke-width="10"/>
-      <circle cx="175" cy="154" r="30" fill="#e0a45c"/><circle cx="378" cy="154" r="16" fill="#e0a45c"/>
-      <circle cx="175" cy="255" r="30" fill="#4db6a6"/><circle cx="378" cy="255" r="16" fill="#4db6a6"/>
-      <circle cx="175" cy="357" r="30" fill="#9a8cff"/><circle cx="378" cy="357" r="16" fill="#9a8cff"/>
+    <svg class="mark" viewBox="6.5 2.7 19 26.6" aria-hidden="true" focusable="false">
+      <path fill="#9a8cff" d="M16,3.17C11.54,9.53,11.54,18.01,16,24.37C20.46,18.01,20.46,9.53,16,3.17Z"/>
+      <path fill="#cdd8e4" d="M24.71,18.21C23.5,20.33,21.55,21.93,19.23,22.72C18.76,23.68,18.22,24.61,17.6,25.49C17.23,26.01,16.64,26.32,16,26.32C15.36,26.32,14.77,26.01,14.4,25.49C13.78,24.61,13.24,23.68,12.77,22.72C10.45,21.93,8.5,20.33,7.29,18.21C7.01,20.88,7.51,23.63,9.26,25.75C10.91,27.76,13.41,28.83,16,28.83C18.59,28.83,21.09,27.76,22.74,25.75C24.49,23.63,24.99,20.88,24.71,18.21Z"/>
+      <path fill="#cdd8e4" d="M24.39,16.28C23.79,13.73,22.51,11.05,20.76,9.08C21.61,12.72,21.46,16.51,20.31,20.06C21.43,19.35,22.36,18.38,23.02,17.23C23.31,16.73,23.81,16.38,24.39,16.28Z"/>
+      <path fill="#cdd8e4" d="M7.61,16.28C8.19,16.38,8.69,16.73,8.98,17.23C9.64,18.38,10.57,19.35,11.69,20.06C10.54,16.51,10.39,12.72,11.24,9.08C9.49,11.05,8.21,13.73,7.61,16.28Z"/>
     </svg>
-    <span class="brand">Thalamus</span></span></button>
+    <span class="brand">thalamus</span></span></button>
   <!-- Said only when something is wrong: a healthy link says nothing. -->
   <span class="conn" id="conn"><span class="beacon"></span><span id="conn-label">connecting</span></span>
   </span>

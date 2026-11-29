@@ -214,9 +214,9 @@ repeats it only when that session's copy is a different one. The header is a lau
 fact, so a session that changes directory into a worktree or a subdirectory does not
 rename the group it sits in.
 
-**The header** leads with the app's mark, the home-screen icon without its tile. In a
-session it sits in one button with a back chevron, back to the roster; on the roster
-it is the mark alone. A desktop shows the THALAMUS wordmark inside the same button.
+**The header** leads with the bud mark. In a session it sits in one button with a back
+chevron, back to the roster; on the roster it is the mark alone. A desktop adds the
+lowercase `thalamus` wordmark beside it.
 The connection is said only when something is wrong: `connecting`, or `no signal` in
 the danger colour; a healthy link says nothing. The header is one row that never
 wraps, truncates or widens the page: on a screen narrower than its widest possible row
