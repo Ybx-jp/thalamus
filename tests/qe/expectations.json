@@ -131,6 +131,13 @@
       "witness_contains": "Host=[b'console.qe-proxy.example', b'evil.example'] (listed Host line first, foreign second): status=200, pane=True",
       "triaged_at_rev": "b1693a7",
       "note": "Issue #532. host_allowed reads the first Host line and parses the value as a URL authority, so a second Host line, userinfo, or a path is answered as the listed host; RFC 9112 \u00a73.2 requires 400. Not reachable from a browser (Host is a forbidden fetch header). A fix that refuses all three shapes makes this entry stale."
+    },
+    {
+      "case": "extraction-hash-led-value-parses-to-none",
+      "failure_class": "doc-code-drift",
+      "witness_contains": "outcome=None",
+      "triaged_at_rev": "8df7b04",
+      "note": "Issue #459. parse_extraction tries the unrepaired text first and only reaches _requote_scalars when it fails, so a bare value opening on # in an otherwise valid document parses as a comment and becomes None, against _requote_scalars docstring promise that it is quoted rather than lost. Requoting before the identity pass makes this entry stale."
     }
   ]
 }
