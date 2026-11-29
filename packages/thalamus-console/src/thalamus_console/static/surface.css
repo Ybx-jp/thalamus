@@ -2,7 +2,7 @@
    style.css (linked first). Unlike the roster, these pages scroll as a document — they
    are lists to read, not a pane to keep in view — so the body lock is lifted here.
 
-   Tones are the five the jobs source may send (`{word, tone}`); a tone only ever
+   Tones are the ones the spec's Tone lists, as the jobs source sends them (`{word, tone}`); a tone only ever
    reinforces the word printed beside it, never replaces it. */
 
 body.surface {
@@ -62,27 +62,106 @@ body.surface {
 .tone-faint { color: var(--faint); }
 .tone-muted { color: var(--muted); }
 .tone-accent { color: var(--accent); }
+/* A limit the run reached (N7 §5): 5.87:1 on --panel, 6.42:1 on --bg. */
+.tone-warn { color: var(--warn); }
 
-/* A finding row (surface.js findingCard; N5's B1, J5 and D2). With a title the
-   observation is the body, two lines; with none it is the headline, three. */
-.f-item { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
-.f-meta { font-size: .75rem; color: var(--muted); }
-.f-title { font: 600 .95rem/1.35 var(--ui); color: var(--ink); }
-.f-headline, .f-body { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.f-headline { font-size: .95rem; line-height: 1.4; color: var(--ink); -webkit-line-clamp: 3; line-clamp: 3; }
-.f-body { font-size: .82rem; line-height: 1.4; color: var(--muted); -webkit-line-clamp: 2; line-clamp: 2; }
-.f-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .6rem; margin-top: .35rem; }
-.f-src { flex: 1 0 auto; color: var(--accent); font: 600 .82rem var(--ui); min-height: 36px;
+/* A finding and its rating (surface.js findingCard, ratingBlock, findingSheet; designer
+   R1, R2, R5, N7 §2–§3). Sizes are the comps': headline 14/600 at most two lines, why
+   12.5 muted at most two lines, 32 px verdict buttons in three equal columns. The row's
+   text is a button that opens the sheet, so nothing clamped is out of reach (N7 §6). */
+.f-item { display: flex; flex-direction: column; min-width: 0; }
+.f-open { appearance: none; display: flex; align-items: center; gap: .5rem; width: 100%; padding: 0; margin: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.f-open-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f-meta { display: block; font-size: 12px; line-height: 15px; color: var(--muted); }
+.f-headline, .f-why { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  -webkit-line-clamp: 2; line-clamp: 2; }
+.f-headline { font: 600 14px/1.32 var(--ui); color: var(--ink); margin-top: 4px; }
+.f-why { font-size: 12.5px; line-height: 1.38; color: var(--muted); margin-top: 5px; }
+.f-chev { flex: none; width: 20px; text-align: center; font-size: 18px; line-height: 20px; color: var(--muted); }
+.f-src { align-self: flex-start; color: var(--accent); font: 600 .82rem var(--ui); min-height: 36px;
          display: inline-flex; align-items: center; text-decoration: none; }
-.f-rate { display: flex; gap: .4rem; flex: none; margin-left: auto; }
+.f-item > .f-src { margin-top: .35rem; }
+.f-rating { display: flex; flex-direction: column; margin-top: 10px; }
+.f-rate { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 /* Pressed is a filled ground with dark ink and a heavier weight — a change of fill and
    of weight, not of hue alone — and aria-pressed says it to a screen reader. */
 .f-rate-btn {
-  appearance: none; min-height: 36px; padding: 0 .7rem; border-radius: 8px; cursor: pointer; white-space: nowrap;
-  border: 1px solid var(--hair); background: transparent; color: var(--ink); font: 400 .8rem var(--ui);
+  appearance: none; min-height: 32px; padding: 0 .4rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--hair); background: transparent; color: var(--ink); font: 400 13px var(--ui);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .f-rate-btn.on { background: var(--accent); border-color: var(--accent); color: #12101f; font-weight: 600; }
 .f-rate-btn:disabled { cursor: default; }
+
+/* R5, the reasons panel under the verdicts. The comp's "ABOUT THE WRITING" is drawn in
+   --faint, which measures 4.14:1 on this ground; it takes --muted (5.21:1) instead. */
+.f-panel { margin-top: 12px; padding: 14px; border-radius: 10px; background: var(--panel-hi); border: 1px solid #353f4c; }
+.f-ask { margin: 0; font: 600 13px/18px var(--ui); color: var(--ink); }
+.f-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* A picked chip changes fill, border and weight together, and says so in aria-pressed. */
+.f-chip { appearance: none; min-height: 30px; padding: 0 14px; border-radius: 15px; cursor: pointer;
+  border: 1px solid var(--hair); background: transparent; color: var(--ink); font: 400 12.5px var(--ui); }
+.f-chip[aria-pressed="true"] { background: #2b2650; border-color: var(--accent); font-weight: 600; }
+.f-panel-label { margin: 16px 0 0; font: 400 10px/13px var(--mono); letter-spacing: 1.5px; text-transform: uppercase;
+  color: var(--muted); }
+.f-panel-label + .f-chips { margin-top: 7px; }
+.f-note { display: block; box-sizing: border-box; width: 100%; min-height: 64px; margin-top: 14px; padding: 9px 12px;
+  resize: vertical; border-radius: 8px; border: 1px solid #3a4450; background: #0f141a; color: var(--ink);
+  font: 400 13px/1.4 var(--ui); }
+.f-note::placeholder { color: var(--muted); }
+.f-panel-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; }
+.f-skip { appearance: none; border: 0; background: none; padding: 0; min-height: 34px; cursor: pointer;
+  color: var(--muted); font: 400 13px var(--ui); }
+.f-done { appearance: none; min-width: 94px; min-height: 34px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--accent); background: var(--accent); color: #12101f; font: 600 13px var(--ui); }
+.f-done:disabled { cursor: default; }
+.f-saved { margin: 10px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+/* While a reasons panel is open the component holds the page still itself (surface.js
+   OPEN_PANELS), so the browser's own scroll anchoring is off. */
+body.f-panels-open { overflow-anchor: none; }
+/* R6: what a rated item's reasons and note were, under its verdicts, with Edit. */
+.f-said { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; }
+.f-said-t { flex: 1; min-width: 0; margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.f-edit { appearance: none; flex: none; border: 0; background: none; padding: 0 0 0 8px; min-height: 24px; cursor: pointer;
+  color: var(--accent); font: 600 12.5px/1.4 var(--ui); }
+
+/* R2, the finding sheet: a bottom sheet over the page, its body scrolling inside it. */
+body.f-sheet-open { overflow: hidden; }
+.f-sheet-root { position: fixed; inset: 0; z-index: 40; }
+.f-scrim { position: absolute; inset: 0; background: rgba(5, 7, 10, .65); }
+.f-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 60px; max-width: 760px; margin: 0 auto;
+  display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--hair); border-bottom: 0;
+  border-radius: 16px 16px 0 0; }
+.f-grab { flex: none; height: 20px; display: flex; justify-content: center; padding-top: 8px; }
+.f-grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: #3a4450; }
+.f-sheet-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 20px calc(24px + env(safe-area-inset-bottom)); }
+.f-sheet-top { display: flex; align-items: center; gap: 12px; }
+.f-sheet-top .f-meta { flex: 1; min-width: 0; }
+.f-close { appearance: none; border: 0; background: none; color: var(--muted); font: 400 14px var(--ui); cursor: pointer;
+  min-height: 44px; min-width: 44px; margin: -12px -8px -12px 0; padding: 0 8px; text-align: right; }
+.f-sheet-h { margin: 6px 0 0; font: 600 17px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.f-sheet-h.long { font: 400 15px/1.5 var(--ui); }
+.f-sheet-l { margin: 18px 0 0; }
+.f-sheet-why { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+/* The source's line saying a checker disputes the summary above it (operator ruling,
+   2026-11-28: a doubted summary is shown, never hidden). */
+.f-doubt { margin: 8px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.f-sheet-hr { height: 1px; background: var(--hair); margin-top: 16px; }
+.f-disc { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 12px 0 4px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.f-disc-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f-disc-t { font: 600 13px/1.25 var(--ui); color: var(--ink); }
+.f-disc-s { margin-top: 4px; font-size: 11px; line-height: 1.25; color: var(--muted); overflow-wrap: anywhere; }
+.f-disc .f-chev { transition: transform .15s; }
+.f-disc[aria-expanded="true"] .f-chev { transform: rotate(90deg); }
+.f-disc-x { padding: 6px 0 2px; }
+.f-code-t { margin: 0; font: 600 13px/1.4 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.f-code-o { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.f-sheet-b > .f-src { margin-top: 4px; }
+.f-sheet-b > .f-rating { margin-top: 10px; }
 
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
