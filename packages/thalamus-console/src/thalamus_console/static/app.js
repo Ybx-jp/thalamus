@@ -550,22 +550,20 @@ document.addEventListener("selectionchange", () => {
 // columns, and a forty-line diff that reads as `Edit src/foo.py`.
 //
 // It is a second view, never a replacement. A pending permission prompt is never
-// written to the transcript at all, so a tool call with no result is either running
-// or blocked on you and the feed cannot tell which. That is what the wait banner is
-// for, and why the terminal stays one tap away.
+// written to the transcript at all, so the feed alone cannot tell a running tool call
+// from one held at a prompt. The window's `blocked` can: it is the session's own
+// status, reduced on the server. The wait banner says only what one of the two knows,
+// and the terminal stays one tap away for answering.
 
 let readMode = localStorage.getItem("plane-read-mode") === "1";
 let readShownIdx = null;
 const readState = new Map();
-// How long a tool call may sit unresolved before we say so. Long enough that
-// ordinary calls (a test run, a build) never trip it.
-const PENDING_HINT_MS = 8000;
 
 function readStateFor(idx) {
   let st = readState.get(idx);
   if (!st) {
     st = { seq: 0, sid: null, items: new Map(), nodes: new Map(), order: [],
-           pendingSince: 0, reason: null };
+           pendingAsk: false, reason: null };
     readState.set(idx, st);
   }
   return st;
@@ -751,18 +749,22 @@ function renderRead(idx) {
     els.read.className = "read read-note";
     els.read.textContent = "Nothing in this session's transcript yet.";
   }
-  // A question is known to be blocked on the reader the moment it is asked, so it
-  // says so immediately; an ordinary tool call has to wait out the hint delay,
-  // since a slow one is normal and a banner over every test run is noise.
-  const waiting = st.pendingSince &&
-    (st.pendingAsk || Date.now() - st.pendingSince > PENDING_HINT_MS);
-  els.readWait.hidden = !waiting;
-  if (waiting) {
-    els.readWait.textContent = st.pendingAsk
-      ? "this session is waiting on your answer — open term and pick with ↑ ↓ then ⏎"
-      : "a tool call is still open — if it's waiting for your approval, that prompt is in the terminal view";
-  }
+  const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
+  els.readWait.hidden = !wait;
+  els.readWait.textContent = wait;
   if (atBottom) { const after = scroller(); after.scrollTop = after.scrollHeight; }
+}
+
+// The read view's wait banner, or "" for none. Said only when it is known, never
+// inferred from how long a call has run. A question open on the main thread is waiting
+// on the reader by what it is; any other wait is known only from the window's
+// `blocked`, which the server reads from the session's own status. A call that is
+// merely slow says nothing (its row's dot marks it open), and an unobserved window
+// (`blocked` null) claims nothing.
+function waitWords(pendingAsk, win) {
+  if (pendingAsk) return "this session is waiting on your answer — open term and pick with ↑ ↓ then ⏎";
+  if (win && win.blocked) return "this session is waiting on you — answer its prompt in term";
+  return "";
 }
 
 async function pollRead(idx) {
@@ -798,13 +800,8 @@ async function pollRead(idx) {
     const it = st.items.get(st.order[i]);
     if (it && !it.sidechain) { latest = it; break; }
   }
-  if (latest && latest.kind === "tool" && latest.status === "pending") {
-    if (!st.pendingSince) st.pendingSince = Date.now();
-    st.pendingAsk = !!(latest.ask && latest.ask.length);
-  } else {
-    st.pendingSince = 0;
-    st.pendingAsk = false;
-  }
+  st.pendingAsk = !!(latest && latest.kind === "tool" && latest.status === "pending" &&
+                     latest.ask && latest.ask.length);
   renderRead(idx);
 }
 

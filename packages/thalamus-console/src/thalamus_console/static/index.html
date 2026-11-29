@@ -228,9 +228,9 @@
 
 <div class="screen-wrap" id="screen-wrap">
   <div class="recycle-note" id="recycle-note" hidden>session restarting — input is paused until the new process is up</div>
-  <!-- Read view only. A pending permission prompt is never written to the
-       transcript, so a tool call with no result is either running or waiting on
-       you and the feed cannot tell which — this offers the terminal, which can. -->
+  <!-- Read view only, and only when the session is known to be waiting on you: a
+       question it asked, or the window's `blocked`. Points at the terminal, where
+       the prompt is answered. -->
   <div class="recycle-note wait-note" id="read-wait" hidden></div>
   <pre class="screen" id="screen"></pre>
   <div class="read" id="read" hidden></div>

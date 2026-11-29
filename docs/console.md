@@ -271,8 +271,11 @@ traffic would otherwise look like progress while the session is stopped.
 It is a second view, not a replacement, for one specific reason: **a pending
 permission prompt is never written to the transcript.** Nothing is recorded while
 the dialog is on screen, so a tool call with no result is either still running or
-blocked waiting on you, and the feed cannot tell which. When a call stays open the
-read view says so and points at the terminal, which can. Approve things in `term`.
+blocked waiting on you, and the feed cannot tell which. The window's `blocked` can,
+since it is read from the session's own status: when it is set, the read view says
+the session is waiting on you and points at the terminal. A call that is only slow
+gets no banner, and neither does a window whose status is out of reach. Approve
+things in `term`.
 
 The view needs to know which session is in a window, which it reads from the pin
 ledger by tmux pane id. Sessions started before the console recorded that resolve
