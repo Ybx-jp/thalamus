@@ -39,6 +39,11 @@ none
 
 ## Verdicts
 
+- 2026-11-28T23:17:03-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingCard" =sha256:96ddd05aeccb56486c0fbc7e278bc4bf325017f28fa17ef1a351b6975a0e4276
+  artifact: sha256:3733db4da487fafee1c49bbcf347f8f993d4d99eeec9bd54dab6ba1da5a6a7b0
+  note: propagated from a moved ground
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live
 - docs/console.md · standing · cites-as-live

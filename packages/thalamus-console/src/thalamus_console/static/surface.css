@@ -163,6 +163,82 @@ body.f-sheet-open { overflow: hidden; }
 .f-sheet-b > .f-src { margin-top: 4px; }
 .f-sheet-b > .f-rating { margin-top: 10px; }
 
+/* Evidence beside the finding (designer E1–E4, N8). A group's word carries its meaning;
+   the 3 px rule in its tone repeats it and never carries it alone. Measured on --panel:
+   accent 5.14, ok 8.25, warn 5.87, faint 4.53, muted 5.70 (N8 §5). */
+.ruled { border-left: 3px solid var(--faint); padding-left: 11px; }
+.f-rule-ok { border-left-color: var(--ok); }
+.f-rule-warn { border-left-color: var(--warn); }
+.f-rule-faint { border-left-color: var(--faint); }
+.f-rule-muted { border-left-color: var(--muted); }
+.f-rule-accent { border-left-color: var(--accent); }
+.f-rule-danger { border-left-color: var(--danger-text); }
+.f-rule-pending { border-left-color: var(--pending); }
+
+/* E4, the row's strip: one button between the why and the verdicts. Lead 13/1.2 ink on
+   one line, the summary 12/600 accent under it, the rule spanning both. */
+.f-ev-strip { appearance: none; display: block; width: 100%; min-height: 32px; margin: 8px 0 0; padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.f-ev-strip-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.f-ev-strip-b.spark { flex-direction: row; align-items: flex-end; gap: 11px; margin-top: 4px; }
+.f-ev-lead { display: block; font: 400 13px/18px var(--ui); color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-ev-sum { display: block; min-width: 0; font: 600 12px/1.3 var(--ui); color: var(--accent); overflow-wrap: anywhere; }
+.f-spark { flex: none; display: inline-flex; align-items: flex-end; gap: 3px; height: 24px; }
+.f-spark-bar { display: block; width: 6px; border-radius: 1px 1px 0 0; background: var(--accent); }
+
+/* E1–E3, the sheet's section, after "Why it matters" and before the original text.
+   Spacing is the comps': 8 px under the section label, as under "Why it matters", 20 between
+   groups, 16 between a group's quotes, 2 from a quote to its source line. */
+.f-ev-g { margin-top: 20px; }
+.f-sheet-l + .f-ev-g { margin-top: 8px; }
+.f-ev-gl { margin: 0 0 2px; font: 600 13px/1.3 var(--ui); }
+.f-ev-sl { margin: 0; }
+.f-ev-pl { margin: 0; font-size: 12px; line-height: 22px; color: var(--muted); }
+.f-ev-q { display: flex; align-items: center; gap: 4px; margin-top: 16px; color: inherit; text-decoration: none; }
+.f-ev-gl + .f-ev-q { margin-top: 0; }
+.f-ev-q-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f-ev-qt { display: block; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.f-ev-qt + .f-ev-qt { margin-top: 6px; }
+.f-ev-src { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.f-ev-ref { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 11px 0 7px;
+  border-bottom: 1px solid var(--hair); color: inherit; text-decoration: none; }
+.f-ev-sl + .f-ev-ref { padding-top: 4px; }
+.f-ev-ref-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.f-ev-ref-t { display: block; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.f-ev-g:has(> .f-ev-ref) + .f-ev-g { margin-top: 13px; }
+.f-ev-g:has(> .f-ev-pills) + .f-ev-g { margin-top: 14px; }
+.f-ev-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.f-ev-pill { display: inline-flex; align-items: center; box-sizing: border-box; min-height: 36px; max-width: 100%; padding: 0 17px;
+  border-radius: 18px; border: 1px solid var(--hair); color: var(--ink); font-size: 12px; text-decoration: none;
+  overflow-wrap: anywhere; }
+.f-ev-against { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.f-ev-against + .f-ev-g { margin-top: 22px; }
+.f-ev-note { margin: 18px 0 0; font-size: 12px; line-height: 1.4; color: var(--faint); overflow-wrap: anywhere; }
+.f-ev-settle { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.f-ev-unline { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+
+/* E2, the series: accent bars 6 px apart on a zero baseline, 4 px rounded tops only, the
+   tallest 92 px with its direct label (12 mono ink) in the column's top padding. */
+.f-ev-cap { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.f-ev-chart { margin-top: 16px; }
+.f-ev-bars { display: flex; align-items: stretch; gap: 6px; height: 116px; border-bottom: 1px solid var(--hair); }
+.f-ev-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  cursor: pointer; padding-top: 24px; }
+.f-ev-bar { display: block; flex: none; width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); }
+/* A tapped bar is outlined in ink and labelled, so the pick is a shape and a word too. */
+.f-ev-col.on .f-ev-bar { box-shadow: inset 0 0 0 2px var(--ink); }
+.f-ev-bl { flex: none; margin-bottom: 4px; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink); }
+.f-ev-col:first-child .f-ev-bl { align-self: flex-start; }
+.f-ev-col:last-child .f-ev-bl { align-self: flex-end; }
+.f-ev-axis { position: relative; height: 16px; margin-top: 6px; font-size: 11px; line-height: 16px; color: var(--faint); }
+.f-ev-tick { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.f-ev-tick.first { left: 0 !important; transform: none; }
+.f-ev-tick.last { left: auto !important; right: 0; transform: none; }
+.f-ev-read { margin: 6px 0 0; font: 600 12px/18px var(--ui); color: var(--ink); }
+.f-ev-read:empty { display: none; }
+.f-ev-series .f-ev-note { margin-top: 6px; }
+
 .mono { font-family: var(--mono); }
 .muted { color: var(--muted); }
 .small { font-size: .78rem; }

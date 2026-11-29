@@ -4052,7 +4052,18 @@
           "anyOf": [
            {
             "type": "string",
-            "description": "A mono line under \"What it found, in code terms\" (\"authoring.render_entry · 333a693\"), or null."
+            "description": "A mono line under the fold's label (\"authoring.render_entry · 333a693\"), or null."
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "label": {
+          "anyOf": [
+           {
+            "type": "string",
+            "description": "The fold's label, its job's own (\"The job's full assessment\"). A page shown none labels it \"What it found, in code terms\". Printed as text."
            },
            {
             "type": "null"
@@ -4065,7 +4076,7 @@
          "observation",
          "line"
         ],
-        "description": "The technical title and observation, under the sheet's \"What it found, in code terms\". Null when there is no plain block, since `why` is then already the technical text."
+        "description": "The technical title and observation, under the sheet's fold labelled `label`. Null when there is no plain block, since `why` is then already the technical text."
        },
        {
         "type": "null"
@@ -4112,6 +4123,16 @@
         "type": "null"
        }
       ]
+     },
+     "evidence": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Evidence"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -4125,7 +4146,70 @@
      "rating",
      "doubt"
     ],
-    "description": "A finding as every rating surface draws it (board inbox, finding sheet, run page): plain words first."
+    "description": "A finding as every rating surface draws it (board inbox, finding sheet, run page): plain words first.",
+    "examples": [
+     {
+      "id": "f7",
+      "kind": "finding",
+      "meta": "Career discovery · role that fits · supported · found Thu 22:18",
+      "headline": "Eval-engineering roles mostly ask for 1 to 5 years of software and testing, not ML research",
+      "why": "The job checked whether roles that test AI agents want ML research years.",
+      "code": {
+       "title": "Agent-eval roles weight software years over ML years",
+       "observation": "4 of 6 quoted requirements name software or testing years.",
+       "line": null,
+       "label": "The job's full assessment"
+      },
+      "source": null,
+      "rating": null,
+      "doubt": null,
+      "evidence": {
+       "kind": "quotes",
+       "label": "What it read · 6 quotes from 5 postings",
+       "summary": "6 quotes from 5 postings · 4 support it, 2 cut against",
+       "lead": {
+        "text": "“1–5 years in industry level software engineering”",
+        "tone": "ok"
+       },
+       "groups": [
+        {
+         "label": "Supports it · 2",
+         "tone": "ok",
+         "style": "list",
+         "items": [
+          {
+           "text": "“1–5 years in industry level software engineering”",
+           "source": "Mercor · Member of Technical Staff, Enterprise Evals",
+           "url": "https://example.com/mercor"
+          },
+          {
+           "text": "“Written Python code to run tests across models or APIs”",
+           "source": "Built In NYC · Eval Engineer",
+           "url": "https://example.com/builtin"
+          }
+         ]
+        },
+        {
+         "label": "Cuts against it · 1",
+         "tone": "warn",
+         "style": "list",
+         "items": [
+          {
+           "text": "“3+ years of industry experience in ML engineering”",
+           "source": "Scale AI · AI Research Engineer",
+           "url": "https://example.com/scale"
+          }
+         ]
+        }
+       ],
+       "series": null,
+       "against": null,
+       "note": "Each quote was found word for word on its page when the job ran.",
+       "settle": "Count the share of agent-eval postings with no ML-years clause.",
+       "unresolved": null
+      }
+     }
+    ]
    },
    "Run": {
     "type": "object",
@@ -6888,6 +6972,346 @@
      "rows"
     ],
     "description": "One row of the raw stream."
+   },
+   "EvidenceItem": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "One thing the finding rests on: a quote word for word, a reference's title, or a version.",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "The quote, the title or the version. Printed as text."
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Where it is from, as one line (\"Glean · Machine Learning Engineer\", \"pull #359 · merged Oct 17\"). Consecutive items with the same url share one line on the page. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "The page it is on, opened in a new tab."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "text",
+     "source",
+     "url"
+    ]
+   },
+   "EvidenceGroup": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A labelled group of items. The label carries the group's meaning in words (\"Supports it · 4\"); the tone repeats it as a rule beside each quote and never carries it alone.",
+    "properties": {
+     "label": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "tone": {
+      "$ref": "#/components/schemas/Tone"
+     },
+     "style": {
+      "enum": [
+       "list",
+       "pills"
+      ],
+      "description": "list: quotes or titled references, one per row. pills: short items (versions) side by side."
+     },
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/EvidenceItem"
+      }
+     }
+    },
+    "required": [
+     "label",
+     "tone",
+     "style",
+     "items"
+    ]
+   },
+   "EvidenceSeries": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A measured series, drawn as bars on a zero baseline.",
+    "properties": {
+     "caption": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "What the bars measure, over the chart. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unit": {
+      "type": "string",
+      "description": "Appended to every value as sent (\"%\" draws 15.4 as \"15.4%\"); empty for none."
+     },
+     "points": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "label": {
+         "type": "string",
+         "description": "The point's label under the axis (\"Dec 2025\"). Printed as text."
+        },
+        "value": {
+         "type": "number",
+         "minimum": 0
+        }
+       },
+       "required": [
+        "label",
+        "value"
+       ]
+      }
+     },
+     "foot": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "The line under the axis (\"739 of 3,527 posts over these 12 months.\"). The page adds its own hint for tapping a bar, so the foot does not carry one. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "caption",
+     "unit",
+     "points",
+     "foot"
+    ]
+   },
+   "Evidence": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "What a finding rests on, composed by the source. A row draws it as one strip (the lead, or the series' sparkline, over the summary); the finding sheet draws it whole between why it matters and the original text.",
+    "properties": {
+     "kind": {
+      "enum": [
+       "quotes",
+       "series",
+       "refs"
+      ]
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "The sheet section's heading (\"What it read · 6 quotes from 5 postings\"). When `unresolved` is set it describes the run rather than the finding (\"What its run read · 40 quotes\"), since which quotes the finding rests on is the thing that cannot be known. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "summary": {
+      "type": "string",
+      "description": "The strip's link line (\"6 quotes from 5 postings · 4 support it, 2 cut against\"); the strip is named \"<summary>, open evidence\". Printed as text."
+     },
+     "lead": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The strip's first line: one quote or the first reference, with the tone of its rule. A series has no lead; its sparkline stands there.",
+        "properties": {
+         "text": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         },
+         "tone": {
+          "$ref": "#/components/schemas/Tone"
+         }
+        },
+        "required": [
+         "text",
+         "tone"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "groups": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/EvidenceGroup"
+      }
+     },
+     "series": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EvidenceSeries"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "against": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "What the job checked against (a library entry, by its title). Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "A line under the groups (\"Each quote was found word for word on its page when the job ran.\"). Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "settle": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "What would settle it: the finding's next check. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "unresolved": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Evidence the source cannot tell apart. Its line is drawn in place of the groups, and every item it might be behind a disclosure.",
+        "properties": {
+         "line": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         },
+         "all": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+           "label": {
+            "type": "string",
+            "description": "The disclosure's title (\"All 40 quotes this run checked\"). Printed as text."
+           },
+           "groups": {
+            "type": "array",
+            "items": {
+             "$ref": "#/components/schemas/EvidenceGroup"
+            }
+           }
+          },
+          "required": [
+           "label",
+           "groups"
+          ],
+          "description": "Every quote the run checked, grouped by the research question each was judged against (the group label names the question). The page draws these groups in the faint tone whatever tone arrives, since a quote's for or against was judged against its own question and not this finding."
+         }
+        },
+        "required": [
+         "line",
+         "all"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "label",
+     "summary",
+     "lead",
+     "groups",
+     "series",
+     "against",
+     "note",
+     "settle",
+     "unresolved"
+    ],
+    "examples": [
+     {
+      "kind": "quotes",
+      "label": "What its run read · 3 quotes",
+      "summary": "3 quotes this run checked · which ones this finding rests on is not recorded",
+      "lead": null,
+      "groups": [],
+      "series": null,
+      "against": null,
+      "note": "Each quote was found word for word on its page when the job ran.",
+      "settle": "Number quotes across the run so a finding can name its own.",
+      "unresolved": {
+       "line": "This finding named its quotes by number only, and this run has several quotes with each number, so they can't be told apart.",
+       "all": {
+        "label": "All 3 quotes this run checked",
+        "groups": [
+         {
+          "label": "Do eval roles ask for ML research years?",
+          "tone": "ok",
+          "style": "list",
+          "items": [
+           {
+            "text": "“1–5 years in industry level software engineering”",
+            "source": "Mercor · Evals",
+            "url": "https://example.com/m"
+           },
+           {
+            "text": "“3+ years of ML engineering”",
+            "source": "Scale AI · Research Engineer",
+            "url": "https://example.com/s"
+           }
+          ]
+         },
+         {
+          "label": "Do agent roles name Python?",
+          "tone": "warn",
+          "style": "list",
+          "items": [
+           {
+            "text": "“Written Python code to run tests across models”",
+            "source": "Built In NYC · Eval Engineer",
+            "url": "https://example.com/b"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     }
+    ]
    }
   },
   "responses": {

@@ -419,19 +419,20 @@ function reasonsPanel(item, set, d, verdict, repaint, close) {
       done));
 }
 
-// A finding's source as a short link: the page it names, or the run whose evidence it
-// cites (`runHref(id)` is each page's own route to a run). External pages open in a new tab.
-function sourceLink(src, runHref) {
+// A finding's source as a short link to the page it names, opened in a new tab. A finding
+// never links to its run's raw stream (N8 §1): what it rests on is drawn in the finding
+// itself, and the stream stays at the foot of the run page.
+function sourceLink(src) {
   if (src && src.url) return h("a.f-src", { href: src.url, target: "_blank", rel: "noopener noreferrer" }, src.text + " ›");
-  if (src && src.run && runHref) return h("a.f-src", { href: runHref(src.run) }, src.text + " ›");
   return null;
 }
 
 // A finding row (R1, R3): meta, the headline and why, each clamped to two lines, and a
-// chevron; tapping the text opens the sheet with all of it (N7 §6). Then the verdicts.
-// `opts.runHref` routes an evidence link; `opts.source` draws the source link under the
-// row as well as in the sheet (R3 draws it there; R1 leaves it to the sheet);
-// `opts.onRated(value)` runs after a verdict is stored.
+// chevron; tapping the text opens the sheet with all of it (N7 §6). Then the evidence
+// strip (E4), then the verdicts. `opts.source` draws the source link under the row as
+// well as in the sheet (R3 draws it there; R1 leaves it to the sheet), except where an
+// evidence strip already stands in its place (N8 §1); `opts.onRated(value)` runs after a
+// verdict is stored.
 function findingCard(item, ratings, opts) {
   const o = opts || {};
   const set = ratings && ratings.finding;
@@ -443,21 +444,218 @@ function findingCard(item, ratings, opts) {
         h("span.f-headline", item.headline),
         item.why ? h("span.f-why", item.why) : null),
       h("span.f-chev", { "aria-hidden": "true" }, "›")),
+    evidenceStrip(item.evidence, () => findingSheet(item, ratings, Object.assign({}, o, { at: "evidence" }), paint)),
     ratingBlock(item, set, o.onRated),
-    o.source ? sourceLink(item.source, o.runHref) : null]); };
+    o.source && !item.evidence ? sourceLink(item.source) : null]); };
   paint();
   return card;
 }
 
-// R2: the finding whole. Why it matters in full; the technical title and observation
-// behind "What it found, in code terms" when there is a plain block (without one, `why`
-// already is the technical text and the source sends no `code`); the source link; and
-// the same verdicts and reasons panel as the row. `onClose` repaints the row it came from.
+// E4: what the finding rests on, in one strip under the why. One button, named
+// "<summary>, open evidence", that opens the sheet scrolled to the evidence. A series
+// draws its sparkline where the others draw their lead. Without a lead (evidence the
+// source cannot match to the finding) the summary stands alone behind a faint rule, which
+// claims no side (designer, 2026-11-28). No evidence, no strip.
+function evidenceStrip(ev, open) {
+  if (!ev || !ev.summary) return null;
+  const sum = h("span.f-ev-sum", ev.summary + " ›");
+  const series = seriesOf(ev);
+  const lead = ev.lead && ev.lead.text ? ev.lead : null;
+  const body = series
+    ? h("span.f-ev-strip-b.spark", sparkline(series.points), sum)
+    : h("span.f-ev-strip-b.ruled." + ruleClass(lead ? lead.tone : "faint"),
+      lead ? h("span.f-ev-lead", ev.kind === "quotes" ? quoted(lead.text) : lead.text) : null, sum);
+  return h("button.f-ev-strip", { type: "button", "aria-label": ev.summary + ", open evidence", onclick: open }, body);
+}
+
+// A quote in curly marks, which are what say "word for word from its page": the source
+// sends the bare words. Text that already opens with a quote mark is left as it is
+// (designer, 2026-11-28). Only a quotes block's items and lead are quotes; a pull's title,
+// a version or a value is not.
+function quoted(text) {
+  const s = String(text);
+  return s && "\"“”‘’'«".indexOf(s[0]) >= 0 ? s : "“" + s + "”";
+}
+
+// The series an evidence block draws, or null when it has no points to draw.
+function seriesOf(ev) {
+  const s = ev && ev.series;
+  return s && Array.isArray(s.points) && s.points.length ? s : null;
+}
+
+// The class for a rule in a source-sent tone. An unknown tone draws the faint rule, so a
+// newer source still gets a rule and never a meaning this page does not know.
+function ruleClass(tone) {
+  return "f-rule-" + (TONES.indexOf(tone) >= 0 ? tone : "faint");
+}
+
+// The row's word-sized chart: one 6 px bar per point, 3 px apart, the tallest 24 px, on
+// a zero baseline. A non-zero value never rounds away to nothing.
+function sparkline(points) {
+  const vals = points.map((p) => Math.max(0, Number(p && p.value) || 0));
+  const max = Math.max(...vals) || 1;
+  return h("span.f-spark", { "aria-hidden": "true" },
+    vals.map((v) => h("span.f-spark-bar", { style: { height: (v ? Math.max(1, Math.round((v / max) * 24)) : 0) + "px" } })));
+}
+
+// E1–E3: the evidence section of the sheet. The heading, then a series (E2) or what the
+// job checked against (E3), then the groups — or, for evidence the source cannot tell
+// apart, its line in their place and every item behind a disclosure — then the note and
+// what would settle it. Every word is the source's except "What would settle it", which
+// frames the source's sentence the way "Why it matters" frames the why.
+function evidenceSection(ev) {
+  if (!ev) return null;
+  const un = ev.unresolved && ev.unresolved.line ? ev.unresolved : null;
+  const unBox = h("div.f-ev-un");
+  let allOpen = false;
+  const paintUn = () => {
+    const all = un.all || {};
+    unBox.replaceChildren();
+    appendKids(unBox, [
+      h("p.f-ev-unline", un.line),
+      all.label ? h("button.f-disc", { type: "button", "aria-expanded": String(allOpen),
+        onclick: () => { allOpen = !allOpen; paintUn(); } },
+        h("span.f-disc-b", h("span.f-disc-t", all.label)),
+        h("span.f-chev", { "aria-hidden": "true" }, "›")) : null,
+      allOpen ? h("div.f-disc-x", evidenceGroups(ev.kind, all.groups, "faint")) : null]);
+  };
+  if (un) paintUn();
+  const series = seriesOf(ev);
+  return h("div.f-ev",
+    ev.label ? h("p.s-label.f-sheet-l", ev.label) : null,
+    series ? seriesChart(series) : null,
+    ev.against ? h("p.f-ev-against.ruled.f-rule-faint", ev.against) : null,
+    un ? unBox : evidenceGroups(ev.kind, ev.groups),
+    ev.note ? h("p.f-ev-note", ev.note) : null,
+    ev.settle ? [h("p.s-label.f-sheet-l", "What would settle it"), h("p.f-ev-settle", ev.settle)] : null);
+}
+
+// The groups, each drawn by its style: pills (E3's versions), quotes (E1), or a list of
+// titled references (E3's pulls). A group's label carries its meaning in words; on quotes
+// the tone colours that word and the rule beside each quote repeats it. Label weight
+// follows the shape, as the comps draw it: a quote group's label is the tone-coloured
+// 13/600 line, a reference list's is the mono caps section label, a pill group's is the
+// 12 px muted caption over its pills (frontend, 2026-11-28).
+// `tone` overrides every group's: the quotes behind an unresolved fold were judged for or
+// against their own research question, not this finding, so they draw in faint whatever
+// tone arrives, and no colour there claims support the finding cannot show (designer
+// review of f70e7b0, 2026-11-28).
+function evidenceGroups(kind, groups, tone) {
+  return (Array.isArray(groups) ? groups : []).filter((g) => g && typeof g === "object").map((g) => {
+    const items = (Array.isArray(g.items) ? g.items : []).filter((it) => it && it.text);
+    if (g.style === "pills") {
+      const words = (it) => (kind === "quotes" ? quoted(it.text) : it.text);
+      return h("div.f-ev-g", g.label ? h("p.f-ev-pl", g.label) : null,
+        h("div.f-ev-pills", items.map((it) => it.url
+          ? h("a.f-ev-pill.mono", { href: it.url, target: "_blank", rel: "noopener noreferrer" }, words(it))
+          : h("span.f-ev-pill.mono", words(it)))));
+    }
+    if (kind === "quotes") {
+      const t = tone || g.tone;
+      return h("div.f-ev-g", g.label ? h("p.f-ev-gl." + toneClass(t), g.label) : null,
+        quoteRuns(items).map((run) => quoteRun(run, t)));
+    }
+    return h("div.f-ev-g", g.label ? h("p.s-label.f-ev-sl", g.label) : null, items.map(refItem));
+  });
+}
+
+// Consecutive quotes from one page share one source line and one link to it.
+function quoteRuns(items) {
+  const runs = [];
+  for (const it of items) {
+    const last = runs[runs.length - 1];
+    if (last && it.url && last[0].url === it.url) last.push(it);
+    else runs.push([it]);
+  }
+  return runs;
+}
+
+// One page's quotes, word for word, each its own paragraph, over the page's source line,
+// behind the group's rule: a link to the page, named by that source line.
+function quoteRun(run, tone) {
+  const first = run[0];
+  const line = (first.source || "") + (run.length > 1 ? " · " + run.length + " quotes from this page" : "");
+  const kids = [
+    h("span.f-ev-q-b.ruled." + ruleClass(tone),
+      run.map((it) => h("span.f-ev-qt", quoted(it.text))),
+      line ? h("span.f-ev-src", line) : null),
+    first.url ? h("span.f-chev", { "aria-hidden": "true" }, "›") : null];
+  return first.url
+    ? h("a.f-ev-q", { href: first.url, target: "_blank", rel: "noopener noreferrer", "aria-label": line || null }, kids)
+    : h("div.f-ev-q", kids);
+}
+
+// A reference: its title, then its source line ("pull #359 · merged Oct 17").
+function refItem(it) {
+  const kids = [h("span.f-ev-ref-b", h("span.f-ev-ref-t", it.text), it.source ? h("span.f-ev-src", it.source) : null),
+    it.url ? h("span.f-chev", { "aria-hidden": "true" }, "›") : null];
+  return it.url ? h("a.f-ev-ref", { href: it.url, target: "_blank", rel: "noopener noreferrer" }, kids) : h("div.f-ev-ref", kids);
+}
+
+// A value as text: the number and the unit as the source sent them ("15.4" + "%"), at
+// the series' own precision, so a zero among tenths reads "0.0%" as the source's summary
+// writes it and not "0%" (frontend, 2026-11-28, measured on the live roles-review series).
+function seriesValue(p, unit, places) {
+  return Number(p.value).toFixed(places || 0) + (unit || "");
+}
+
+// The most decimal places any value in a series was sent with, at most three.
+function seriesPlaces(pts) {
+  return Math.min(3, Math.max(0, ...pts.map((p) => (String(p.value).split(".")[1] || "").length)));
+}
+
+// E2: one accent bar per point on a zero baseline, 4 px rounded tops, direct labels on
+// the first and last bar only, the first, middle and last label under the axis, then the
+// foot. A tap on a bar labels it and prints its label and value under the axis; a second
+// tap clears it. To a screen reader the chart is one image named by its first and last
+// value and the foot; the job's own numbers are text under the fold below.
+function seriesChart(series) {
+  const pts = series.points;
+  const n = pts.length;
+  const unit = series.unit || "";
+  const places = seriesPlaces(pts);
+  const vals = pts.map((p) => Math.max(0, Number(p.value) || 0));
+  const max = Math.max(...vals) || 1;
+  let picked = -1;
+  const read = h("p.f-ev-read", { "aria-live": "polite" });
+  const bars = h("div.f-ev-bars");
+  const paint = () => {
+    bars.replaceChildren();
+    appendKids(bars, pts.map((p, i) => h("div.f-ev-col" + (i === picked ? ".on" : ""), { onclick: () => pick(i) },
+      i === 0 || i === n - 1 || i === picked ? h("span.f-ev-bl.mono", seriesValue(p, unit, places)) : null,
+      h("span.f-ev-bar", { style: { height: (vals[i] ? Math.max(1, (vals[i] / max) * 100) : 0) + "%" } }))));
+    read.textContent = picked >= 0 ? pts[picked].label + " · " + seriesValue(pts[picked], unit, places) : "";
+  };
+  const pick = (i) => { picked = picked === i ? -1 : i; paint(); };
+  paint();
+  const ticks = n > 2 ? [0, Math.floor(n / 2), n - 1] : n === 2 ? [0, 1] : [0];
+  const axis = h("div.f-ev-axis.mono", { "aria-hidden": "true" }, ticks.map((i) =>
+    h("span.f-ev-tick" + (i === 0 ? ".first" : i === n - 1 ? ".last" : ""),
+      { style: { left: ((i + 0.5) / n) * 100 + "%" } }, pts[i].label)));
+  const first = pts[0], last = pts[n - 1];
+  const name = first.label + ": " + seriesValue(first, unit, places)
+    + (n > 1 ? ". " + last.label + ": " + seriesValue(last, unit, places) : "") + "." + (series.foot ? " " + series.foot : "");
+  // "Tap a bar for its month." is this page's own instruction for its own gesture, so it
+  // is the page's words and not the source's; it rides after the foot as the comp draws it.
+  return h("div.f-ev-series",
+    series.caption ? h("p.f-ev-cap", series.caption) : null,
+    h("div.f-ev-chart", { role: "img", "aria-label": name }, bars, axis),
+    read,
+    h("p.f-ev-note", series.foot ? series.foot + " " : "", "Tap a bar for its month."));
+}
+
+// R2: the finding whole. Why it matters in full; the evidence (E1–E3); the original text
+// behind a fold its job labels (`code.label`, N8 §7) when there is a plain block (without
+// one, `why` already is the original text and the source sends no `code`); the source
+// link; and the same verdicts and reasons panel as the row. `opts.at` of "evidence" opens
+// it scrolled to the evidence, as a disputed summary also opens. `onClose` repaints the
+// row it came from.
 function findingSheet(item, ratings, opts, onClose) {
   const o = opts || {};
   const set = ratings && ratings.finding;
   const before = document.activeElement;
-  // A summary qe's checker disputes opens on the code terms it is checked against.
+  // A summary qe's checker disputes opens on what it is checked against: the code terms
+  // unfolded, and the evidence in view.
   let codeOpen = !!(item.doubt && item.code);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
@@ -469,6 +667,9 @@ function findingSheet(item, ratings, opts, onClose) {
   };
   const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
   const code = item.code;
+  // The fold's label is its job's own (N8 §7). The fallback is the label every finding
+  // carried before the source sent one, and goes once every source sends `code.label`.
+  const codeLabel = (code && code.label) || "What it found, in code terms";
   const codeBox = h("div.f-code");
   const paintCode = () => {
     codeBox.replaceChildren();
@@ -476,7 +677,7 @@ function findingSheet(item, ratings, opts, onClose) {
     appendKids(codeBox, [
       h("button.f-disc", { type: "button", "aria-expanded": String(codeOpen),
         onclick: () => { codeOpen = !codeOpen; paintCode(); } },
-        h("span.f-disc-b", h("span.f-disc-t", "What it found, in code terms"),
+        h("span.f-disc-b", h("span.f-disc-t", codeLabel),
           code.line ? h("span.f-disc-s.mono", code.line) : null),
         h("span.f-chev", { "aria-hidden": "true" }, "›")),
       codeOpen ? h("div.f-disc-x",
@@ -484,26 +685,44 @@ function findingSheet(item, ratings, opts, onClose) {
         h("p.f-code-o", code.observation)) : null]);
   };
   paintCode();
+  const ev = evidenceSection(item.evidence);
+  const src = sourceLink(item.source);
+  const body = h("div.f-sheet-b",
+    h("div.f-sheet-top", h("span.f-meta", item.meta || ""), closeBtn),
+    h("h2.f-sheet-h" + (longPlainless(item) ? ".long" : ""), item.headline),
+    item.why ? [h("p.s-label.f-sheet-l", "Why it matters"), h("p.f-sheet-why", item.why)] : null,
+    item.doubt && item.doubt.line ? h("p.f-doubt", item.doubt.line) : null,
+    ev ? [h("div.f-sheet-hr"), ev] : null,
+    code || src ? h("div.f-sheet-hr") : null,
+    codeBox,
+    src,
+    h("div.f-sheet-hr"),
+    h("p.s-label.f-sheet-l", "Is it worth reporting?"),
+    ratingBlock(item, set, o.onRated));
   const root = h("div.f-sheet-root",
     h("div.f-scrim", { onclick: close }),
     h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": item.headline },
       h("div.f-grab", { "aria-hidden": "true" }),
-      h("div.f-sheet-b",
-        h("div.f-sheet-top", h("span.f-meta", item.meta || ""), closeBtn),
-        h("h2.f-sheet-h" + (longPlainless(item) ? ".long" : ""), item.headline),
-        item.why ? [h("p.s-label.f-sheet-l", "Why it matters"), h("p.f-sheet-why", item.why)] : null,
-        item.doubt && item.doubt.line ? h("p.f-doubt", item.doubt.line) : null,
-        code || item.source ? h("div.f-sheet-hr") : null,
-        codeBox,
-        sourceLink(item.source, o.runHref),
-        h("div.f-sheet-hr"),
-        h("p.s-label.f-sheet-l", "Is it worth reporting?"),
-        ratingBlock(item, set, o.onRated))));
+      body));
   document.body.appendChild(root);
   document.body.classList.add("f-sheet-open");
   document.addEventListener("keydown", onKey);
-  closeBtn.focus();
+  closeBtn.focus({ preventScroll: true });
+  if (ev) openAt(body, ev, o.at === "evidence" ? "top" : item.doubt ? "view" : null);
   return root;
+}
+
+// Where the sheet opens. "top": the evidence at the top of the sheet, for the strip that
+// asked for it. "view": a disputed summary, which opens with the evidence in view but not
+// at the top, since scrolling the evidence up would scroll the dispute line off: the
+// sheet moves only as far as it takes to show the section's first 160 px (frontend,
+// 2026-11-28 — the brief says "in view", and the line saying what is disputed has to stay
+// readable beside it).
+function openAt(body, ev, how) {
+  if (!how) return;
+  const top = ev.getBoundingClientRect().top - body.getBoundingClientRect().top;
+  if (how === "top") body.scrollTop += top - 12;
+  else body.scrollTop += Math.max(0, top + 160 - body.clientHeight);
 }
 
 // A finding with no plain block whose headline is a long observation rather than a

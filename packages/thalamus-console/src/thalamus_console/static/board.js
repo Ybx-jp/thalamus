@@ -816,15 +816,13 @@ function tailBody(m) {
     h("span", r.time), h("span", r.source), h("span", r.kind))));
 }
 
-// R1's "Rate what jobs found": a caption, then each finding as surface.js's findingCard.
-// Its source link is in the sheet a row opens; an "evidence ›" there opens the run on the
-// jobs page, where the finding sits among what its run read and spent. A rated row stays
-// until the next evaluation, so its reasons panel has somewhere to open.
+// R1's "Rate what jobs found": a caption, then each finding as surface.js's findingCard,
+// with its evidence strip (E4) and, in the sheet a row opens, its source link. A rated row
+// stays until the next evaluation, so its reasons panel has somewhere to open.
 function inboxBody(w, m) {
   const cap = h("div.b-inbox-cap", "Tap one to read all of it. Your ratings tune what each job reports.");
   if (!m.items.length) return [cap, h("div.muted.b-none", "nothing left to rate")];
-  return [cap, h("div.b-inbox", m.items.map((it) =>
-    findingCard(it, m.ratings, { runHref: (run) => "jobs.html#/run/" + encodeURIComponent(run) })))];
+  return [cap, h("div.b-inbox", m.items.map((it) => findingCard(it, m.ratings)))];
 }
 
 function controlBody(w, m) {
