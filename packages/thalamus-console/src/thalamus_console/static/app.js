@@ -695,6 +695,12 @@ function renderRead(idx) {
   const st = readStateFor(idx);
   const sc = scroller();
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+  // Set before any early return, so the banner is always about the window shown: a
+  // blocked window whose transcript is out of reach still says so, and a shell
+  // opened after a blocked window does not inherit its banner.
+  const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
+  els.readWait.hidden = !wait;
+  els.readWait.textContent = wait;
 
   if (st.reason) {
     els.read.className = "read read-note";
@@ -749,16 +755,13 @@ function renderRead(idx) {
     els.read.className = "read read-note";
     els.read.textContent = "Nothing in this session's transcript yet.";
   }
-  const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
-  els.readWait.hidden = !wait;
-  els.readWait.textContent = wait;
   if (atBottom) { const after = scroller(); after.scrollTop = after.scrollHeight; }
 }
 
 // The read view's wait banner, or "" for none. Said only when it is known, never
 // inferred from how long a call has run. A question open on the main thread is waiting
 // on the reader by what it is; any other wait is known only from the window's
-// `blocked`, which the server reads from the session's own status. A call that is
+// `blocked`, which the server reads from the session's own status (A0278, cites-as-live). A call that is
 // merely slow says nothing (its row's dot marks it open), and an unobserved window
 // (`blocked` null) claims nothing.
 function waitWords(pendingAsk, win) {

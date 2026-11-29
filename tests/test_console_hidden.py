@@ -20,8 +20,7 @@ STATIC = (Path(__file__).parent.parent / "packages" / "thalamus-console" / "src"
 
 
 def _hidden_classes() -> set[str]:
-    """Every class on an element that `index.html` ships with `hidden`, or that the
-    script hides through `.hidden =` by id."""
+    """Every class on an element that `index.html` ships with `hidden`."""
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     classes: set[str] = set()
     for tag in re.findall(r"<[a-z]+\b[^>]*>", html):

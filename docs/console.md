@@ -273,7 +273,7 @@ permission prompt is never written to the transcript.** Nothing is recorded whil
 the dialog is on screen, so a tool call with no result is either still running or
 blocked waiting on you, and the feed cannot tell which. The window's `blocked` can,
 since it is read from the session's own status: when it is set, the read view says
-the session is waiting on you and points at the terminal. A call that is only slow
+the session is waiting on you and points at the terminal.<!-- (A0278, cites-as-live) --> A call that is only slow
 gets no banner, and neither does a window whose status is out of reach. Approve
 things in `term`.
 
