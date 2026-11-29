@@ -712,8 +712,16 @@ STATIC = {
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
-    "/icon-192.png": ("icon-192.png", "image/png"),
-    "/icon-512.png": ("icon-512.png", "image/png"),
+    # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
+    # URL as immutable (Chrome 144 on), so an installed app's icon is updated only
+    # when the manifest names a different URL.
+    "/bud-192.png": ("bud-192.png", "image/png"),
+    "/bud-512.png": ("bud-512.png", "image/png"),
+    "/bud-maskable-512.png": ("bud-maskable-512.png", "image/png"),
+    "/apple-touch-icon-180.png": ("apple-touch-icon-180.png", "image/png"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/favicon-32.png": ("favicon-32.png", "image/png"),
+    "/favicon-16.png": ("favicon-16.png", "image/png"),
     # IBM Plex, subset to what this surface draws. Self-hosted rather than fetched
     # from a CDN: the client must work with no route off the tailnet, and the service
     # worker caches the shell for exactly that case.
