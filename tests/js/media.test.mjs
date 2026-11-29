@@ -15,7 +15,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const src = fs.readFileSync(
   path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/media.js"), "utf8");
 
-const names = ["fmtSize", "fmtDuration", "fmtAgo", "mediaFacts", "mediaLayout",
+const names = ["fmtSize", "fmtDuration", "fmtAgo", "missingWords", "mediaFacts", "mediaLayout",
                "filterCounts", "groupMedia", "viewable"];
 const filters = extractRegion("const MEDIA_FILTERS", "function filterCounts", src);
 const env = evaluate(filters + names.map((n) => extractFunction(n, src)).join("\n"), names, {});
@@ -38,12 +38,14 @@ suite("a turn's media is laid out the way the mockup draws it");
     { m: 1, type: "video", state: "ok" }, { m: 2, type: "pdf", state: "ok" },
     { m: 3, type: "document", word: "slides", state: "ok" }, { m: 4, type: "page", state: "ok" },
     { m: 5, type: "link", state: "ok" }, { m: 6, type: "video", state: "rendering" },
-    { m: 7, type: "picture", state: "no-output" }, { m: 8, type: "audio", state: "ok" },
+    { m: 7, type: "picture", state: "missing" }, { m: 8, type: "audio", state: "ok" },
   ]);
   check("a PDF gets a row of its own, not a tile", mixed.pdfs.map((e) => e.m).join() === "2");
   check("documents, pages and audio are chips", mixed.chips.map((e) => e.m).join() === "3,4,8");
-  check("a render running or finished without its file is a card, whatever its type",
-        mixed.cards.map((e) => e.m).join() === "6,7");
+  check("only a render still running is a card, whatever its type",
+        mixed.cards.map((e) => e.m).join() === "6");
+  check("a render that ended without its file is a missing tile, not a card",
+        mixed.tiles.some((e) => e.m === 7));
   check("a link is never drawn", ![...mixed.tiles, ...mixed.pdfs, ...mixed.chips, ...mixed.cards].some((e) => e.m === 5));
   const missing = mediaLayout([pic(1, { state: "missing" })]);
   check("a missing picture is still a tile, so it can say it is missing", missing.tiles.length === 1);
@@ -68,9 +70,12 @@ suite("words, not codes");
         "PDF · 3 pages · 1.1 MB");
   check("a deck says there is no preview", mediaFacts({ type: "document", word: "slides", state: "ok", size: 2.4 * 1024 * 1024 }) ===
         "slides · 2.4 MB · no preview here");
-  check("missing and finished-without-a-file are different sentences",
-        mediaFacts({ state: "missing" }) === "no longer at this path" &&
-        mediaFacts({ state: "no-output" }) === "finished, but no file at that path");
+  // One rule on every surface, by what the transcript proves: only a write that
+  // succeeded says the file existed.
+  check("a file a write made, now gone, is 'no longer at this path'",
+        mediaFacts({ state: "missing", made: true }) === "no longer at this path");
+  check("any other path not on disk is 'no file at this path'",
+        mediaFacts({ state: "missing" }) === "no file at this path");
 }
 
 suite("the list");
@@ -88,6 +93,9 @@ suite("the list");
   check("a short run stays as rows", groupMedia([pic(1), pic(2)])[0].rows.every((r) => r.entry));
   const counts = filterCounts(items);
   check("filter counts", counts.all === 34 && counts.pictures === 32 && counts.documents === 1 && counts.links === 1);
+  const av = filterCounts([{ type: "video" }, { type: "audio" }, { type: "audio" }]);
+  check("audio has its own filter and video does not count it", av.video === 1 && av.audio === 2);
+  check("a session with no audio counts none, so its chip is not drawn", counts.audio === 0);
   check("the viewer steps over what it can show",
         viewable(pic(1)) && !viewable({ type: "document", state: "ok" }) && !viewable({ type: "link", state: "ok" }) &&
         !viewable(pic(1, { state: "missing" })));

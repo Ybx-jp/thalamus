@@ -318,16 +318,19 @@ entry and Android's back gesture closes it. On a desktop the viewer is a lightbo
 preview on a box without LibreOffice, so it opens a sheet that downloads it for the
 phone's own app or puts "Export it as a PDF" into the composer, unsent.
 
-**The states say what they are.** A file deleted since its turn is an empty outlined
-tile reading "no longer at this path". A render whose output is not on disk yet is a
-"rendering" card naming the path; it turns into the tile when the file lands, which
+**The states say what they are.** A file that is not on disk is an empty outlined
+tile, and its words follow what the transcript proves, the same in the feed and the
+list: one a `Write` or `Edit` made and that has since gone reads "no longer at this
+path"; any other path — one a command or a reply named — reads "no file at this path",
+because nothing shows it was ever written. A render whose output is not on disk yet is
+a "rendering" card naming the path; it turns into the tile when the file lands, which
 the server checks on every poll because a render moved to the background writes
 nothing to the transcript when it finishes. "Rendering" is inferred — a producer
 command named an output that does not exist yet — and there is no progress figure,
-because the transcript has none. A render that ended without its file reads
-"finished", with the path, which is a different sentence from "missing". Video at or
-over 100 MB is captioned as streaming, and every file is served with byte ranges, so
-seeking a large capture on a phone fetches what it plays.
+because the transcript has none; a call that ends without its file falls back to "no
+file at this path". Video at or over 100 MB is captioned as streaming, and every file
+is served with byte ranges, so seeking a large capture on a phone fetches what it
+plays.
 
 **The transcript is the allowlist.** `GET /api/media/file|thumb|page` take a window
 index, the session id and a media id the feed minted, never a path, and refuse an id

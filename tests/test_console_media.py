@@ -218,7 +218,9 @@ def test_a_render_still_running_is_a_card_until_its_file_lands(tmp_path):
     assert feed.seq > seq, "the host item must be touched so the client redraws it"
 
 
-def test_a_render_that_finished_without_its_file_says_so_and_not_missing(tmp_path):
+def test_a_render_that_ended_without_its_file_is_missing_and_not_made(tmp_path):
+    """Nothing in the transcript says the render wrote its output, so the console makes
+    no claim about how it went: the file is simply not there."""
     (tmp_path / "out").mkdir()
     feed = feed_of(tmp_path, [
         user("render the outro"),
@@ -226,7 +228,23 @@ def test_a_render_that_finished_without_its_file_says_so_and_not_missing(tmp_pat
         result("a", "Error: composition not found", error=True),
     ])
     (entry,) = feed.media
-    assert entry["state"] == "no-output"
+    assert entry["state"] == "missing" and not entry.get("made")
+
+
+def test_only_a_write_that_succeeded_marks_its_file_as_made(tmp_path):
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/sheet.html").write_text("x")
+    (tmp_path / "out/clip.mp4").write_bytes(b"\0")
+    feed = feed_of(tmp_path, [
+        user("make them"),
+        use("a", "Write", file_path=str(tmp_path / "out/sheet.html"), content="x"),
+        result("a", "File created"),
+        use("b", "Bash", command="ffmpeg -i in.mov out/clip.mp4"),
+        result("b", "done"),
+        say("Done."),
+    ])
+    made = {e["name"]: bool(e.get("made")) for e in feed.media}
+    assert made == {"sheet.html": True, "clip.mp4": False}
 
 
 def test_a_listing_draws_nothing(tmp_path):

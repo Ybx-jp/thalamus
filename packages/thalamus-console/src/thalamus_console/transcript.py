@@ -75,6 +75,9 @@ COLD_OPEN_ITEMS = 60
 # Media found in one session, kept apart from the item deque so a render from 400 items
 # ago is still in the session's media list after its turn has scrolled out of the feed.
 MAX_MEDIA = 1000
+# The tools whose success proves the file at their `file_path` was written.
+WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+
 # Paths one tool result may contribute. An `ls` of a frames directory names hundreds,
 # and each is a stat; past this the rest of the listing is not media worth a tile.
 MEDIA_PER_RESULT = 60
@@ -691,7 +694,7 @@ class Feed:
                             if (k[1] if isinstance(k, tuple) else k) >= floor}
         if isinstance(inp.get("file_path"), str):
             self._inputs[item["id"]] = inp["file_path"]
-        if name in ("Write", "Edit", "MultiEdit", "NotebookEdit") and isinstance(
+        if name in WRITERS and isinstance(
                 inp.get("file_path"), str):
             p = md.resolve(inp["file_path"], self.cwd)
             # Not on disk yet is the normal state of a write that has not run; the
@@ -718,17 +721,24 @@ class Feed:
             self._floating.append(item)
 
     def _tool_result_media(self, item: dict, block: dict, index: int, full: str) -> None:
+        wrote = item["name"] in WRITERS and not block.get("is_error")
         for entry in list(item.get("media") or []):
             if entry["state"] == "pending":
                 src = self._sources.get(entry["m"]) or {}
                 size = md.file_size(Path(src["path"])) if src.get("path") else None
                 if size is None:
                     self._drop(item, entry)
-                else:
-                    entry["state"], entry["size"] = "ok", size
-                    _facts(entry, Path(src["path"]), size)
+                    continue
+                entry["state"], entry["size"] = "ok", size
+                _facts(entry, Path(src["path"]), size)
             elif entry["state"] == "rendering" and not md.BACKGROUND_RE.search(full):
                 self._settle_render(entry, final=True)
+            if wrote and entry["state"] == "ok":
+                # A write that succeeded is the one place the transcript proves the file
+                # was made, so only these say "no longer at this path" once it is gone.
+                # A path a command or a reply named reads "no file at this path": the
+                # console cannot know it was ever written.
+                entry["made"] = True
         content = block.get("content")
         images: list[int] = []
         if isinstance(content, list):
@@ -795,7 +805,10 @@ class Feed:
             entry["state"], entry["size"] = "ok", size
             _facts(entry, Path(src["path"]), size)
         elif final:
-            entry["state"] = "no-output"
+            # Ended without its file. Nothing in the transcript says the render wrote
+            # one, so this is the same "no file at this path" as any other path the
+            # console cannot see — not a claim about how the render went.
+            entry["state"] = "missing"
         else:
             return False
         if entry in self._rendering:

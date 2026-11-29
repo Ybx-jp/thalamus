@@ -1523,7 +1523,6 @@ body[data-view="session"] .roster { display: none; }
   content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   background: var(--pending); margin-right: .4rem; vertical-align: 1px;
 }
-.mt-finished { color: var(--muted); flex: 0 0 auto; }
 .mt-card-path { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mt-card-note { font-family: var(--ui); font-size: .74rem; color: var(--muted); }
 

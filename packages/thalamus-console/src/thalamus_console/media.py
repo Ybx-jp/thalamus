@@ -76,8 +76,9 @@ URL_RE = re.compile(r"https?://[^\s<>\"'()\[\]`]+[^\s<>\"'()\[\]`.,;:!?]")
 
 # A Bash command that plausibly *produces* the media file it names, as opposed to one
 # that lists, moves or deletes it. Only a producer's missing output becomes a
-# "rendering" card or a "finished, but no file" card: `rm old.mp4` names a file that
-# is not there afterwards either, and saying it failed to render would be a lie.
+# "rendering" card, and then "no file at this path" if the call ends without it:
+# `rm old.mp4` names a file that is not there afterwards either, and drawing it at all
+# would be noise.
 PRODUCER_RE = re.compile(
     r"\b(?:render|ffmpeg|magick|convert|pdftoppm|wkhtmltopdf|playwright|screenshot|"
     r"soffice|libreoffice|pandoc|export|remotion|chrome|chromium)\b"

@@ -42,12 +42,19 @@ function fmtAgo(ts, now) {
   return `${Math.floor(s / 86400)} days ago`;
 }
 
+// What a file that is not there is called — one rule for the feed and the list, by
+// what the transcript proves. `made` is the server's: a Write or Edit that succeeded,
+// so the file existed and has gone. Anything else — a path a command or a reply named,
+// a render that ended without its output — may never have been written at all.
+function missingWords(e) {
+  return e.made ? "no longer at this path" : "no file at this path";
+}
+
 // The line under a name in the media list and the viewer. A state that is not "ok"
 // replaces the facts, because the facts describe a file that is not there.
 function mediaFacts(e) {
-  if (e.state === "missing") return "no longer at this path";
+  if (e.state === "missing") return missingWords(e);
   if (e.state === "rendering") return "rendering";
-  if (e.state === "no-output") return "finished, but no file at that path";
   if (e.type === "link") return "link · opens in a browser tab";
   const bits = [e.word];
   if (e.type === "picture" && e.width && e.height) bits.push(`${e.width} × ${e.height}`);
@@ -66,8 +73,8 @@ function mediaFacts(e) {
 // three, the third tile becomes "N more" and opens the list on that turn. PDFs get a
 // row of their own — a portrait first page with the caption beside it, as the mockup
 // draws it — rather than a cell in a grid of landscape tiles. Documents, pages and
-// audio are one-line chips. A render still running, or finished with nothing at its
-// path, is a card whatever its type, because there is no file to make a tile of.
+// audio are one-line chips. A render still running is a card whatever its type,
+// because there is no file yet to make a tile of.
 //
 // Audio as a chip is a choice made here: the mockup draws no audio, and a chip that
 // opens the native player in the viewer is the least that plays it.
@@ -75,7 +82,7 @@ function mediaLayout(list) {
   const out = { tiles: [], more: 0, cols: 2, pdfs: [], chips: [], cards: [] };
   for (const e of list || []) {
     if (e.type === "link") continue;
-    if (e.state === "rendering" || e.state === "no-output") out.cards.push(e);
+    if (e.state === "rendering") out.cards.push(e);
     else if (e.type === "picture" || e.type === "video") out.tiles.push(e);
     else if (e.type === "pdf") out.pdfs.push(e);
     else out.chips.push(e);
@@ -90,12 +97,14 @@ function mediaLayout(list) {
 }
 
 // The filter chips, in the mockup's order. PDFs count as documents (the mockup's
-// "documents 2" is a deck and a PDF); audio counts as video — the mockup has no audio
-// chip, and sound is closer to a clip than to a document.
+// "documents 2" is a deck and a PDF). Audio has its own, the designer's call: under
+// "video" the word would say something false. Every chip but "all" is drawn only when
+// the session has something of its kind, so the row grows only with what is there.
 const MEDIA_FILTERS = [
   ["all", "all", () => true],
   ["pictures", "pictures", (e) => e.type === "picture"],
-  ["video", "video", (e) => e.type === "video" || e.type === "audio"],
+  ["video", "video", (e) => e.type === "video"],
+  ["audio", "audio", (e) => e.type === "audio"],
   ["documents", "documents", (e) => e.type === "document" || e.type === "pdf"],
   ["pages", "pages", (e) => e.type === "page"],
   ["links", "links", (e) => e.type === "link"],
@@ -254,7 +263,7 @@ function missingTile(b, e) {
   n.textContent = e.name;
   const w = document.createElement("span");
   w.className = "mt-miss-word";
-  w.textContent = "no longer at this path";
+  w.textContent = missingWords(e);
   frame.append(n, w);
   b.querySelector(".mt-cap").textContent = e.short || e.name;
 }
@@ -274,7 +283,7 @@ function pdfRow(idx, sid, e) {
   img.addEventListener("error", () => {
     img.remove();
     b.classList.add("mt-missing");
-    b.querySelector(".mt-sub").textContent = "no longer at this path";
+    b.querySelector(".mt-sub").textContent = missingWords(e);
     b.disabled = true;
   });
   b.querySelector(".mt-page").appendChild(img);
@@ -289,7 +298,7 @@ function mediaChip(idx, sid, e) {
   b.innerHTML = `<span class="mt-word"></span><span class="mt-name"></span><span class="mt-size"></span>`;
   b.querySelector(".mt-word").textContent = e.word;
   b.querySelector(".mt-name").textContent = e.name;
-  b.querySelector(".mt-size").textContent = e.state === "missing" ? "no longer at this path" : fmtSize(e.size);
+  b.querySelector(".mt-size").textContent = e.state === "missing" ? missingWords(e) : fmtSize(e.size);
   if (e.state === "missing") { b.disabled = true; return b; }
   b.addEventListener("click", () => (e.type === "document" ? openDocSheet(idx, e) : openViewer(idx, e)));
   return b;
@@ -306,17 +315,11 @@ function renderCard(e) {
   path.textContent = e.short || e.name;
   const note = document.createElement("div");
   note.className = "mt-card-note";
-  if (e.state === "rendering") {
-    // No percentage: the transcript has no progress to show, and a bar nobody can fill
-    // honestly is worse than the word.
-    word.className = "mt-rendering";
-    word.textContent = "rendering";
-    note.textContent = "Not written yet. It shows here when the file lands.";
-  } else {
-    word.className = "mt-finished";
-    word.textContent = "finished";
-    note.textContent = "But there is no file at that path.";
-  }
+  // No percentage: the transcript has no progress to show, and a bar nobody can fill
+  // honestly is worse than the word.
+  word.className = "mt-rendering";
+  word.textContent = "rendering";
+  note.textContent = "Not written yet. It shows here when the file lands.";
   head.append(word, path);
   c.append(head, note);
   return c;
