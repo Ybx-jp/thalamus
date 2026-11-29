@@ -34,12 +34,29 @@ reply.<!-- (A0266, cites-as-live) -->
 - **A run that did what it should carries no status word.** A run or a stage has a
   status only while it is running, or when it failed, found nothing or was skipped; a
   run that produced output sends what it produced instead ("5 kept · $1.04"), and the
-  stored words `notable` and `silent` never reach a page. A finding arrives in its job's
-  own words: a meta line ("Career discovery · blind spot · still open"), the title the
-  job wrote or none, the observation, and its source as a short link. A board widget's
-  result carries two footers: `source`, where its numbers come from in words and the job
-  its link opens, and `foot`, the table and column names the board shows only while it
-  is being edited.<!-- (A0269, cites-as-live) -->
+  stored words `notable` and `silent` never reach a page. A finding arrives plain words
+  first: a meta line ("qe dive · qe design · found Thu 01:12"), a headline, why it
+  matters, its technical title and observation only when the job wrote a plain block
+  (otherwise `why` already is the technical text), its source as a short link, and its
+  newest rating. A board widget's result carries two footers: `source`, where its
+  numbers come from in words and the job its link opens, and `foot`, the table and
+  column names the board shows only while it is being edited.<!-- (A0273, cites-as-live) -->
+- **A rating set is data.** The verdicts an item kind takes, each verdict's question and
+  reasons, the writing reasons, and the note's placeholder and limit arrive with the
+  items (`ratings`), and every place a verdict is given draws them through one component.
+  A verdict tap stores the label alone, with no reasons, and opens the reasons; Done
+  stores the verdict, the reasons and the note, sending the reasons as a list even when
+  none is picked. Each POST is the whole rating and the newest wins. Switching to another
+  verdict keeps the writing reasons and the note in the panel and drops the old
+  verdict's own, so Done saves what the panel shows.<!-- (A0273, cites-as-live) -->
+- **The board's range and scope are the source's to apply.** `board/eval` receives both.
+  A widget whose source does not belong to the chosen scope answers `{"hidden": true}`
+  and nothing else, and the board leaves its card out; when every card is out, the
+  board says the scope has nothing on it.
+- **The raw stream arrives in words.** Each row is a word, a detail and the stream's
+  own type; a run of progress events may arrive as one row with a range (`seq` to
+  `last`) and its events in `rows`, which the page expands in place. The page cuts a
+  long detail at three lines and opens the rest on a tap, so a source sends it whole.
 - **Strings are text, never markup.** The pages build every element from data as text
   nodes; no source string is parsed as HTML.<!-- (A0267, cites-as-live) -->
 - **A tone is a design decision.** The spec's tone list is closed and each run word has

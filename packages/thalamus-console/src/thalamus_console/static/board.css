@@ -123,9 +123,14 @@ a.b-src:hover { color: var(--ink); }
 .b-tail-r { display: grid; grid-template-columns: auto auto 1fr; gap: .8rem; color: var(--muted); }
 .b-tail-r.newest { color: var(--ink); }
 
-.b-inbox-cap { font-size: .8rem; color: var(--muted); margin: -.2rem 0 .8rem; }
+.b-inbox-cap { font-size: 12px; line-height: 16px; color: var(--muted); margin: -.2rem 0 16px; }
 .b-inbox { display: flex; flex-direction: column; }
-.b-inbox > .f-item + .f-item { border-top: 1px solid var(--hair); margin-top: .9rem; padding-top: .9rem; }
+.b-inbox > .f-item + .f-item { border-top: 1px solid var(--hair); margin-top: 12px; padding-top: 12px; }
+/* A widget the chosen scope leaves out (N7 §7). */
+.b-card[hidden] { display: none; }
+.b-scope-empty { padding: 2rem .75rem; text-align: center; }
+.b-scope-empty-t { margin: 0; font-size: .9rem; color: var(--muted); }
+.b-scope-empty-a { margin-top: .4rem; min-height: 44px; }
 
 .b-ctl { display: flex; flex-direction: column; gap: .9rem; }
 .b-ctl-row { display: flex; align-items: center; gap: .8rem; }

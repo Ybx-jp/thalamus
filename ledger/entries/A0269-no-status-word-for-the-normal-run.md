@@ -36,6 +36,8 @@ none
 
 ## Verdicts
 
+- 2026-11-28T14:07:37-08:00 · superseded · grade: argued · author: main
+  evidence: entry: A0273-finding-pages-lead-with-plain-words-and-rate-through-one-component · supersedes
+  note: a finding now leads with a plain headline and why, carries its technical text and newest rating, and is rated through one component whose reasons arrive as data; the status and widget-footer halves of the claim are unchanged
+
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
-- docs/console.md · standing · cites-as-live
