@@ -203,8 +203,10 @@ def question_kind(question: str) -> str:
 
 
 def exchange_vid(ticket: str) -> str:
-    """Exchanges live in `main`: consultation routes through the main scope, never
-    expert-to-expert (contract/ontology.py rule 2)."""
+    """An Exchange is one vertex in `main`, whichever scopes are party to it: the asking
+    scope and the consulted expert are its properties (`from_scope`, `expert`), so a
+    consultation between two experts is one record, not a relay through a main session.
+    No edge joins two experts' scoped nodes (contract/ontology.py rule 2). (A0274, cites-as-live)"""
     return vid("Exchange", ticket, MAIN_SCOPE)
 
 

@@ -24,9 +24,9 @@ Two contract rules are encoded here rather than described in prose:
    a scope crossing — the partition guards a channel for content, and a close has none.
 
 2. **Which edges may cross a scope.** Direct expert→expert edges between *scoped*
-   nodes are illegal: consultation routes through a session in the main scope, which is
-   what makes an exchange a first-class memory event rather than a lost subagent
-   transcript. Edges into global nodes are not scope crossings at all — see
+   nodes are illegal: a consultation is recorded as one Exchange vertex in the main
+   scope, whichever scopes are party to it, which is what makes an exchange a
+   first-class memory event rather than a lost subagent transcript. (A0274, cites-as-live) Edges into global nodes are not scope crossings at all — see
    `crosses_scope` below.
 
 Consumers depend on **core types only**. An expert may add `kind` values (namespaced,

@@ -585,12 +585,14 @@ def search_exchanges(
 def read_exchange(
     g: GraphTraversalSource, exchange_vid: str, scope: str
 ) -> ExchangeResult | None:
-    """One exchange in full, if this scope was party to it.
+    """One exchange in full, open or answered, if this scope was party to it.
 
     The scope test rides in the traversal rather than being applied to the result, so
     "no such exchange" and "not yours to read" return the same None. That is the
     conservative reading: a ticket id is guessable, and confirming a stranger's
-    exchange exists is a disclosure the drill-down does not need to make.
+    exchange exists is a disclosure the drill-down does not need to make. `main` reads
+    an exchange it was not party to through memory_query, which runs unconfined for it.
+    (A0275, cites-as-live)
     """
     rows = (
         g.V(exchange_vid)
