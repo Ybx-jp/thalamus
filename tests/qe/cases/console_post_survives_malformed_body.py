@@ -41,11 +41,13 @@ errors, the return code is unread, and the route answers `200 {"ok": true}`. Tha
 recorded here as a witness rather than asserted on — it is a distinct defect from the
 dropped connection and belongs to its own issue if it is to be fixed.
 
-**Five routes are not driven live**, because they begin acting before they read `data`,
+**Six routes are not driven live**, because they begin acting before they read `data`,
 so a malformed body does not stop them in time: `/api/roster`, `/api/deploy`,
-`/api/cursor-sweep`, `/api/launch-policy` and `/api/extractor-policy`. A probe would sync
-the operator's real roster, `git pull` and restart the unit serving the request, launch a
-real extraction over real transcripts, or reach a policy writer. They are covered by the
+`/api/cursor-sweep`, `/api/launch-policy`, `/api/extractor-policy` and `/api/upload`. A
+probe would sync the operator's real roster, `git pull` and restart the unit serving the
+request, launch a real extraction over real transcripts, reach a policy writer, or save
+its body as a file in the uploads directory of whatever HOME the console runs under —
+`/api/upload` never parses its body as JSON, since the body is the file itself. They are covered by the
 structural half instead — the same division `console_write_origin` makes, for the same
 reason. `/api/dispatch` fans out to another room's members but is driven: its own first
 statement reads `data`, so the crash-inducing shapes below still fail before any member
@@ -168,13 +170,14 @@ _WINDOWS = ("0\tmain\t1\tclaude\t80\t24\t0\t/tmp\tclaude\t%0\t991\n"
 #: Routes that begin acting before they read `data`, so a malformed body does not stop
 #: them in time and a live probe would actuate the operator's box: sync the real roster,
 #: `git pull` and restart the unit answering the request, start a real extraction, or
-#: reach a policy writer. Structural half only.
+#: reach a policy writer, or save the probe's body as a file in the console's uploads
+#: directory. Structural half only.
 #:
 #: This is the *expected* value of a set computed from the shipped dispatch on every run
 #: — see `_routes_and_drivability`. It is not the input to the decision about what to
 #: drive, which is why a new route cannot quietly land on either side of it.
 _NOT_DRIVEN = {"/api/roster", "/api/deploy", "/api/cursor-sweep",
-               "/api/launch-policy", "/api/extractor-policy"}
+               "/api/launch-policy", "/api/extractor-policy", "/api/upload"}
 
 #: Bodies that are valid JSON and not objects. Every route that reads `data` reaches a
 #: `.get` on one of these. `""` (no bytes) and the oversized array are #74's own list;

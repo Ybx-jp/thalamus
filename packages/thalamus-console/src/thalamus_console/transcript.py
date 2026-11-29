@@ -36,13 +36,16 @@ from __future__ import annotations
 import calendar
 import json
 import os
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from thalamus.harness.extraction import asked_questions, tool_use_line
-from thalamus.harness.transcripts import CLAUDE_PROJECTS, tool_result_text
+from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
+
+from thalamus_console import media as md
 
 PINS = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
 
@@ -68,6 +71,29 @@ SUMMARY_CAP = 140
 
 # Items delivered on a cold open. Everything older stays on the server.
 COLD_OPEN_ITEMS = 60
+
+# Media found in one session, kept apart from the item deque so a render from 400 items
+# ago is still in the session's media list after its turn has scrolled out of the feed.
+MAX_MEDIA = 1000
+# The tools whose success proves the file at their `file_path` was written.
+WRITERS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+# The tools whose success proves the file existed: the writers, and a Read. An entry
+# they produced is `made`, so once the file is gone it reads "no longer at this path";
+# a path a command or a reply named reads "no file at this path", since nothing shows
+# it was ever there. A pasted picture whose source the transcript names is the one
+# other proof (`_image_sources`).
+PROVERS = (*WRITERS, "Read")
+
+# Paths one tool result may contribute. An `ls` of a frames directory names hundreds,
+# and each is a stat; past this the rest of the listing is not media worth a tile.
+MEDIA_PER_RESULT = 60
+
+# What Claude Code writes in place of a picture pasted into its prompt, and the meta
+# record it appends naming the file the picture came from (measured 2026-11-28 on
+# Claude Code 2.1.332). The marker is dropped from the operator's text because the
+# picture itself is drawn in its place.
+IMAGE_MARKER = re.compile(r"\s*\[Image #\d+\]")
+IMAGE_SOURCE = re.compile(r"^\[Image: source: (.+)\]$")
 
 # Ledger rows are matched to a legacy pane by process start time. The hook fires
 # ~1s after exec (measured: +1s on all four live windows), so the row lands just
@@ -299,7 +325,7 @@ class Feed:
     path: Path
     cwd: str = ""
     offset: int = 0
-    buffer: str = ""
+    buffer: bytes = b""
     seq: int = 0
     next_id: int = 1
     mode: str = ""
@@ -307,6 +333,25 @@ class Feed:
     agent: str = ""
     items: deque = field(default_factory=lambda: deque(maxlen=MAX_ITEMS))
     _by_tool_id: dict = field(default_factory=dict)
+    # The operator's turns, counted on the main thread. Every item carries the turn it
+    # belongs to, which is what the media list groups by and jumps back to.
+    turn: int = 0
+    # Every media entry, oldest first, and where each one's bytes come from. The public
+    # dict is what the wire carries — the same object sits in its host item's `media`,
+    # so a state change is one write — and the source stays server-side.
+    media: deque = field(default_factory=lambda: deque(maxlen=MAX_MEDIA))
+    _sources: dict = field(default_factory=dict)
+    next_media: int = 1
+    # Tool calls on the main thread since the last prose, whose media moves under that
+    # prose when it lands; named outputs not yet on disk; pasted pictures waiting for
+    # the meta record that names their file; paths already drawn this turn.
+    _floating: list = field(default_factory=list)
+    _rendering: list = field(default_factory=list)
+    _awaiting_source: list = field(default_factory=list)
+    _turn_paths: set = field(default_factory=set)
+    _inputs: dict = field(default_factory=dict)
+    _record_offset: int = 0
+    _record_ts: str = ""
 
     def _emit(self, item: dict) -> dict:
         self.seq += 1
@@ -321,36 +366,54 @@ class Feed:
         item["seq"] = self.seq
 
     def refresh(self) -> None:
-        """Read every complete record appended since the last call."""
+        """Read every complete record appended since the last call.
+
+        Read as bytes so each record's byte offset is known: a picture the transcript
+        holds inline is served by re-reading its one line from that offset, instead of
+        keeping hundreds of kilobytes of base64 per picture in memory for a feed that
+        mostly never opens them.
+        """
+        self._check_rendering()
         try:
             size = self.path.stat().st_size
         except OSError:
             return
         if size < self.offset:
-            self.offset, self.buffer = 0, ""
+            self.offset, self.buffer = 0, b""
             self.items.clear()
             self._by_tool_id.clear()
+            self._inputs.clear()
+            self.media.clear()
+            self._sources.clear()
+            self._floating, self._rendering, self._awaiting_source = [], [], []
+            self._turn_paths = set()
+            self.turn = 0
         if size == self.offset:
             return
         try:
-            with self.path.open("r", encoding="utf-8", errors="replace") as fh:
+            with self.path.open("rb") as fh:
                 fh.seek(self.offset)
                 chunk = fh.read()
-                self.offset = fh.tell()
         except OSError:
             return
-        lines = (self.buffer + chunk).split("\n")
+        pos = self.offset - len(self.buffer)
+        self.offset += len(chunk)
+        lines = (self.buffer + chunk).split(b"\n")
         # A record can in principle be observed mid-write; the trailing fragment
         # is carried rather than parsed.
         self.buffer = lines.pop()
-        for line in lines:
-            line = line.strip()
-            if not line:
+        for raw in lines:
+            at = pos
+            pos += len(raw) + 1
+            if not raw.strip():
                 continue
             try:
-                self._ingest(json.loads(line))
+                record = json.loads(raw.decode("utf-8", errors="replace"))
             except json.JSONDecodeError:
                 continue
+            self._record_offset = at
+            self._record_ts = (record.get("timestamp") or "") if isinstance(record, dict) else ""
+            self._ingest(record)
 
     def _ingest(self, record: dict) -> None:
         if not isinstance(record, dict):
@@ -378,16 +441,42 @@ class Feed:
 
         if kind == "user":
             # A bare string is the operator typing; a list is tool results coming
-            # back. Meta records are the harness talking to itself.
+            # back, or the operator typing with a picture pasted in. Meta records are
+            # the harness talking to itself — except the one that names a pasted
+            # picture's file, which is the only place that path is written.
+            if peer_origin(record) is not None and not sidechain:
+                # Another session's request starts a turn the way the operator's does,
+                # though the feed does not draw it: a session driven entirely by peers
+                # would otherwise file every file it made under "turn 0".
+                self._new_turn()
+                return
             if isinstance(content, str):
                 text = content.strip()
                 if text and not record.get("isMeta"):
-                    self._emit({"kind": "user", "text": text, "sidechain": sidechain})
+                    self._operator_turn(text, [], sidechain)
                 return
             if isinstance(content, list):
-                for block in content:
-                    if isinstance(block, dict) and block.get("type") == "tool_result":
-                        self._resolve_tool(block)
+                if record.get("isMeta"):
+                    self._image_sources(content)
+                    return
+                texts, images, results = [], [], False
+                for i, block in enumerate(content):
+                    if not isinstance(block, dict):
+                        continue
+                    btype = block.get("type")
+                    if btype == "tool_result":
+                        results = True
+                        self._resolve_tool(block, i)
+                    elif btype == "text":
+                        texts.append(block.get("text") or "")
+                    elif btype == "image":
+                        images.append(i)
+                # A list carrying tool results is the harness returning them, whatever
+                # else rides along; only a list without one is the operator typing.
+                if not results:
+                    text = IMAGE_MARKER.sub("", "\n".join(texts)).strip()
+                    if text or images:
+                        self._operator_turn(text, images, sidechain)
             return
 
         if not isinstance(content, list):
@@ -399,11 +488,14 @@ class Feed:
             if btype == "text":
                 text = (block.get("text") or "").strip()
                 if text:
-                    self._emit({"kind": "prose", "text": text, "sidechain": sidechain})
+                    item = self._emit({"kind": "prose", "text": text, "sidechain": sidechain,
+                                       "turn": self.turn})
+                    self._prose_media(item, text)
             elif btype == "thinking":
                 text = (block.get("thinking") or "").strip()
                 if text:
-                    self._emit({"kind": "thinking", "text": text, "sidechain": sidechain})
+                    self._emit({"kind": "thinking", "text": text, "sidechain": sidechain,
+                                "turn": self.turn})
             elif btype == "tool_use":
                 # A question to the operator is the one tool call the reader must
                 # act on rather than watch, so it travels with its options instead
@@ -420,20 +512,329 @@ class Feed:
                     "result": "",
                     "truncated": False,
                     "sidechain": sidechain,
+                    "turn": self.turn,
                 })
                 tool_id = block.get("id")
                 if tool_id:
                     self._by_tool_id[tool_id] = item
+                self._tool_use_media(item, block)
 
-    def _resolve_tool(self, block: dict) -> None:
+    def _resolve_tool(self, block: dict, index: int = 0) -> None:
         item = self._by_tool_id.get(block.get("tool_use_id"))
         if item is None:
             return
-        text, truncated = _cap_result(tool_result_text(block))
+        full = tool_result_text(block)
+        text, truncated = _cap_result(full)
         item["result"] = text
         item["truncated"] = truncated
         item["status"] = "error" if block.get("is_error") else "done"
+        self._tool_result_media(item, block, index, full)
         self._touch(item)
+
+    # ---- media ----
+    #
+    # Where a media entry is drawn is decided here and not in the client: the client
+    # draws `item["media"]` under the item and nothing else. A file a tool call made is
+    # drawn under the prose that follows it in the same turn — the reply that says
+    # "here is the title card" — and stays under the tool call only while no prose has
+    # followed, which is exactly the case of a render still running.
+
+    def _add_media(self, host: dict, path: Path | None, *, inline: tuple | None = None,
+                   name: str = "", state: str = "", kind: tuple[str, str] | None = None,
+                   caption_path: bool = False) -> dict | None:
+        key = str(path) if path is not None else None
+        if key is not None and key in self._turn_paths:
+            return None
+        kind = kind or (md.kind_of(key) if key else None)
+        if kind is None:
+            return None
+        size = md.file_size(path) if path is not None else None
+        if not state:
+            state = "ok" if (size is not None or inline is not None) else "missing"
+        entry = {
+            "m": self.next_media,
+            "type": kind[0],
+            "word": kind[1],
+            "name": name or (path.name if path is not None else "picture"),
+            "short": md.tildify(shorten(key, self.cwd)) if key else "",
+            "size": size,
+            "state": state,
+            "turn": self.turn,
+            "item": host["id"],
+            "ts": self._record_ts,
+        }
+        if caption_path:
+            entry["caption"] = "path"
+        if path is not None and size is not None:
+            _facts(entry, path, size)
+        self.next_media += 1
+        self._keep(entry, {"path": key, "inline": inline})
+        host.setdefault("media", []).append(entry)
+        if key is not None:
+            self._turn_paths.add(key)
+        return entry
+
+    def _keep(self, entry: dict, source: dict) -> None:
+        if len(self.media) == self.media.maxlen:
+            self._sources.pop(self.media[0]["m"], None)
+        self.media.append(entry)
+        self._sources[entry["m"]] = source
+
+    def _drop(self, host: dict, entry: dict) -> None:
+        if entry in host.get("media", []):
+            host["media"].remove(entry)
+        if entry in self.media:
+            self.media.remove(entry)
+        self._sources.pop(entry["m"], None)
+        if entry in self._rendering:
+            self._rendering.remove(entry)
+
+    def _add_link(self, host: dict, url: str) -> None:
+        if url in self._turn_paths:
+            return
+        self._turn_paths.add(url)
+        entry = {"m": self.next_media, "type": "link", "word": "link", "name": url,
+                 "short": url, "size": None, "state": "ok", "turn": self.turn,
+                 "item": host["id"], "ts": self._record_ts}
+        self.next_media += 1
+        # Listed, never drawn: the prose already carries the link, linkified.
+        self._keep(entry, {"path": None, "inline": None, "url": url})
+
+    def source(self, m: int) -> dict | None:
+        """Where media entry `m`'s bytes come from: `path`, `inline` or `url`."""
+        return self._sources.get(m)
+
+    def entry(self, m: int) -> dict | None:
+        for e in self.media:
+            if e["m"] == m:
+                return e
+        return None
+
+    def inline_bytes(self, m: int) -> tuple[bytes, str] | None:
+        """A picture the transcript holds as base64, read back from its own line."""
+        import base64
+
+        src = self._sources.get(m) or {}
+        loc = src.get("inline")
+        if not loc:
+            return None
+        offset, i, j = loc
+        try:
+            with self.path.open("rb") as fh:
+                fh.seek(offset)
+                record = json.loads(fh.readline().decode("utf-8", errors="replace"))
+            block = record["message"]["content"][i]
+            if j >= 0:
+                block = block["content"][j]
+            source = block["source"]
+            return base64.b64decode(source["data"]), source.get("media_type") or "image/png"
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            return None
+
+    def has_item(self, item_id: int) -> bool:
+        """Is this item still in the feed — can the media list jump back to it?"""
+        return bool(self.items) and item_id >= self.items[0]["id"]
+
+    def _new_turn(self) -> None:
+        self.turn += 1
+        self._turn_paths = set()
+        self._floating = []
+
+    def _operator_turn(self, text: str, images: list[int], sidechain: bool) -> None:
+        if not sidechain:
+            self._new_turn()
+        item = self._emit({"kind": "user", "text": text, "sidechain": sidechain,
+                           "turn": self.turn})
+        self._awaiting_source = []
+        for n, i in enumerate(images):
+            entry = self._add_media(item, None, inline=(self._record_offset, i, -1),
+                                    name=f"picture {n + 1}", kind=("picture", "picture"),
+                                    caption_path=True)
+            if entry is not None:
+                self._awaiting_source.append(entry)
+        # A path typed as text — a PDF attached from the console, which Claude Code does
+        # not attach the way it does a picture — is drawn as what it is, under the turn
+        # that sent it.
+        for p in md.paths_in(text, self.cwd):
+            if md.file_size(p) is not None:
+                self._add_media(item, p, caption_path=True)
+
+    def _image_sources(self, content: list) -> None:
+        """Upgrade a pasted picture to the file it came from, so the caption can say
+        which file and the viewer serves the original rather than the transcript's
+        copy of it."""
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "text":
+                continue
+            m = IMAGE_SOURCE.match((block.get("text") or "").strip())
+            if not m or not self._awaiting_source:
+                continue
+            entry = self._awaiting_source.pop(0)
+            path = Path(m.group(1).strip())
+            size = md.file_size(path)
+            if size is None or entry["m"] not in self._sources:
+                continue
+            self._sources[entry["m"]]["path"] = str(path)
+            self._turn_paths.add(str(path))
+            entry["name"] = path.name
+            entry["short"] = md.tildify(shorten(str(path), self.cwd))
+            entry["size"] = size
+            entry["made"] = True
+            host = self._item_by_id(entry["item"])
+            if host is not None:
+                self._touch(host)
+
+    def _item_by_id(self, item_id: int) -> dict | None:
+        for item in reversed(self.items):
+            if item["id"] == item_id:
+                return item
+        return None
+
+    def _tool_use_media(self, item: dict, block: dict) -> None:
+        inp = block.get("input") or {}
+        if not isinstance(inp, dict):
+            return
+        name = item["name"]
+        if len(self._inputs) > MAX_ITEMS * 2:
+            floor = self.items[0]["id"] if self.items else 0
+            self._inputs = {k: v for k, v in self._inputs.items()
+                            if (k[1] if isinstance(k, tuple) else k) >= floor}
+        if isinstance(inp.get("file_path"), str):
+            self._inputs[item["id"]] = inp["file_path"]
+        if name in WRITERS and isinstance(
+                inp.get("file_path"), str):
+            p = md.resolve(inp["file_path"], self.cwd)
+            # Not on disk yet is the normal state of a write that has not run; the
+            # result settles it either way.
+            self._add_media(item, p, state="ok" if md.file_size(p) is not None else "pending")
+        elif name == "Bash" and isinstance(inp.get("command"), str):
+            cmd = inp["command"]
+            self._inputs[("cmd", item["id"])] = cmd
+            for p in md.output_paths(cmd, self.cwd):
+                # Renders make pictures, video, sound and PDFs. A page or a deck named
+                # by a producer is its input far more often than its output — a
+                # screenshot script names the page it opens.
+                if (md.kind_of(str(p)) or ("",))[0] not in md.RENDERED:
+                    continue
+                if md.file_size(p) is None:
+                    entry = self._add_media(item, p, state="rendering")
+                    if entry is not None:
+                        self._rendering.append(entry)
+                else:
+                    # Already there: re-rendered in place, or written by an earlier
+                    # run. Either way this call is what the turn made.
+                    self._add_media(item, p)
+        if not item["sidechain"] and item not in self._floating:
+            self._floating.append(item)
+
+    def _tool_result_media(self, item: dict, block: dict, index: int, full: str) -> None:
+        for entry in list(item.get("media") or []):
+            if entry["state"] == "pending":
+                src = self._sources.get(entry["m"]) or {}
+                size = md.file_size(Path(src["path"])) if src.get("path") else None
+                if size is None:
+                    self._drop(item, entry)
+                    continue
+                entry["state"], entry["size"] = "ok", size
+                _facts(entry, Path(src["path"]), size)
+            elif entry["state"] == "rendering" and not md.BACKGROUND_RE.search(full):
+                self._settle_render(entry, final=True)
+        content = block.get("content")
+        images: list[int] = []
+        if isinstance(content, list):
+            images = [j for j, b in enumerate(content)
+                      if isinstance(b, dict) and b.get("type") == "image"]
+        if images and item["name"] == "Read":
+            fp = self._inputs.get(item["id"])
+            read_path = md.resolve(fp, self.cwd) if isinstance(fp, str) else None
+            if read_path is not None and md.kind_of(str(read_path)) and \
+                    md.file_size(read_path) is not None:
+                # The file itself is the better copy of what was read: full size, and
+                # it carries a name.
+                self._add_media(item, read_path)
+                images = []
+        elif item["name"] == "Read":
+            fp = self._inputs.get(item["id"])
+            if isinstance(fp, str):
+                p = md.resolve(fp, self.cwd)
+                if md.kind_of(str(p)) and md.file_size(p) is not None:
+                    self._add_media(item, p)
+        label = item["name"].split("__")[-1]
+        for n, j in enumerate(images):
+            self._add_media(item, None, inline=(self._record_offset, index, j),
+                            name=f"{label} {n + 1}" if len(images) > 1 else label,
+                            kind=("picture", "picture"))
+        # Only a producer's output. A listing — `ls`, `wc`, `grep` over a static
+        # directory — names every picture in it, and a feed that drew those would draw
+        # the repository rather than what the session made.
+        if item["name"] == "Bash" and full and md.PRODUCER_RE.search(
+                self._inputs.get(("cmd", item["id"]), "")):
+            added = 0
+            for p in md.paths_in(full, self.cwd):
+                if added >= MEDIA_PER_RESULT:
+                    break
+                if md.file_size(p) is not None and self._add_media(item, p) is not None:
+                    added += 1
+        if item["name"] in PROVERS and not block.get("is_error"):
+            for entry in item.get("media") or []:
+                if entry["state"] == "ok" and entry["m"] in self._sources and \
+                        self._sources[entry["m"]].get("path"):
+                    entry["made"] = True
+        if item.get("media") and not item["sidechain"] and item not in self._floating:
+            self._floating.append(item)
+
+    def _prose_media(self, item: dict, text: str) -> None:
+        if not item["sidechain"]:
+            moved = []
+            for tool in self._floating:
+                if tool.get("media"):
+                    moved.extend(tool["media"])
+                    tool["media"] = []
+                    self._touch(tool)
+            self._floating = []
+            for entry in moved:
+                entry["item"] = item["id"]
+            if moved:
+                item["media"] = moved
+        for p in md.paths_in(text, self.cwd):
+            if md.file_size(p) is not None:
+                self._add_media(item, p)
+        for url in md.urls_in(text):
+            self._add_link(item, url)
+
+    def _settle_render(self, entry: dict, final: bool) -> bool:
+        """Re-check a named output. True when the entry stopped rendering."""
+        src = self._sources.get(entry["m"]) or {}
+        size = md.file_size(Path(src["path"])) if src.get("path") else None
+        if size is not None:
+            entry["state"], entry["size"] = "ok", size
+            _facts(entry, Path(src["path"]), size)
+        elif final:
+            # Ended without its file. Nothing in the transcript says the render wrote
+            # one, so this is the same "no file at this path" as any other path the
+            # console cannot see — not a claim about how the render went.
+            entry["state"] = "missing"
+        else:
+            return False
+        if entry in self._rendering:
+            self._rendering.remove(entry)
+        host = self._item_by_id(entry["item"])
+        if host is not None:
+            self._touch(host)
+        return True
+
+    def _check_rendering(self) -> None:
+        """A render moved to the background resolves its tool call at once, and its
+        file lands later with nothing written to the transcript to say so. An output
+        still missing is therefore re-checked on every refresh — one stat for each that
+        is outstanding."""
+        for entry in list(self._rendering):
+            self._settle_render(entry, final=False)
+
+    def from_item(self, item_id: int) -> list[dict]:
+        """Every item from `item_id` on. The media list's "jump to turn" asks for this
+        when the turn is older than the cold-open tail the client was given."""
+        return [item for item in self.items if item["id"] >= item_id]
 
     def since(self, seq: int, limit: int = 0) -> list[dict]:
         """Items changed since `seq`, newest-biased.
@@ -457,6 +858,21 @@ class Feed:
             if item["id"] == item_id:
                 return item.get("result") or ""
         return None
+
+
+def _facts(entry: dict, path: Path, size: int) -> None:
+    """What a tile states beyond its name and size, set once the file is on disk.
+
+    A video's length is its badge: one ffprobe, cached by path, size and mtime, so a
+    cold open re-reading a session pays it once per file. `streams` is the server's
+    call, not the client's, so the threshold lives in one place.
+    """
+    if entry["type"] == "video":
+        duration = md.details(path, "video").get("duration")
+        if duration:
+            entry["duration"] = duration
+    if size >= md.STREAM_BYTES and entry["type"] in ("video", "audio"):
+        entry["streams"] = True
 
 
 def wire(items: list[dict]) -> list[dict]:

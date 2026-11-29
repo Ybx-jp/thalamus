@@ -231,7 +231,10 @@ function syncActiveChrome() {
   // B1 names the session in the composer. "the active expert" was a phrase that made
   // sense while a rail above the pane decided which one was active; the marker under
   // it now says which session you are in, and the placeholder agrees with it.
-  els.msg.placeholder = `Message ${w.name}…`;
+  // media.js words it, since an attachment in the tray changes what it asks for.
+  els.msg.placeholder = typeof composerPlaceholder === "function"
+    ? composerPlaceholder() : `Message ${w.name}…`;
+  if (typeof updateMediaButton === "function") updateMediaButton();
   commands = null; // project skills are per-directory; refetch for this window
 }
 
@@ -723,18 +726,26 @@ function renderRead(idx) {
     }
     readShownIdx = idx;
   }
+  // Placed after the previous item's node, not appended: the media list's "jump to
+  // turn" can load a turn older than everything held, and its items have to land above
+  // the ones already drawn.
+  let prev = null;
   for (const id of st.order) {
     const it = st.items.get(id);
     let node = st.nodes.get(id);
     if (!node) {
       node = readItemNode(idx, it);
       st.nodes.set(id, node);
-      els.read.appendChild(node);
+      if (prev) prev.after(node);
+      else els.read.prepend(node);
     }
     if (node.dataset.seq !== String(it.seq)) {
       updateReadNode(node, it);
+      // Media the server placed on this item: tiles, chips, a render still running.
+      if (typeof renderItemMedia === "function") renderItemMedia(node, idx, it);
       node.dataset.seq = String(it.seq);
     }
+    prev = node;
   }
   if (!st.order.length) {
     els.read.className = "read read-note";
@@ -770,6 +781,8 @@ async function pollRead(idx) {
     return;
   }
   st.sid = d.session_id;
+  st.mediaCount = d.media_count || 0;
+  if (idx === activeIdx && typeof updateMediaButton === "function") updateMediaButton();
   for (const it of d.items || []) {
     if (!st.items.has(it.id)) st.order.push(it.id);
     st.items.set(it.id, it);
@@ -854,6 +867,10 @@ async function poll() {
       await pollRead(cur.index).catch(() => {});
     } else {
       renderScreen(cur.lines);
+      // The header's "media N" in the terminal view too. Media is found in the
+      // transcript, so the count rides a read request that asks for no items; its own
+      // guard keeps it to one every MEDIA_COUNT_MS, and it is not awaited.
+      if (typeof refreshMediaCount === "function") refreshMediaCount(cur.index);
     }
     if (cur && cur.closing) {
       els.recycleNote.hidden = false;
@@ -887,9 +904,13 @@ async function post(path, body) {
 
 function sendMessage() {
   if (activeIdx === null) return;
+  // An attachment still uploading holds the send; SEND is disabled for the same reason,
+  // and Enter in the field must not get round it.
+  if (typeof trayBusy === "function" && trayBusy()) return;
   const text = els.msg.value;
-  if (!text.trim()) return;
-  post("api/send",{ index: activeIdx, text });
+  const attach = typeof takeTray === "function" ? takeTray() : [];
+  if (!text.trim() && !attach.length) return;
+  post("api/send", attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text });
   els.msg.value = "";
   autosize();
   updateHints();
