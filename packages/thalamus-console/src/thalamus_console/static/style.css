@@ -300,6 +300,9 @@ body[data-view="session"] .build-bar { display: none; }
   gap: .55rem;
   max-width: 74ch;
 }
+/* `display: flex` above outranks the UA's `[hidden]`; without this the terminal view
+   draws the pane with the whole read view still laid out beneath it. */
+.read[hidden] { display: none; }
 .read-note {
   color: var(--faint);
   font-family: var(--ui);
