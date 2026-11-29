@@ -155,12 +155,12 @@ body.desktop .home-btn .brand { display: inline; }
   color: var(--ink);
   font-weight: 600;
 }
+/* The connection word is a warning, so it reads like the header's words, not like a
+   footnote: lowercase sans at the navlinks' size. */
 .conn {
   align-self: center;
-  font-family: var(--mono);
-  font-size: calc(9.28 * var(--hu));
-  letter-spacing: .12em;
-  text-transform: uppercase;
+  font-family: var(--ui);
+  font-size: calc(13.12 * var(--hu));
   color: var(--muted);
   display: flex; align-items: center; gap: calc(5.6 * var(--hu));
 }
@@ -1193,10 +1193,15 @@ body[data-view="session"] .roster { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A name cut in the middle (fillName): the head takes the ellipsis, the tail stays. */
-.split-name { display: flex; min-width: 0; }
-.split-name > .nm-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.split-name > .nm-tail { flex: 0 0 auto; white-space: nowrap; }
+/* A name cut in the middle (fillName): the head takes the ellipsis, the tail stays.
+   The head is an inline block capped at the box less the tail's width (the names are
+   monospace, so the tail is exactly --tail ch), which keeps the two pieces one line
+   of text rather than two blocks. */
+.split-name { white-space: nowrap; }
+.split-name > .nm-head {
+  display: inline-block; max-width: calc(100% - var(--tail, 5ch)); vertical-align: bottom;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .srow-slot {
   margin-left: auto;
   font-family: var(--mono);
