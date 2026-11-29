@@ -90,6 +90,34 @@
       "note": "Issue #360. The SessionStart hooks resolve project=\"${THALAMUS_PROJECT:-$repo_name}\" and tell the agent to recall by it, while transcripts.parse / to_session_graph record Session.project as basename(repo_root) and read no override; recall filters on that recorded value, so an override that is not a substring of the checkout name returns nothing. The pin is the hook naming the override and the write path naming the checkout; the control (override unset, both name the checkout) is asserted in the case. A fix on either side makes the two equal and this entry goes stale."
     },
     {
+      "case": "cursor-store-reused-tool-call-id-drops-ingress",
+      "failure_class": "failed-open",
+      "witness_contains": "verdict=verified external_texts=[] ingress_calls=0 tool_calls=1",
+      "triaged_at_rev": "b022e67",
+      "note": "Issue #433. read_path keys calls and results by toolCallId in plain dicts, so a second call/result pair under the same id replaces a WebFetch pair; reconciliation compares id sets and passes, and the reading is VERIFIED with no external text. A fix that refuses a repeated id makes the store UNRECOGNIZED and this entry goes stale."
+    },
+    {
+      "case": "bootstrap-listing-crashes-on-none",
+      "failure_class": "doc-code-drift",
+      "witness_contains": "listing exit=1 TypeError: 'NoneType' object is not iterable",
+      "triaged_at_rev": "cf24a1d",
+      "note": "Issue #439. _cmd_bootstrap checks for the None that _claude_bootstrap_groups returns after listing only on the cursor/codex branch (7c685da swapped the branches and left both checks under else:), so `thalamus bootstrap` with no project dir prints the listing and then dies iterating None. The pin is the exit code and the TypeError line; a fix that returns on None for every harness makes the listing exit 0 and this entry goes stale."
+    },
+    {
+      "case": "uninstall-removes-the-subagent-model-install-set",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "settings.json env after install+uninstall carries {'CLAUDE_CODE_SUBAGENT_MODEL': 'sonnet'}",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #441. install() sets env.CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json and uninstall() strips only the hooks, so the key survives the round trip. Stripping the key when it names VANILLA_SUBAGENT_MODEL makes this entry stale."
+    },
+    {
+      "case": "codex-profile-server-keys-round-trip",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "dotted name: declared=['docs.local'] parsed=['docs']",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #443. pin._codex_mcp_tables emits MCP server names and map keys as bare TOML keys, so a dotted server name parses as a nested server and a map key with a newline declares an extra server. The pin is the dotted name parsing as ['docs']; quoting the keys makes it round-trip and this entry goes stale."
+    },
+    {
       "case": "cursor-store-result-tool-name-not-checked-against-call",
       "failure_class": "failed-open",
       "witness_contains": "verdict=verified results=0 external_texts=[]",

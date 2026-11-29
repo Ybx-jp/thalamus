@@ -39,6 +39,7 @@ REPO_ROOT = _HERE.parents[1]
 # a case it cannot find reports green over a shrinking denominator.
 CASE_MODULES = (
     "qe.cases.ingress_floor",
+    "qe.cases.cursor_store_duplicate_call_id",
     "qe.cases.cursor_store_result_name",
     "qe.cases.install_driver_gates",
     "qe.cases.hook_arming",
@@ -71,6 +72,7 @@ CASE_MODULES = (
     "qe.cases.install_consent",
     "qe.cases.install_consent_scoping",
     "qe.cases.uninstall_roundtrip",
+    "qe.cases.uninstall_subagent_model_residue",
     "qe.cases.uninstall_spares_hand_written_agents",
     "qe.cases.suite_containment",
     "qe.cases.published_config",
@@ -80,6 +82,7 @@ CASE_MODULES = (
     "qe.cases.reduction_binds_real_type",
     "qe.cases.longlived_caller_names_its_room",
     "qe.cases.console_write_origin",
+    "qe.cases.bootstrap_list_crash",
     "qe.cases.console_close_reads_pane_death",
     "qe.cases.console_send_text_is_data_not_argv",
     "qe.cases.console_distill_seed_clock_skew",
@@ -120,6 +123,7 @@ CASE_MODULES = (
     "qe.cases.codex_trace_envelope",
     "qe.cases.codex_scope_not_forwarded",
     "qe.cases.codex_profile_without_registration",
+    "qe.cases.codex_profile_bare_toml_keys",
     "qe.cases.session_end_log_per_session",
     "qe.cases.graph_guard_script_pairing",
     "qe.cases.project_override_recall_key",
