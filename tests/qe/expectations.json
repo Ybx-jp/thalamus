@@ -138,6 +138,13 @@
       "witness_contains": "outcome=None",
       "triaged_at_rev": "8df7b04",
       "note": "Issue #459. parse_extraction tries the unrepaired text first and only reaches _requote_scalars when it fails, so a bare value opening on # in an otherwise valid document parses as a comment and becomes None, against _requote_scalars docstring promise that it is quoted rather than lost. Requoting before the identity pass makes this entry stale."
+    },
+    {
+      "case": "extraction-empty-answer-unbound-local",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "UnboundLocalError: cannot access local variable 'last'",
+      "triaged_at_rev": "8df7b04",
+      "note": "Issue #461. An empty answer parses to None on the first pass, so parse_extraction reaches its ExtractionError raise with `last` never bound and dies on UnboundLocalError instead. Binding a default reason makes this entry stale."
     }
   ]
 }
