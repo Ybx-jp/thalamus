@@ -1168,6 +1168,13 @@ def alternate_screens(cfg: Config) -> set[int]:
     return out
 
 
+def capture_styled(cfg: Config, idx: int) -> str:
+    """One window's viewport with its SGR attributes kept (`-e`), for reading what
+    only styling distinguishes on screen."""
+    r = tmux("capture-pane", "-p", "-e", "-t", f"{cfg.session}:{idx}")
+    return r.stdout if r.returncode == 0 else ""
+
+
 def capture(cfg: Config, idx: int, scrollback: bool = False) -> str:
     """One window's screen, as text.
 
@@ -1193,6 +1200,79 @@ def capture(cfg: Config, idx: int, scrollback: bool = False) -> str:
         args += ["-S", "-1000"]
     r = tmux(*args, "-t", f"{cfg.session}:{idx}")
     return r.stdout if r.returncode == 0 else ""
+
+
+_SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+_ESCAPE = re.compile(r"\x1b\[[0-9;:?]*[A-Za-z]")
+PROMPT_GLYPH = "\u276f"   # ❯, Claude Code's input prompt
+
+
+def _dim_runs(raw: str) -> tuple[str, bool]:
+    """The text of `raw` with its escapes removed, and whether every non-blank
+    character in it was drawn dim (SGR 2). Extended colour parameters (38/48/58 with
+    5 or 2) are skipped so their numbers are not read as attributes."""
+    dim, out, all_dim, pos = False, [], True, 0
+    for m in _ESCAPE.finditer(raw):
+        chunk = raw[pos:m.start()]
+        out.append(chunk)
+        if chunk.strip() and not dim:
+            all_dim = False
+        pos = m.end()
+        sgr = _SGR.fullmatch(m.group(0))
+        if not sgr:
+            continue
+        params = [p for p in sgr.group(1).replace(":", ";").split(";")] or [""]
+        k = 0
+        while k < len(params):
+            p = params[k]
+            if p in ("", "0"):
+                dim = False
+            elif p == "2":
+                dim = True
+            elif p == "22":
+                dim = False
+            elif p in ("38", "48", "58"):
+                k += 2 if k + 1 < len(params) and params[k + 1] == "5" else 4
+            k += 1
+    chunk = raw[pos:]
+    out.append(chunk)
+    if chunk.strip() and not dim:
+        all_dim = False
+    return "".join(out), all_dim
+
+
+def prompt_suggestion(screen: str) -> str:
+    """The suggested next prompt a Claude Code pane shows in its empty input, or "".
+
+    Claude Code draws it greyed out after the `❯` prompt (A0279, cites-as-live), and
+    neither the transcript nor the session descriptor carried it on this box, so it is
+    read off the screen, and read strictly: everything after the glyph must be dim. Text the operator has
+    typed is drawn at normal intensity, and one such character means the input holds
+    a draft, not a suggestion. A suggestion too long for one row continues on the
+    rows below in the same dim; those are joined until a row that is not wholly dim.
+    `screen` is a capture taken with `-e`, so the attributes survive.
+    """
+    lines = screen.split("\n")
+    at = None
+    for i in range(len(lines) - 1, -1, -1):
+        text, _ = _dim_runs(lines[i])
+        if text.lstrip().startswith(PROMPT_GLYPH):
+            at = i
+            break
+    if at is None:
+        return ""
+    raw = lines[at]
+    cut = raw.index(PROMPT_GLYPH) + len(PROMPT_GLYPH)
+    text, all_dim = _dim_runs(raw[cut:])
+    if not all_dim or not text.strip():
+        return ""
+    parts = [text]
+    for raw in lines[at + 1:]:
+        more, more_dim = _dim_runs(raw)
+        if not more.strip() or not more_dim or set(more.strip()) <= set("─━-"):
+            break
+        parts.append(more)
+    return " ".join(" ".join(parts).replace("\u00a0", " ").split())
 
 
 def screen_rev(text: str) -> str:
@@ -2689,6 +2769,12 @@ class Handler(BaseHTTPRequestHandler):
                     "permission_mode": feed.permission_mode,
                     "permission_mode_read": "ok",
                     "agent": feed.agent,
+                    # The suggested next prompt the pane shows greyed out, for the
+                    # composer's placeholder; "" when there is none or a draft is in
+                    # the input. Claude Code only: no other harness draws one.
+                    "suggestion": (prompt_suggestion(capture_styled(self.cfg, index))
+                                   if (window.get("harness") or "claude") == "claude"
+                                   else ""),
                 })
         if path == "/api/read/body":
             # A tool result, fetched only when the reader expands that call.

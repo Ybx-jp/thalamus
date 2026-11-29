@@ -579,6 +579,7 @@ function applyView() {
   // fresher content by a later `selectionchange`.
   if (!readMode) { els.readWait.hidden = true; renderedText = null; pendingScreen = null; }
   else { readShownIdx = null; }   // force a re-attach of this window's nodes
+  refreshPlaceholder();
 }
 
 function setReadMode(on) {
@@ -788,6 +789,10 @@ async function pollRead(idx) {
   st.sid = d.session_id;
   st.mediaCount = d.media_count || 0;
   if (idx === activeIdx && typeof updateMediaButton === "function") updateMediaButton();
+  if (st.suggestion !== (d.suggestion || "")) {
+    st.suggestion = d.suggestion || "";
+    if (idx === activeIdx) refreshPlaceholder();
+  }
   for (const it of d.items || []) {
     if (!st.items.has(it.id)) st.order.push(it.id);
     st.items.set(it.id, it);
@@ -908,12 +913,32 @@ function sendMessage() {
   // and Enter in the field must not get round it.
   if (typeof trayBusy === "function" && trayBusy()) return;
   const text = els.msg.value;
+  // An empty composer takes the session's suggested prompt into the field, the way
+  // Tab does in Claude Code. Only a second SEND sends it, so it can be read or edited
+  // first, as Claude Code's own Enter does not send a suggestion that was not taken.
+  if (!text.trim() && !(typeof tray !== "undefined" && tray.length)) {
+    const sug = currentSuggestion();
+    if (sug) { els.msg.value = sug; autosize(); updateHints(); }
+    return;
+  }
   const attach = typeof takeTray === "function" ? takeTray() : [];
   if (!text.trim() && !attach.length) return;
   post("api/send", attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text });
   els.msg.value = "";
   autosize();
   updateHints();
+}
+
+// The suggested next prompt the active session shows greyed out, read on the server
+// off its pane; "" outside the read view, since the terminal view shows it itself.
+function currentSuggestion() {
+  if (!readMode || activeIdx === null) return "";
+  const st = readState.get(activeIdx);
+  return (st && st.suggestion) || "";
+}
+
+function refreshPlaceholder() {
+  if (typeof composerPlaceholder === "function") els.msg.placeholder = composerPlaceholder();
 }
 
 function autosize() {

@@ -231,6 +231,12 @@ cycle), arrows, page up/down, `tab`, `⏎`, `clr` (Ctrl-U) and `⌃C`. `A−`/`A
 the font off the auto-fit size, which is computed so a full pane line fits your
 screen without horizontal scrolling.
 
+In the read view the composer's placeholder is the session's own suggested next
+prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
+prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
+SEND on an empty composer places the suggestion in the field and sends nothing; a
+second SEND sends it, the same Tab-then-Enter Claude Code asks for.
+
 **`read` switches to the transcript view.** The pane view mirrors a *rendering* of
 the session: a 60-column repaint, colours stripped by tmux, reflowing under you
 while a turn streams. The read view shows the session itself — Claude Code writes

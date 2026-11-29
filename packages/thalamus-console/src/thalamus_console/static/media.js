@@ -981,6 +981,10 @@ function syncSendState() {
 function composerPlaceholder() {
   const w = windows.find((x) => x.index === activeIdx);
   if (tray.length) return "Say something about it…";
+  // The session's own suggested next prompt, as Claude Code shows it in its empty
+  // input; SEND on an empty composer takes it into the field.
+  const sug = currentSuggestion();
+  if (sug) return sug;
   const base = `Message ${w ? w.name : "the active expert"}…`;
   return isDesktop ? `${base}  paste or drop a picture to attach it` : base;
 }
