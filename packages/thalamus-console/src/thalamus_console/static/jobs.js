@@ -462,47 +462,57 @@ async function renderRun(r, seq) {
 }
 
 function runView(d) {
+  // The header line is one line, cut at its end with an ellipsis and opened by a tap
+  // (N7 §6); the source sends it whole.
+  const line = h("div.j-jobhead-sub.mono.j-clip", d.line);
+  requestAnimationFrame(() => clampTap(line));
   const out = [h("div.j-jobhead", { style: { "--scope": "var(--accent)" } },
-    h("div.j-runhead", h("span.grow.j-runhead-job", d.job), statusWord(d.status)),
-    h("div.j-jobhead-sub.mono", d.line))];
+    h("div.j-runhead", h("span.grow.j-runhead-job", d.job), statusWord(d.status)), line)];
   out.push(h("div.j-tiles", (d.tiles || []).map((t) => h("div.s-card.j-tile",
     h("div.j-tile-label", t.label), h("div.j-tile-value.mono", t.value), h("div.j-tile-sub.small.muted", t.sub)))));
   const f = d.findings || {};
   out.push(h("div.j-sect.j-find-head", h("span.s-label", f.heading || "findings"),
-    (f.items || []).some((x) => !x.rejected)
-      ? h("span.j-find-cap", "Rate each one: your ratings tune what this job reports.") : null));
-  for (const item of f.items || []) out.push(findingRow(item));
+    (f.items || []).length ? h("span.j-find-cap", "Rate each one: your ratings tune what this job reports.") : null));
+  for (const item of f.items || []) out.push(findingRow(item, d.ratings));
   if (f.hidden) out.push(h("p.j-find-hidden", f.hidden));
   if (f.more) out.push(h("a.s-link.j-more-link", { href: "#/run/" + encodeURIComponent(d.id) + "?findings=all" },
     `${f.more} more kept findings ›`));
+  const aside = f.set_aside;
+  if (aside && (aside.items || []).length) {
+    out.push(h("div.j-sect.j-aside-head", h("span.s-label", aside.heading)));
+    for (const item of aside.items) out.push(setAsideRow(item));
+  }
   if (d.events) out.push(h("a.s-link.j-more-link", { href: "#/run/" + encodeURIComponent(d.id) + "?view=events" },
     `raw stream · ${d.events} events ›`));
   return h("div.j-run", out);
 }
 
-// A kept finding is surface.js's findingCard. Its "evidence ›" opens the run's raw
-// stream: J5 is already the run, and the stream is where the quotes it cites were read.
-function findingRow(item) {
-  if (item.rejected) {
-    return h("div.j-finding.rejected",
-      h("div.j-finding-title", item.title || item.observation),
-      h("div.tone-danger.small", item.rejected.word),
-      item.rejected.line ? h("div.muted.small", item.rejected.line) : null);
-  }
-  return h("div.j-finding", findingCard(item, (run) => "#/run/" + encodeURIComponent(run) + "?view=events"));
+// A kept finding is surface.js's findingCard, with its source link under the verdicts as
+// R3 draws it. Its "evidence ›" opens the run's raw stream: J5 is already the run, and
+// the stream is where the quotes it cites were read.
+function findingRow(item, ratings) {
+  return h("div.j-finding", findingCard(findingShape(item), ratings,
+    { source: true, runHref: (run) => "#/run/" + encodeURIComponent(run) + "?view=events" }));
 }
 
-// The raw stream: what the run's model session emitted, one line per event, as text.
-// Web pages a research stage fetched pass through here, so nothing in it is markup.
+// A set-aside finding (R3, N7 §4): kept as a candidate, never filed, never rated. Muted,
+// with no red and no buttons; the line says in plain words why the checks set it aside.
+// Neither is clamped, so there is nothing to open.
+function setAsideRow(item) {
+  return h("div.j-aside", h("div.j-aside-h", item.headline), item.line ? h("div.j-aside-l", item.line) : null);
+}
+
+// The raw stream (R4, N7 §5): what the run's model session emitted, a word and a detail
+// per event with the stream's own type under the word. Web pages a research stage
+// fetched pass through here, so nothing in it is markup.
 async function renderEvents(r, seq) {
   const d = await api("runs/" + encodeURIComponent(r.run) + "/events");
   setChrome("raw stream", "#/run/" + encodeURIComponent(r.run));
-  const list = h("ol.j-events.mono");
+  const list = h("ol.j-events");
   let last = 0;
   const add = (events) => events.forEach((e) => {
-    last = e.seq;
-    list.appendChild(h("li.j-event", h("span.muted", String(e.seq).padStart(4, " ") + " "),
-      h("span.j-event-type", e.type + (e.subtype ? "/" + e.subtype : "")), " ", e.text));
+    last = e.last != null ? e.last : e.seq;
+    list.appendChild(eventRow(e));
   });
   add(d.events || []);
   const more = h("button.s-link.j-more-link", { type: "button", hidden: !d.more, onclick: async () => {
@@ -512,7 +522,55 @@ async function renderEvents(r, seq) {
       more.hidden = !next.more;
     } catch (e) { toast(e.message); }
   } }, "more ›");
-  paint(seq, h("div", list, more));
+  paint(seq, h("div", d.heading ? h("p.j-events-head", d.heading) : null, list, more));
+}
+
+// One stream row. A collapsed run of progress events ("4–23 · 20 progress updates ›")
+// expands its members in place; a detail longer than three lines is clamped and a tap
+// shows the rest (N7 §6). Its tone, when the source sends one, colours the detail.
+// A row without the worded fields (a source on the older shape) still shows what it
+// carries, its type and text, rather than a bare seq: content is never left out
+// (operator ruling, 2026-11-28).
+function eventRow(ev) {
+  const e = Object.assign({}, ev, {
+    word: ev.word != null ? String(ev.word) : "",
+    detail: ev.detail != null ? String(ev.detail) : ev.text != null ? String(ev.text) : "",
+    raw: ev.raw != null ? String(ev.raw) : [ev.type, ev.subtype].filter((x) => x != null && x !== "").join("/"),
+  });
+  const seqText = e.last != null && e.last !== e.seq ? e.seq + "–" + e.last : String(e.seq);
+  const tone = e.tone ? "." + toneClass(e.tone) : "";
+  const li = h("li.j-ev", h("span.j-ev-seq.mono", seqText), h("span.j-ev-word", e.word));
+  if (Array.isArray(e.rows) && e.rows.length) {
+    const kids = h("ol.j-ev-rows", { hidden: true });
+    const btn = h("button.j-ev-d.j-ev-more" + tone, { type: "button", "aria-expanded": "false" }, e.detail + " ›");
+    btn.addEventListener("click", () => {
+      if (!kids.children.length) e.rows.forEach((x) => kids.appendChild(eventRow(x)));
+      kids.hidden = !kids.hidden;
+      btn.setAttribute("aria-expanded", String(!kids.hidden));
+    });
+    li.append(btn, h("span.j-ev-raw.mono", e.raw), kids);
+    return li;
+  }
+  const detail = h("div.j-ev-d.j-ev-clamp" + tone, e.detail);
+  li.append(detail, h("span.j-ev-raw.mono", e.raw));
+  requestAnimationFrame(() => clampTap(detail));
+  return li;
+}
+
+// A clamped block that overflows, down or across, becomes a control that opens it; one
+// that fits stays text.
+function clampTap(el) {
+  if (!el.isConnected) return;
+  if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) return;
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-expanded", "false");
+  const toggle = () => {
+    const open = el.classList.toggle("open");
+    el.setAttribute("aria-expanded", String(open));
+  };
+  el.addEventListener("click", toggle);
+  el.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
 }
 
 // ---- J6 ----
