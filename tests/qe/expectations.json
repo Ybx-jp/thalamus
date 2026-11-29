@@ -130,6 +130,13 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
+    },
+    {
+      "case": "extraction-empty-answer-unbound-local",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "UnboundLocalError: cannot access local variable 'last'",
+      "triaged_at_rev": "8df7b04",
+      "note": "Issue #461. An empty answer parses to None on the first pass, so parse_extraction reaches its ExtractionError raise with `last` never bound and dies on UnboundLocalError instead. Binding a default reason makes this entry stale."
     }
   ]
 }
