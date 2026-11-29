@@ -47,7 +47,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
@@ -189,6 +189,23 @@ def transcript_module():
 READ_LOCK = threading.Lock()
 _LEDGER = None
 _FEEDS = None
+
+
+# A session's page runs its own scripts — a storyboard that pages through frames needs
+# them — under an opaque origin: no `allow-same-origin`, so nothing it runs can read the
+# console's cookies, storage or API as the console. Sent as a response header (the CSP
+# `sandbox` directive) rather than relying on the viewer's iframe attribute alone, so a
+# page opened in a tab of its own is sandboxed the same way.
+PAGE_SANDBOX = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+FILE_CHUNK = 256 * 1024
+# How long the media list may spend probing lengths, sizes and page counts before it
+# answers with sizes alone for the rest. Each probe is cached, so this is paid once.
+MEDIA_DETAIL_BUDGET_S = 2.0
+# How long Claude Code needs between a bracketed paste of a picture's path and the Enter
+# that submits it. Measured on 2.1.332, 2026-11-28: with no pause the Enter is
+# swallowed and the prompt sits unsent with the picture attached; 0.3 s and 0.6 s both
+# submit, a 10 MB 4000x3000 JPEG included. Twice the shortest gap that worked.
+PASTE_SETTLE_S = 0.6
 
 
 def _ledger_epoch(ts: str) -> float | None:
@@ -679,6 +696,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/media.js": ("media.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
     # The jobs and board pages. Pages of their own rather than views inside the
@@ -917,6 +935,49 @@ CODEX_COMPOSER_SETTLE_S = 0.08
 
 def tmux(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(tmux_argv(*args), capture_output=True, text=True, timeout=5)
+
+
+def _upload_path(path: str) -> Path | None:
+    from thalamus_console import media as md
+    return md.is_upload(path)
+
+
+def _attach(target: str, files: list[Path], text: str, claude: bool) -> None:
+    """Put attachments into a prompt after the operator's text, before the Enter.
+
+    A picture's path goes in as a *bracketed paste*, which is what makes Claude Code
+    attach it: measured on 2.1.332 (2026-11-28), the same path typed with `send-keys
+    -l` stays text and the model never sees the picture, while `paste-buffer -p`
+    replaces it with `[Image #N]` and the turn carries the image block. Anything else —
+    a PDF, a video — is typed as a path: pasted or typed, a PDF's path stays text
+    (measured the same day), and the session reads it when asked to. Other harnesses
+    get the typed path for everything, since the paste behaviour was measured on Claude
+    Code alone. (A0277, cites-as-live)
+    """
+    from thalamus_console import media as md
+
+    pasted = False
+    for n, path in enumerate(files):
+        sep = " " if (text or n) else ""
+        kind = md.kind_of(str(path))
+        if claude and kind and kind[0] == "picture":
+            if sep:
+                tmux("send-keys", "-t", target, *literal_text_args(sep))
+            # A named buffer, deleted by the paste (`-d`), so the operator's own tmux
+            # paste buffer is never touched.
+            buf = f"thalamus-attach-{os.getpid()}"
+            tmux("set-buffer", "-b", buf, "--", str(path))
+            tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
+            pasted = True
+        else:
+            # The trailing space closes Claude Code's path completion. A prompt that
+            # ends in a typed path has the completion menu open, and the Enter that
+            # follows accepts a completion instead of submitting (measured 2026-11-29 on
+            # 2.1.332: a typed PDF path then Enter sat unsent; the same with a space
+            # after the path submitted).
+            tmux("send-keys", "-t", target, *literal_text_args(sep + str(path) + " "))
+    if pasted:
+        time.sleep(PASTE_SETTLE_S)
 
 
 def _tildify(path: str) -> str:
@@ -2288,6 +2349,249 @@ class Handler(BaseHTTPRequestHandler):
                    cache=reply.headers.get("Cache-Control"),
                    headers=jobs_source.relay_headers(reply.headers))
 
+    # ---- media ----
+    #
+    # A media entry is addressed by (window, session, id) and never by path: the id is
+    # one `transcript.Feed` minted when it found the file in this session's transcript,
+    # so the transcript is the allowlist and no request can name a file the session did
+    # not. The session id rides along so a URL held across a restart cannot resolve
+    # against whichever session the window holds now.
+
+    def _media_entry(self, q: dict):
+        """(feed, entry, source) for a media request, or None once an error is sent."""
+        index = query_int(q.get("index", [""])[0])
+        m = query_int(q.get("m", [""])[0], signed=False)
+        sid = q.get("sid", [""])[0]
+        if index is None or m is None:
+            self._send(400, {"error": "index and m required"})
+            return None
+        _, feed, reason = read_feed(self.cfg, index)
+        if feed is None:
+            self._send(404, {"error": reason or "unresolved"})
+            return None
+        with READ_LOCK:
+            if sid and sid != feed.session_id:
+                self._send(404, {"error": "that session is no longer in this window"})
+                return None
+            entry, src = feed.entry(m), feed.source(m)
+        if entry is None or src is None:
+            self._send(404, {"error": "no such media"})
+            return None
+        return feed, entry, src
+
+    def _media_list(self, q: dict):
+        """Every media entry in one session, newest first, with what a list row states.
+
+        File state is read now rather than taken from the feed, which recorded it when
+        the turn was written: a file deleted since then is "no longer at this path"
+        here even though the feed item that drew it has not changed.
+        """
+        from thalamus_console import media as md
+
+        index = query_int(q.get("index", [""])[0])
+        if index is None:
+            return self._send(400, {"error": "index required"})
+        _, feed, reason = read_feed(self.cfg, index)
+        if feed is None:
+            return self._send(404, {"error": reason or "unresolved"})
+        with READ_LOCK:
+            rows = [(dict(e), dict(feed.source(e["m"]) or {}), feed.has_item(e["item"]))
+                    for e in reversed(feed.media)]
+            sid = feed.session_id
+        out = []
+        budget = time.monotonic() + MEDIA_DETAIL_BUDGET_S
+        for entry, src, jump in rows:
+            entry["jump"] = jump
+            path = src.get("path")
+            if path and entry["state"] in ("ok", "missing"):
+                p = Path(path)
+                size = md.file_size(p)
+                entry["state"] = "ok" if size is not None else "missing"
+                entry["size"] = size
+                # Lengths, dimensions and page counts cost a probe each; past the
+                # budget a row states its size alone rather than holding the list.
+                if size is not None and time.monotonic() < budget:
+                    entry.update(md.details(p, entry["type"]))
+            out.append(entry)
+        return self._send(200, {"session_id": sid, "items": out})
+
+    def _media_bytes(self, what: str, q: dict):
+        from thalamus_console import media as md
+
+        got = self._media_entry(q)
+        if got is None:
+            return None
+        feed, entry, src = got
+        if src.get("url"):
+            return self._send(404, {"error": "a link is opened, not served"})
+        path = Path(src["path"]) if src.get("path") else None
+        if path is not None and not path.is_file():
+            return self._send(404, {"error": "no longer at this path"})
+        if path is None:
+            if what == "page":
+                return self._send(404, {"error": "no such page"})
+            with READ_LOCK:
+                blob = feed.inline_bytes(entry["m"])
+            if blob is None:
+                return self._send(404, {"error": "no longer in the transcript"})
+            return self._send(200, blob[0], blob[1], cache="private, max-age=86400")
+        if what == "thumb":
+            thumb = md.thumbnail(path, entry["type"])
+            if thumb is not None:
+                return self._send_file(thumb, "image/jpeg", cache="private, max-age=300")
+            if entry["type"] != "picture":
+                # The file is there and nothing could draw it — a codec ffmpeg lacks, a
+                # PDF poppler refuses. A 404 here would read to the client as the file
+                # being gone, so the answer is an empty picture: the tile stays a tile.
+                return self._send(200, md.BLANK_PNG, "image/png", cache="private, max-age=60")
+        elif what == "page":
+            page = query_int(q.get("p", ["1"])[0], signed=False) or 1
+            img = md.pdf_page(path, page) if entry["type"] == "pdf" else None
+            if img is None:
+                return self._send(404, {"error": "no such page"})
+            return self._send_file(img, "image/jpeg", cache="private, max-age=300")
+        headers = {}
+        if md.needs_sandbox(str(path)):
+            headers["Content-Security-Policy"] = PAGE_SANDBOX
+        if q.get("download", [""])[0] == "1":
+            # RFC 6266 `filename*`: the name is the session's, so it may be anything.
+            headers["Content-Disposition"] = (
+                "attachment; filename*=UTF-8''" + quote(path.name, safe=""))
+        return self._send_file(path, md.content_type(str(path)), headers=headers)
+
+    def _media_doc(self, rest: str):
+        """A session's HTML page, or a file beneath its directory that the page loads.
+
+        Path-shaped rather than a query, so the page's relative URLs resolve: a page at
+        `.../doc/<index>/<sid>/<m>/contact-sheet.html` asking for `frames/001.png`
+        arrives here as that path. Always sent under the sandbox CSP, so the page has an
+        opaque origin in the viewer's iframe and in a tab of its own alike.
+        """
+        from thalamus_console import media as md
+
+        parts = rest.split("/", 3)
+        if len(parts) < 4:
+            return self._send(404, {"error": "not found"})
+        index, sid, m, rel = parts
+        got = self._media_entry({"index": [index], "sid": [sid], "m": [m]})
+        if got is None:
+            return None
+        _, entry, src = got
+        if entry["type"] != "page" or not src.get("path"):
+            return self._send(404, {"error": "not a page"})
+        page = Path(src["path"])
+        rel = unquote(rel)
+        target = page if rel == page.name else md.page_asset(page, rel)
+        if target is None or not target.is_file():
+            return self._send(404, {"error": "not found"})
+        headers = {"Content-Security-Policy": PAGE_SANDBOX} if md.needs_sandbox(str(target)) \
+            else {}
+        return self._send_file(target, md.content_type(str(target)), headers=headers)
+
+    def _send_file(self, path: Path, ctype: str, headers=None, cache: str = "no-cache"):
+        """Stream a file, honouring one byte range (RFC 9110 §14).
+
+        Streamed in chunks rather than read whole, since a capture can be gigabytes.
+        Video seeking on a phone is a stream of range requests that the browser
+        abandons mid-body as the reader scrubs; a peer closing the socket is the
+        expected end of most of them, not an error.
+        """
+        from thalamus_console import media as md
+
+        try:
+            st = path.stat()
+        except OSError:
+            return self._send(404, {"error": "no longer at this path"})
+        size = st.st_size
+        etag = f'"{size:x}-{st.st_mtime_ns:x}"'
+        rng = self.headers.get("Range")
+        if not rng and self.headers.get("If-None-Match") == etag:
+            self._responded = True
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        span = md.byte_range(rng, size) if rng else None
+        if span == "unsatisfiable":
+            return self._send(416, {"error": "range not satisfiable"},
+                              headers={"Content-Range": f"bytes */{size}"})
+        start, end = span if isinstance(span, tuple) else (0, size - 1)
+        length = max(0, end - start + 1)
+        self._responded = True
+        self.send_response(206 if isinstance(span, tuple) else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", cache)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if isinstance(span, tuple):
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        try:
+            with path.open("rb") as fh:
+                fh.seek(start)
+                left = length
+                while left > 0:
+                    chunk = fh.read(min(FILE_CHUNK, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+        return None
+
+    def _upload(self, query: str):
+        """Save a file the operator attached, and say where it went.
+
+        A raw body, not a form: the client sends the `File` as it is, so there is no
+        multipart to parse and nothing to buffer. The path comes back to the client,
+        which hands it to `/api/send` on SEND — nothing reaches a session here.
+        """
+        from thalamus_console import media as md
+
+        q = parse_qs(query)
+        name = q.get("name", [""])[0]
+        try:
+            n = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            self.close_connection = True
+            return self._send(411, {"error": "a length is required"})
+        if n < 0 or n > md.UPLOAD_CAP:
+            self.close_connection = True
+            return self._send(413, {"error": f"over the {md.UPLOAD_CAP >> 20} MB limit"})
+        try:
+            target = md.upload_target(name)
+        except OSError as exc:
+            self.close_connection = True
+            return self._send(500, {"error": f"could not save the upload: {exc.strerror}"})
+        tmp = target.with_name(f".{target.name}.part")
+        try:
+            with tmp.open("wb") as fh:
+                left = n
+                while left > 0:
+                    chunk = self.rfile.read(min(FILE_CHUNK, left))
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    left -= len(chunk)
+            if left:
+                tmp.unlink(missing_ok=True)
+                target.unlink(missing_ok=True)
+                self.close_connection = True
+                return self._send(400, {"error": "the upload ended early"})
+            os.replace(tmp, target)
+        except OSError as exc:
+            tmp.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+            return self._send(500, {"error": f"could not save the upload: {exc.strerror}"})
+        return self._send(200, {"path": str(target), "name": target.name, "size": n,
+                                "short": md.tildify(str(target))})
+
     @_answered("GET")
     def do_GET(self):
         self._route_get()
@@ -2364,12 +2668,19 @@ class Handler(BaseHTTPRequestHandler):
                 # have is a failure to read it, and that is what the field says.
                 return self._send(200, {"available": False, "reason": reason,
                                         "permission_mode_read": reason})
+            # `from` asks for every item from one id on, regardless of `since`: the
+            # media list's "jump to turn" for a turn older than the cold-open tail.
+            start = query_int(q.get("from", [""])[0], signed=False)
             with READ_LOCK:
+                items = (feed.from_item(start) if start
+                         else feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0))
                 return self._send(200, {
                     "available": True,
                     "session_id": feed.session_id,
                     "seq": feed.seq,
-                    "items": tr.wire(feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0)),
+                    "items": tr.wire(items),
+                    # The header's "media N". Links are counted: the list holds them.
+                    "media_count": len(feed.media),
                     "mode": feed.mode,
                     # `""` means the transcript carries no permission-mode record,
                     # and the parse covers the whole file — absence of a record,
@@ -2394,6 +2705,12 @@ class Handler(BaseHTTPRequestHandler):
             if body is None:
                 return self._send(404, {"error": "no such item"})
             return self._send(200, {"body": body})
+        if path == "/api/media":
+            return self._media_list(parse_qs(query))
+        if path in ("/api/media/file", "/api/media/thumb", "/api/media/page"):
+            return self._media_bytes(path.rsplit("/", 1)[-1], parse_qs(query))
+        if path.startswith("/api/media/doc/"):
+            return self._media_doc(path[len("/api/media/doc/"):])
         if path == "/api/admin":
             with RECYCLING_LOCK:
                 recycling = sorted(RECYCLING)
@@ -2457,6 +2774,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_ok():
             # Refused before the body is read, so a rejected request costs nothing.
             return self._send(403, {"error": "cross-origin request refused"})
+        if path == "/api/upload":
+            # Before the JSON parse: this body is the file itself.
+            return self._upload(self.path.partition("?")[2])
         try:
             data = self._body()
         except Exception:
@@ -2755,11 +3075,21 @@ class Handler(BaseHTTPRequestHandler):
             # the pane's tty would turn into a signal, and the reply counts them when
             # there are any, so a client can say so. Keys, Ctrl-C included, are
             # `/api/key`'s.
+            attach = data.get("attach", [])
+            if not isinstance(attach, list) or not all(isinstance(a, str) for a in attach):
+                return self._send(400, {"error": "attach must be a list of paths"})
+            found = [_upload_path(a) for a in attach]
+            files = [f for f in found if f is not None]
+            if len(files) != len(found):
+                return self._send(400, {"error": "attach names a file that is not an upload"})
+            win = next((w for w in windows if w["index"] == idx), None)
             dropped = len(text) - len(typeable(text))
             if typeable(text):
                 tmux("send-keys", "-t", target, *literal_text_args(text))
+            if files:
+                _attach(target, files, text, claude=bool(win) and win.get("harness",
+                                                                       "claude") == "claude")
             if data.get("submit", True):
-                win = next((w for w in windows if w["index"] == idx), None)
                 if text and win and win.get("harness") == "codex":
                     time.sleep(CODEX_COMPOSER_SETTLE_S)
                 tmux("send-keys", "-t", target, "Enter")

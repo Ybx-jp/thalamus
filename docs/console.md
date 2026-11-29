@@ -291,6 +291,69 @@ and the view says so plainly rather than reporting the refusal above: Claude Cod
 creates the transcript on the first turn, so a freshly spawned window has none
 until someone types into it. Send it a message and the feed starts.
 
+### Media
+
+**What a session made shows in its feed, at the turn that made it.** The server finds
+media in the transcript: a picture a tool returned (a `Read` of a PNG, an MCP export),
+a file a `Write` created, the output a render command names, a path the assistant's
+prose names, and links. A file a tool call made is drawn under the prose that follows
+it in the same turn — the reply that says "here is the title card" — and stays under
+the tool call only while no prose has followed. Pictures, a video's poster frame and a
+PDF's first page are tiles: one or two to a turn at half width, three at a third, and
+past three the third tile is "N more", which opens the media list on that turn.
+Decks, documents, sheets and HTML pages are one-line chips led by the word for what
+they are. Directory listings are not media: only a command shaped like a producer
+(`render`, `ffmpeg`, `-o`, `>`…) contributes the paths it prints.
+
+**`media N` in the header opens the session's media list**, newest first and grouped
+by turn, with filters by kind and a "jump to turn" on each group. On a phone it is a
+sheet over the feed; on a desktop it docks as a 400 px panel beside it.
+
+**One viewer opens everything the app can show**: pictures with pinch-zoom and a swipe
+to the next one, video and audio in the device's own player, a PDF as page images on a
+phone and in the browser's own viewer on a desktop, and a session's HTML page in a
+sandboxed frame. The installed PWA has no back bar, so every overlay pushes a history
+entry and Android's back gesture closes it. On a desktop the viewer is a lightbox:
+`Esc` closes it, the arrow keys step and space plays. A deck or a document has no
+preview on a box without LibreOffice, so it opens a sheet that downloads it for the
+phone's own app or puts "Export it as a PDF" into the composer, unsent.
+
+**The states say what they are.** A file deleted since its turn is an empty outlined
+tile reading "no longer at this path". A render whose output is not on disk yet is a
+"rendering" card naming the path; it turns into the tile when the file lands, which
+the server checks on every poll because a render moved to the background writes
+nothing to the transcript when it finishes. "Rendering" is inferred — a producer
+command named an output that does not exist yet — and there is no progress figure,
+because the transcript has none. A render that ended without its file reads
+"finished", with the path, which is a different sentence from "missing". Video at or
+over 100 MB is captioned as streaming, and every file is served with byte ranges, so
+seeking a large capture on a phone fetches what it plays.
+
+**The transcript is the allowlist.** `GET /api/media/file|thumb|page` take a window
+index, the session id and a media id the feed minted, never a path, and refuse an id
+the window's current session did not produce. The one widening is a session's HTML
+page, which may load files beneath its own directory (pictures, CSS, scripts, fonts)
+so a contact sheet's frames resolve: at most three directories down, nothing above
+the page's directory, nothing through a dotted segment, no dotfile, and nothing at all
+for a page written straight into the home directory, `/tmp` or `/`. Pages and SVGs are sent under a `Content-Security-Policy:
+sandbox` header without `allow-same-origin`, so whatever a page runs has an opaque
+origin and cannot call the console's API, whether it is in the viewer's frame or a tab
+of its own. Previews are made with ffmpeg and poppler and cached under
+`~/.thalamus/console/thumbs/`, keyed by path, size and mtime; without those tools a
+tile has no preview and still opens.
+
+**Attaching.** The picture button beside the composer — or, on a desktop, pasting or
+dropping a file anywhere on a session — uploads the file to
+`~/.thalamus/console/uploads/` under its own name. It waits in a tray above the input
+with its progress; SEND stays disabled until every upload has finished or been
+removed. Nothing reaches the session until SEND, which types the text and then the
+attachments' paths. A picture's path is delivered to Claude Code as a bracketed paste,
+which is what makes it attach the image — typed, the path stays text — and a short
+pause follows before the Enter, without which the submit is
+lost.<!-- (A0277, cites-as-live) -->
+Any other file goes in as its path, for the session to read when asked. `/api/send`
+attaches only files under the uploads directory.
+
 **＋ opens a window**, of one of two kinds. Pick the kind first; the directory
 picker is the only thing the two share.
 

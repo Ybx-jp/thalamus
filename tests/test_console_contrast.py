@@ -168,6 +168,11 @@ LITERALS = {
     # row painted, which is a colour appearing in no file and varying with the row
     # beneath it. `#e79c92` on `#2c161a` measures 7.74:1.
     "#2c161a": ("the terminal band's ground", "bg", 0.0),
+
+    # The media viewer's frame for a session's own HTML page, white as a browser draws a
+    # page that sets no background. It carries no console text; the page's own text is
+    # the page's.
+    "#ffffff": ("the ground under a session's page in the media viewer", "bg", 0.0),
     "#e79c92": ("the terminal band's text, on its own darker ground", "band", 4.5),
 }
 

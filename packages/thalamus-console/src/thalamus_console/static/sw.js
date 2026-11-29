@@ -10,7 +10,7 @@
 // removed files from the cache.
 const VERSION = "console-v1";
 const SHELL = [
-  "./", "index.html", "app.js", "style.css",
+  "./", "index.html", "app.js", "media.js", "style.css",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
   // The jobs and board pages. Listed so a phone that cannot reach the box shows their
   // shell and its own error, not the browser's; each must be in the server's STATIC.

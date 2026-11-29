@@ -43,6 +43,11 @@
        (`jobs` on /api/panes). Words, not glyphs: no symbol says either. -->
   <a class="admin-btn navlink" id="board-link" href="board.html" hidden>board</a>
   <a class="admin-btn navlink" id="jobs-link" href="jobs.html" hidden>jobs</a>
+  <!-- This session's media list. A word in the header and not a control in the key
+       row: on a phone the key row scrolls its caps off-screen, so it cannot hold
+       anything that must be findable. Session view only, and only once there is any. -->
+  <button type="button" class="admin-btn navlink media-btn" id="media-btn" hidden
+    aria-label="This session's media">media <span class="media-n"></span></button>
   <button type="button" class="admin-btn" id="spawn-btn" aria-label="Spawn a session" title="Spawn a session">＋</button>
   <button type="button" class="admin-btn" id="admin-btn" aria-label="Infra admin" title="Infra admin">⚙</button>
 </header>
@@ -231,6 +236,70 @@
   <div class="read" id="read" hidden></div>
 </div>
 
+<!-- A session's media, newest first, grouped by the turn that made it. A sheet over
+     the feed on a phone; a 400 px panel docked beside it on a desktop. -->
+<aside class="media" id="media" hidden aria-label="Media">
+  <div class="md-head">
+    <div class="md-titles">
+      <div class="md-title">Media</div>
+      <div class="md-sub" id="media-sub"></div>
+    </div>
+    <button type="button" class="md-x" id="media-x" aria-label="Close the media list">✕</button>
+  </div>
+  <div class="md-chips" id="media-chips"></div>
+  <div class="md-body" id="media-body"></div>
+</aside>
+
+<!-- One viewer for everything the app can show itself. On a phone the actions sit in
+     a bar at the bottom, close at the left, inside the thumb band; on a desktop it is a
+     lightbox with its actions at the top right and arrows at the sides. -->
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewer-name">
+  <div class="vw-top">
+    <div class="vw-titles">
+      <div class="vw-name" id="viewer-name"></div>
+      <div class="vw-sub" id="viewer-sub"></div>
+    </div>
+    <div class="vw-deskacts">
+      <button type="button" class="vw-btn" id="viewer-turn">open in turn</button>
+      <a class="vw-btn" id="viewer-desk-alt">save</a>
+      <button type="button" class="vw-btn" id="viewer-desk-close">close <span class="vw-key">esc</span></button>
+    </div>
+  </div>
+  <div class="vw-notice" id="viewer-notice" hidden></div>
+  <div class="vw-stage" id="viewer-stage"></div>
+  <button type="button" class="vw-arrow vw-prev" id="viewer-prev" aria-label="Previous">‹</button>
+  <button type="button" class="vw-arrow vw-next" id="viewer-next" aria-label="Next">›</button>
+  <div class="vw-hint" id="viewer-hint"></div>
+  <div class="vw-deskpos" id="viewer-deskpos"></div>
+  <div class="vw-bar">
+    <button type="button" class="vw-btn" id="viewer-close">close</button>
+    <span class="vw-pos" id="viewer-pos"></span>
+    <a class="vw-btn" id="viewer-alt">save</a>
+  </div>
+</div>
+
+<!-- A deck, a document or a sheet: nothing on this box can preview one, so the sheet
+     hands it to the phone's own app, or asks the session for something it can show. -->
+<div class="docsheet" id="docsheet" hidden>
+  <div class="ds-panel" role="dialog" aria-modal="true" aria-labelledby="doc-name">
+    <div class="ds-grip" aria-hidden="true"></div>
+    <div class="ds-name" id="doc-name"></div>
+    <div class="ds-sub" id="doc-sub"></div>
+    <p class="ds-note">No preview on this box. Your phone opens it in Slides or PowerPoint,
+      if one is installed.</p>
+    <a class="ds-primary" id="doc-open">download and open</a>
+    <button type="button" class="ds-secondary" id="doc-ask">ask the session for a PDF</button>
+    <p class="ds-foot">Nothing on the phone opens it? Android says so after the download.
+      Ask for a PDF instead.</p>
+    <button type="button" class="ds-close" id="doc-close">close</button>
+  </div>
+</div>
+
+<div class="drop" id="drop" hidden>
+  <div class="drop-title" id="drop-title"></div>
+  <div class="drop-note">Pictures, screenshots, PDFs, any file. It goes with your next message.</div>
+</div>
+
 <!-- The session marker. It carries the four facts the pane cannot: which session you
      are in, which project it is rooted in, how many sessions exist across how many
      projects, and whether any of them is blocked on you. It sits above the composer
@@ -268,7 +337,13 @@
     <button type="button" class="fontcap" id="font-dn">A−</button>
     <button type="button" class="fontcap" id="font-up">A+</button>
   </div>
+  <!-- Attachments wait here until SEND, which carries their paths with the text. -->
+  <div class="tray" id="tray" hidden></div>
   <div class="input-line">
+    <button type="button" class="attach-btn" id="attach-btn" aria-label="Attach a picture or a file"
+      title="Attach a picture or a file"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+      fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-5 4 4 2.5-2.5L20 17"/></svg></button>
+    <input type="file" id="attach-input" multiple hidden>
     <textarea id="msg" rows="1" placeholder="Message the active expert…"
       autocapitalize="sentences" autocorrect="on" spellcheck="true"></textarea>
     <button type="submit" class="send" id="send">SEND</button>
@@ -276,5 +351,6 @@
 </form>
 
 <script src="app.js"></script>
+<script src="media.js"></script>
 </body>
 </html>
