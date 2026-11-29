@@ -151,6 +151,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_dead_source",
     "qe.cases.console_browser_app_isolation",
     "qe.cases.console_browser_repos",
+    "qe.cases.console_browser_hidden",
 )
 
 
