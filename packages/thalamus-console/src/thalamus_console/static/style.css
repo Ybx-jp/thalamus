@@ -113,7 +113,19 @@ header {
   padding: .7rem .9rem .55rem;
   border-bottom: 1px solid var(--hair);
   background: var(--panel);
+  min-width: 0;
 }
+/* The header must never be wider than the screen. A row wider than the viewport
+   widens the page itself, and a phone then pans it sideways and zooms it out, which
+   shows as dead space under the composer and a media sheet cut off on the right.
+   So the controls keep their size and the words give way: the tagline first, then
+   the brand, cut with an ellipsis rather than wrapped. */
+header > * { flex-shrink: 0; }
+header > .brand, header > .tagline {
+  min-width: 0; overflow: hidden; white-space: nowrap;
+}
+header > .brand { flex-shrink: 1; text-overflow: ellipsis; }
+header > .tagline { flex-shrink: 1000; }
 .brand {
   font-family: var(--mono);
   font-size: .82rem;
