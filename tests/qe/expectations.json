@@ -130,13 +130,6 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
-    },
-    {
-      "case": "browser-console-no-text-cut-without-an-ellipsis",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "#msg placeholder \"Message eval-methodology\u2026\" needs 2 lines in a 1-line box at 360:term",
-      "triaged_at_rev": "4b9db90",
-      "note": "Issue #457. The composer placeholder for a 16-character window name needs two lines in the one-line box at 360 px, and the header tagline is clipped to 23 px with no text-overflow on the roster and the admin and spawn sheets. The pin is the placeholder; the tagline half is in the same witness."
     }
   ]
 }

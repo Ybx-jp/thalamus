@@ -456,5 +456,5 @@ CASES = (
           "(WCAG 2.2 SC 2.5.8)", _targets),
     _case("browser-console-no-text-cut-without-an-ellipsis",
           "at 360/390/412 px no element clips its own text without an ellipsis, and the "
-          "composer placeholder fits its box", _cut_text, issue=457),
+          "composer placeholder fits its box", _cut_text, issue=457, fixed=True),
 )
