@@ -310,6 +310,36 @@ def test_a_pasted_picture_is_the_operators_turn_with_the_file_it_came_from(tmp_p
     assert feed.source(entry["m"])["path"] == str(pic)
 
 
+def test_a_message_sent_mid_turn_is_drawn_with_its_pictures(tmp_path):
+    """The shape Claude Code 2.1.332 wrote for a message the operator sent while a turn
+    was running: a `queued_command` attachment with origin `human`, and no `user`
+    record. Peer messages and task notifications ride the same attachment."""
+    pic = {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                       "data": base64.b64encode(PNG).decode()}}
+    def queued(prompt, origin):
+        return {"type": "attachment", "attachment": {
+            "type": "queued_command", "prompt": prompt, "origin": origin,
+            "commandMode": "prompt"}}
+    feed = feed_of(tmp_path, [
+        user("start"),
+        say("Working."),
+        queued([{"type": "text", "text": "dead space below the composer"}, pic, pic],
+               {"kind": "human"}),
+        queued("and the read view missed it", {"kind": "human"}),
+        queued("<cross-session-message>hi</cross-session-message>",
+               {"kind": "peer", "name": "qe"}),
+        queued("<task-notification>done</task-notification>",
+               {"kind": "task-notification"}),
+    ])
+    turns = [it for it in feed.items if it["kind"] == "user"]
+    assert [t["text"] for t in turns] == ["start", "dead space below the composer",
+                                          "and the read view missed it"]
+    pictures = turns[1]["media"]
+    assert len(pictures) == 2 and all(e["type"] == "picture" for e in pictures)
+    data, mime = feed.inline_bytes(pictures[0]["m"])
+    assert data == PNG and mime == "image/jpeg"
+
+
 def test_a_peer_request_starts_a_turn_without_being_drawn(tmp_path):
     feed = feed_of(tmp_path, [
         {"type": "user", "isMeta": True, "origin": {"kind": "peer", "name": "designer"},

@@ -432,6 +432,9 @@ class Feed:
         if kind == "agent-setting":
             self.agent = record.get("agentSetting") or self.agent
             return
+        if kind == "attachment":
+            self._queued_command(record)
+            return
         if kind not in ("user", "assistant"):
             return
 
@@ -623,7 +626,11 @@ class Feed:
             with self.path.open("rb") as fh:
                 fh.seek(offset)
                 record = json.loads(fh.readline().decode("utf-8", errors="replace"))
-            block = record["message"]["content"][i]
+            # A typed turn's pictures are in its message; a mid-turn message's are in
+            # the queued_command attachment's prompt.
+            content = (record["message"]["content"] if "message" in record
+                       else record["attachment"]["prompt"])
+            block = content[i]
             if j >= 0:
                 block = block["content"][j]
             source = block["source"]
@@ -639,6 +646,41 @@ class Feed:
         self.turn += 1
         self._turn_paths = set()
         self._floating = []
+
+    def _queued_command(self, record: dict) -> None:
+        """The operator's message sent while a turn was running.
+
+        Claude Code absorbs it into the running turn and records it only as a
+        `queued_command` attachment, never as a `user` record, so without this the read
+        view drops everything typed mid-turn, pictures included. Only the operator's
+        own (`origin.kind == "human"`): peer messages and task notifications ride the
+        same attachment and are not the operator talking.
+        """
+        att = record.get("attachment")
+        if not isinstance(att, dict) or att.get("type") != "queued_command":
+            return
+        if (att.get("origin") or {}).get("kind") != "human":
+            return
+        prompt = att.get("prompt")
+        sidechain = bool(record.get("isSidechain"))
+        if isinstance(prompt, str):
+            text = IMAGE_MARKER.sub("", prompt).strip()
+            if text:
+                self._operator_turn(text, [], sidechain)
+            return
+        if not isinstance(prompt, list):
+            return
+        texts, images = [], []
+        for i, block in enumerate(prompt):
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text":
+                texts.append(block.get("text") or "")
+            elif block.get("type") == "image":
+                images.append(i)
+        text = IMAGE_MARKER.sub("", "\n".join(texts)).strip()
+        if text or images:
+            self._operator_turn(text, images, sidechain)
 
     def _operator_turn(self, text: str, images: list[int], sidechain: bool) -> None:
         if not sidechain:
