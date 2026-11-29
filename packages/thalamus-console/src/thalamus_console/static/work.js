@@ -274,8 +274,9 @@ function callsSheet() {
   return sheet;
 }
 
-// Esc closes and ↑ ↓ step, captured ahead of the pane passthrough.
-document.addEventListener("keydown", (ev) => {
+// Esc closes and ↑ ↓ step. On `window` in the capture phase, ahead of the pane
+// passthrough on `document`, so the keys are not also sent to the session.
+window.addEventListener("keydown", (ev) => {
   if (!callsOpen) return;
   if (typeof typingInField === "function" && typingInField()) return;
   if (ev.key === "Escape") { ev.preventDefault(); ev.stopImmediatePropagation(); closeOverlay("calls"); }

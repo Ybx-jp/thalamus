@@ -708,6 +708,17 @@ body.passthrough .composer textarea:focus { opacity: 1; }
 .keycap[hidden], .fontcap[hidden] { display: none; }
 .keycap.danger { color: var(--danger-text); border-color: #4a2a29; }
 .keyrow .spacer { flex: 1 1 auto; }
+/* ⌃C and the view controls stay at the row's right edge, and the other keys scroll
+   under them on a phone: the row is wider than a phone, its scrollbar is hidden, and
+   neither stopping the session nor the read/term switch may be the control that needs
+   finding. The rule on the group's left edge is where the keys pass under, which also
+   shows the row scrolls. */
+.viewcaps {
+  position: sticky; right: 0; flex: 0 0 auto; display: flex; gap: .35rem;
+  background: var(--panel); padding-left: .35rem; margin-left: -.35rem;
+  border-left: 1px solid var(--hair);
+}
+body.desktop .viewcaps { border-left: 0; }
 .input-line { display: flex; gap: .5rem; align-items: flex-end; }
 textarea {
   flex: 1 1 auto;
@@ -725,6 +736,9 @@ textarea {
   min-height: 2.6rem;
 }
 textarea:focus { outline: none; border-color: var(--chan); }
+/* The placeholder is one line in a one-line box; fitPlaceholder (media.js) cuts a long
+   one with an ellipsis, since a textarea's placeholder takes no text-overflow. */
+textarea::placeholder { white-space: nowrap; overflow: hidden; }
 .send {
   appearance: none;
   flex: 0 0 auto;
@@ -1177,6 +1191,10 @@ body[data-view="session"] .roster { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A name cut in the middle (fillName): the head takes the ellipsis, the tail stays. */
+.split-name { display: flex; min-width: 0; }
+.split-name > .nm-head { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-name > .nm-tail { flex: 0 0 auto; white-space: nowrap; }
 .srow-slot {
   margin-left: auto;
   font-family: var(--mono);

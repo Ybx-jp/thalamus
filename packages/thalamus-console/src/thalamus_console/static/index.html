@@ -346,14 +346,19 @@
     <button type="button" class="keycap" data-key="tab">tab</button>
     <button type="button" class="keycap" data-key="enter">⏎</button>
     <button type="button" class="keycap" data-key="ctrl-u">clr</button>
-    <button type="button" class="keycap danger" data-key="ctrl-c">⌃C</button>
     <span class="spacer"></span>
-    <!-- View controls, grouped with the font caps rather than the terminal keys:
-         they change what you are looking at, not what the session receives. -->
+    <!-- Held at the row's right edge while the other keys scroll under them, so a
+         phone never has to scroll to find these: ⌃C, the one key that stops a
+         session, and the view controls, grouped with the font caps rather than the
+         terminal keys since they change what you are looking at, not what the
+         session receives. -->
+    <span class="viewcaps">
+    <button type="button" class="keycap danger" data-key="ctrl-c">⌃C</button>
     <button type="button" class="fontcap viewcap" id="view-toggle"
       title="Switch between the readable transcript and the raw terminal">read</button>
     <button type="button" class="fontcap" id="font-dn">A−</button>
     <button type="button" class="fontcap" id="font-up">A+</button>
+    </span>
   </div>
   <!-- Attachments wait here until SEND, which carries their paths with the text. -->
   <div class="tray" id="tray" hidden></div>

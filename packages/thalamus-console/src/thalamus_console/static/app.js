@@ -592,6 +592,23 @@ function setReadMode(on) {
 
 els.viewToggle.addEventListener("click", () => setReadMode(!readMode));
 
+// A name cut to fit is cut in the middle, keeping its last `tail` characters, so names
+// that share a beginning stay told apart: `career-ev…dence` and `career-pr…sence`, not
+// `career…` twice. A name that fits is drawn whole.
+function fillName(el, text, tail) {
+  el.textContent = "";
+  if (text.length <= tail + 4) { el.textContent = text; return; }
+  el.classList.add("split-name");
+  el.title = text;
+  const head = document.createElement("span");
+  head.className = "nm-head";
+  head.textContent = text.slice(0, -tail);
+  const end = document.createElement("span");
+  end.className = "nm-tail";
+  end.textContent = text.slice(-tail);
+  el.append(head, end);
+}
+
 function readItemNode(idx, it) {
   const el = document.createElement("div");
   el.className = "rd rd-" + it.kind + (it.sidechain ? " rd-side" : "");
@@ -1507,7 +1524,7 @@ function sessionRow(r, now, graceS) {
   line1.className = "srow-1";
   const nm = document.createElement("span");
   nm.className = "srow-name";
-  nm.textContent = src.name || src.scope || "?";
+  fillName(nm, src.name || src.scope || "?", 5);
   line1.appendChild(nm);
 
   if (st.pill) {
