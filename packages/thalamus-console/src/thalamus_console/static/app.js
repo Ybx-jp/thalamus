@@ -598,7 +598,10 @@ els.viewToggle.addEventListener("click", () => setReadMode(!readMode));
 function fillName(el, text, tail) {
   el.textContent = "";
   if (text.length <= tail + 4) { el.textContent = text; return; }
+  // Inline pieces, not flex items: the name stays one run of text, so it reads,
+  // selects, copies and finds as one word whether or not it is cut.
   el.classList.add("split-name");
+  el.style.setProperty("--tail", `${tail}ch`);
   el.title = text;
   const head = document.createElement("span");
   head.className = "nm-head";

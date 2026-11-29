@@ -1012,7 +1012,13 @@ function fitPlaceholder(text) {
   }
   return text.slice(0, lo).trimEnd() + "…";
 }
-window.addEventListener("resize", () => { els.msg.placeholder = composerPlaceholder(); });
+// Refit whenever the box changes size, not only on a window resize: a row opened from
+// the roster shows the composer at a new width, and so do the keyboard and font loads.
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => { els.msg.placeholder = composerPlaceholder(); }).observe(els.msg);
+} else {
+  window.addEventListener("resize", () => { els.msg.placeholder = composerPlaceholder(); });
+}
 
 function takeTray() {
   const paths = tray.filter((t) => t.state === "ready").map((t) => t.path);
