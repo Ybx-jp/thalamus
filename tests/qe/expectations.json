@@ -13,13 +13,6 @@
   ],
   "expectations": [
     {
-      "case": "codex-profile-server-keys-round-trip",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "dotted name: declared=['docs.local'] parsed=['docs']",
-      "triaged_at_rev": "6d28cae",
-      "note": "Issue #443. pin._codex_mcp_tables emits MCP server names and map keys as bare TOML keys, so a dotted server name parses as a nested server and a map key with a newline declares an extra server. The pin is the dotted name parsing as ['docs']; quoting the keys makes it round-trip and this entry goes stale."
-    },
-    {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
       "witness_contains": "relativize gave repo_main='repo-main' repo_secondary='repo-secondary' for the same relative path 'notes/plan.md' \u2014 two Artifact identities for one file",
@@ -116,6 +109,27 @@
       "witness_contains": "settings.json env after install+uninstall carries {'CLAUDE_CODE_SUBAGENT_MODEL': 'sonnet'}",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #441. install() sets env.CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json and uninstall() strips only the hooks, so the key survives the round trip. Stripping the key when it names VANILLA_SUBAGENT_MODEL makes this entry stale."
+    },
+    {
+      "case": "codex-profile-server-keys-round-trip",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "dotted name: declared=['docs.local'] parsed=['docs']",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #443. pin._codex_mcp_tables emits MCP server names and map keys as bare TOML keys, so a dotted server name parses as a nested server and a map key with a newline declares an extra server. The pin is the dotted name parsing as ['docs']; quoting the keys makes it round-trip and this entry goes stale."
+    },
+    {
+      "case": "cursor-store-result-tool-name-not-checked-against-call",
+      "failure_class": "failed-open",
+      "witness_contains": "verdict=verified results=0 external_texts=[]",
+      "triaged_at_rev": "b022e67",
+      "note": "Issue #448. read_path replaces a tool-result's recorded toolName with its call's name without comparing them, so a WebFetch-framed result under a Read call's id is classed local, dropped from the corpus, and the reading is VERIFIED. A fix that refuses the disagreement goes stale here."
+    },
+    {
+      "case": "uninstall-spares-hand-written-thalamus-prefixed-files",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
+      "triaged_at_rev": "6d28cae",
+      "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
     }
   ]
 }

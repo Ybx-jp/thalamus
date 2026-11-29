@@ -40,6 +40,7 @@ REPO_ROOT = _HERE.parents[1]
 CASE_MODULES = (
     "qe.cases.ingress_floor",
     "qe.cases.cursor_store_duplicate_call_id",
+    "qe.cases.cursor_store_result_name",
     "qe.cases.install_driver_gates",
     "qe.cases.hook_arming",
     "qe.cases.guard_failopen",
@@ -72,6 +73,7 @@ CASE_MODULES = (
     "qe.cases.install_consent_scoping",
     "qe.cases.uninstall_roundtrip",
     "qe.cases.uninstall_subagent_model_residue",
+    "qe.cases.uninstall_spares_hand_written_agents",
     "qe.cases.suite_containment",
     "qe.cases.published_config",
     "qe.cases.published_host_addresses",
