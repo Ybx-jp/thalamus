@@ -1026,6 +1026,8 @@ function takeTray() {
 // desktop test so the two cannot disagree about which surface this is.
 function syncDesktopClass() {
   document.body.classList.toggle("desktop", isDesktop);
+  // A desktop's header carries the wordmark, so its reference row is wider.
+  if (typeof fitHeader === "function") fitHeader(true);
   const head = document.querySelector("header");
   if (head) document.body.style.setProperty("--md-top", `${head.getBoundingClientRect().bottom}px`);
   syncSendState();

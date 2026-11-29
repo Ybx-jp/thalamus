@@ -218,8 +218,11 @@ rename the group it sits in.
 session it sits in one button with a back chevron, back to the roster; on the roster
 it is the mark alone. A desktop shows the THALAMUS wordmark inside the same button.
 The connection is said only when something is wrong: `connecting`, or `no signal` in
-the danger colour; a healthy link says nothing. The header never widens the page: on
-a screen too narrow for every control, the controls wrap to a second row.
+the danger colour; a healthy link says nothing. The header is one row that never
+wraps, truncates or widens the page: on a screen narrower than its widest possible row
+(about 410 px, with `no signal`, board, jobs and a 3-digit media count) the whole bar
+is scaled down together, fonts, gaps and hit areas alike, by a factor set from the
+screen width alone, so it does not change size when a word appears.
 
 **The session marker** sits above the composer in the mirror. It carries the four
 facts the pane cannot: which session you are in, which project it is rooted in, how

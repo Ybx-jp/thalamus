@@ -861,6 +861,41 @@ async function pollRead(idx) {
 }
 
 
+// The header's scale (style.css, ---- Header ----). Its reference is the widest row
+// it can ever hold at full size: the logo button with its chevron and box, "no
+// signal", board, jobs, "media 139", ＋ and ⚙. That row is measured once in an
+// off-screen copy, in session view whatever view is showing, so the scale depends on
+// the device width alone and the bar never shrinks or jumps when a word appears.
+// Never above 1: a wide screen keeps the full size.
+let headerRef = 0;
+function fitHeader(remeasure) {
+  const head = document.querySelector("header");
+  if (!head) return;
+  if (!headerRef || remeasure) {
+    const probe = head.cloneNode(true);
+    for (const el of probe.querySelectorAll("[id]")) el.removeAttribute("id");
+    for (const el of probe.querySelectorAll("[hidden]")) el.hidden = false;
+    const conn = probe.querySelector(".conn");
+    if (conn) { conn.className = "conn stale"; conn.lastElementChild.textContent = "no signal"; }
+    const n = probe.querySelector(".media-n");
+    if (n) n.textContent = "139";
+    probe.style.cssText =
+      "position:absolute;left:-10000px;top:0;visibility:hidden;width:max-content;--hs:1";
+    const view = document.body.dataset.view;
+    document.body.dataset.view = "session";
+    document.body.appendChild(probe);
+    headerRef = probe.getBoundingClientRect().width;
+    probe.remove();
+    if (view === undefined) delete document.body.dataset.view;
+    else document.body.dataset.view = view;
+  }
+  const s = headerRef ? Math.min(1, document.documentElement.clientWidth / headerRef) : 1;
+  document.documentElement.style.setProperty("--hs", s.toFixed(4));
+}
+fitHeader();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeader(true));
+window.addEventListener("resize", () => fitHeader());
+
 function setConn(state) {
   els.conn.className = "conn " + state;
   els.connLabel.textContent =

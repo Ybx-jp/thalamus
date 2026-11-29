@@ -104,42 +104,44 @@ body {
   overflow: hidden;
 }
 
-/* ---- Header ---- */
+/* ---- Header ----
+   The header is one row that never wraps, truncates or scrolls, and never widens the
+   page (a row wider than the viewport widens the page, and a phone then pans and
+   zooms it). On a screen narrower than its widest possible row it is scaled whole:
+   every length in it is a multiple of --hu, one CSS pixel times the scale --hs that
+   app.js sets from the device width alone (fitHeader), so the bar's height and hit
+   areas really are smaller and nothing below it overlaps. */
 header {
+  --hu: calc(1px * var(--hs, 1));
   flex: 0 0 auto;
   display: flex;
+  flex-wrap: nowrap;
   align-items: baseline;
-  gap: .6rem;
-  padding: .7rem .9rem .55rem;
+  gap: calc(9.6 * var(--hu));
+  padding: calc(11.2 * var(--hu)) calc(14.4 * var(--hu)) calc(8.8 * var(--hu));
   border-bottom: 1px solid var(--hair);
   background: var(--panel);
   min-width: 0;
 }
-/* The header must never be wider than the screen: a row wider than the viewport
-   widens the page itself, and a phone then pans it sideways and zooms it out. On a
-   phone the logo button carries no wordmark, which leaves room for every control and
-   the connection word at 412 px. Narrower than the row (360 px with "no signal", the
-   board and jobs links and a 3-digit media count), the controls wrap to a second row
-   rather than widen the page or drop off it. */
-header { flex-wrap: wrap; row-gap: 0; }
 header > * { flex-shrink: 0; }
 /* The logo button and the connection word, held left; the controls sit right. */
-.hgroup { display: flex; align-items: center; gap: .6rem; margin-right: auto; }
+.hgroup { display: flex; align-items: center; gap: calc(9.6 * var(--hu)); margin-right: auto; }
 /* The logo button. The hit area is the header's full height; the box drawn inside is
    about 58 x 32. On the roster it is the mark alone: no chevron, no box, no press. */
 .home-btn {
-  appearance: none; background: none; border: 0; padding: 0; margin: -.35rem 0;
-  min-height: 44px; display: inline-flex; align-items: center; cursor: pointer;
+  appearance: none; background: none; border: 0; padding: 0; margin: calc(-5.6 * var(--hu)) 0;
+  min-height: calc(44 * var(--hu)); display: inline-flex; align-items: center; cursor: pointer;
   align-self: center; color: inherit;
 }
 .home-box {
-  display: inline-flex; align-items: center; gap: .45rem; height: 32px; box-sizing: border-box;
-  padding: 0 .6rem 0 .5rem; border-radius: 9px;
+  display: inline-flex; align-items: center; gap: calc(7.2 * var(--hu));
+  height: calc(32 * var(--hu)); box-sizing: border-box;
+  padding: 0 calc(9.6 * var(--hu)) 0 calc(8 * var(--hu)); border-radius: calc(9 * var(--hu));
   background: var(--panel-hi); border: 1px solid var(--hair);
 }
-.home-chev { color: var(--muted); font-size: 1.1rem; line-height: 1; }
+.home-chev { color: var(--muted); font-size: calc(17.6 * var(--hu)); line-height: 1; }
 .home-btn:active .home-box { border-color: var(--chan); }
-.mark { height: 28px; width: auto; display: block; margin: -2px 0; }
+.mark { height: calc(28 * var(--hu)); width: auto; display: block; margin: calc(-2 * var(--hu)) 0; }
 body[data-view="roster"] .home-btn { pointer-events: none; cursor: default; }
 body[data-view="roster"] .home-box { background: none; border-color: transparent; padding-left: 0; }
 body[data-view="roster"] .home-chev { display: none; }
@@ -147,7 +149,7 @@ body[data-view="roster"] .home-chev { display: none; }
 body.desktop .home-btn .brand { display: inline; }
 .brand {
   font-family: var(--mono);
-  font-size: .82rem;
+  font-size: calc(13.12 * var(--hu));
   letter-spacing: .22em;
   text-transform: uppercase;
   color: var(--ink);
@@ -156,14 +158,14 @@ body.desktop .home-btn .brand { display: inline; }
 .conn {
   align-self: center;
   font-family: var(--mono);
-  font-size: .58rem;
+  font-size: calc(9.28 * var(--hu));
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--muted);
-  display: flex; align-items: center; gap: .35rem;
+  display: flex; align-items: center; gap: calc(5.6 * var(--hu));
 }
 .conn .beacon {
-  width: 6px; height: 6px; border-radius: 50%;
+  width: calc(6 * var(--hu)); height: calc(6 * var(--hu)); border-radius: 50%;
   background: var(--faint);
 }
 .conn.live { display: none; }
@@ -763,18 +765,18 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
   background: transparent;
   border: 0;
   color: var(--muted);
-  font-size: 1rem;
+  font-size: calc(16 * var(--hu, 1px));
   line-height: 1;
-  padding: .15rem .1rem .15rem .4rem;
+  padding: calc(2.4 * var(--hu, 1px)) calc(1.6 * var(--hu, 1px)) calc(2.4 * var(--hu, 1px)) calc(6.4 * var(--hu, 1px));
   cursor: pointer;
 }
 .admin-btn:active { color: var(--chan); }
 /* The jobs and board links: words in the header's control slot. 44 px tall so the
    word is a thumb target, not just its glyph box. */
 .navlink {
-  font: 400 .82rem var(--ui);
+  font: 400 calc(13.12 * var(--hu, 1px)) var(--ui);
   text-decoration: none;
-  min-height: 44px;
+  min-height: calc(44 * var(--hu, 1px));
   display: inline-flex;
   align-items: center;
 }
@@ -1576,8 +1578,8 @@ body[data-view="session"] .roster { display: none; }
 
 /* ---- The header's "media N" ---- */
 .media-btn { font-family: var(--ui); color: var(--muted); }
-.media-btn .media-n { color: var(--ink); margin-left: .25rem; }
-.media-btn.on { border: 1px solid var(--accent); border-radius: 7px; padding: 0 .55rem; }
+.media-btn .media-n { color: var(--ink); margin-left: calc(4 * var(--hu, 1px)); }
+.media-btn.on { border: 1px solid var(--accent); border-radius: calc(7 * var(--hu, 1px)); padding: 0 calc(8.8 * var(--hu, 1px)); }
 body[data-view="roster"] #media-btn { display: none; }
 
 /* ---- The media list ---- */
