@@ -1743,3 +1743,93 @@ body.desktop .vw-next { right: .6rem; }
 body.desktop .vw-deskpos { display: block; text-align: center; font-family: var(--ui); font-size: .7rem; color: var(--muted); }
 body.desktop .docsheet { align-items: center; justify-content: center; }
 body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid var(--hair); }
+
+/* ---- The work line ----
+   A run of tool calls folded to one line that counts them (mockup "Console activity
+   — the work line"). One call stays today's row: `.single` drops the box and the head
+   and lets the rows sit in the feed as before. */
+.wl {
+  border: 1px solid var(--hair); border-radius: 6px; background: var(--panel);
+  padding: .15rem .55rem;
+}
+.wl.single { display: contents; }
+.wl.single > .wl-head, .wl.single > .wl-now { display: none; }
+.wl-head {
+  appearance: none; background: none; border: 0; color: inherit; cursor: pointer;
+  width: 100%; display: flex; align-items: center; gap: .45rem; text-align: left;
+  min-height: 32px; padding: 0;
+  font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
+}
+.wl-chev { color: var(--muted); flex: 0 0 auto; transition: transform .12s; display: inline-block; }
+.wl.open .wl-chev { transform: rotate(90deg); }
+.wl-words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-n { color: var(--ink); }
+.wl-w, .wl-sep { color: var(--muted); }
+.wl-failed { color: var(--danger-text); }
+.wl-working { color: var(--pending); }
+.wl-time { flex: 0 0 auto; color: var(--muted); }
+.wl.live .wl-time { color: var(--pending); }
+/* The call open now, under a live line, and how long it has been open. */
+.wl-now {
+  display: flex; align-items: baseline; gap: .4rem; padding: 0 0 .3rem 1.05rem;
+  font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
+}
+.wl-now[hidden] { display: none; }
+.wl-open { flex: 0 0 auto; color: var(--pending); }
+.wl:not(.single) > .wl-list { border-top: 1px solid var(--hair); margin-top: .1rem; padding: .2rem 0 .2rem; }
+/* Folded, a line keeps what its calls made on screen: only the call rows fold. */
+.wl:not(.single):not(.open) > .wl-list { border-top: 0; padding: 0; margin: 0; }
+.wl:not(.single):not(.open) > .wl-list > .rd > :not(.rd-media) { display: none; }
+/* A call's own time, right-aligned, shown inside a line only. */
+.rd-time { display: none; }
+.wl:not(.single) .rd-time { display: inline; flex: 0 0 auto; color: var(--muted); }
+.wl:not(.single) .rd-time.failed { color: var(--danger-text); }
+.wl:not(.single) .rd-time[data-live] { color: var(--pending); }
+.rd.picked > .rd-head { background: var(--panel-hi); }
+
+/* The call's details: a full-screen sheet on a phone, close at the bottom left like
+   the media viewer; the media list's docked panel on a desktop. */
+.calls {
+  position: fixed; inset: 0; z-index: 32; background: var(--bg);
+  display: flex; flex-direction: column; gap: .6rem; box-sizing: border-box;
+  padding: calc(.7rem + env(safe-area-inset-top)) .9rem calc(.7rem + env(safe-area-inset-bottom));
+}
+.calls[hidden] { display: none; }
+.cd-top { display: flex; align-items: flex-start; gap: .6rem; border-bottom: 1px solid var(--hair); padding-bottom: .55rem; }
+.cd-titles { flex: 1 1 auto; min-width: 0; }
+.cd-title { font-family: var(--ui); font-size: .95rem; color: var(--muted); }
+.cd-name { font-family: var(--mono); color: var(--chan); font-size: 1.05rem; }
+.cd-status.failed { color: var(--danger-text); }
+.cd-status.running { color: var(--pending); }
+.cd-run { font-family: var(--ui); font-size: .72rem; color: var(--faint); margin-top: .2rem; }
+.cd-x {
+  display: none; appearance: none; flex: 0 0 auto; width: 44px; height: 44px; border-radius: 9px;
+  background: var(--panel-hi); border: 1px solid var(--hair); color: var(--muted); cursor: pointer;
+}
+.cd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .35rem; }
+.cd-label { font-family: var(--mono); font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); margin-top: .4rem; }
+.cd-pre {
+  margin: 0; font-family: var(--mono); font-size: .74rem; line-height: 1.45; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--hair); border-radius: 6px;
+  padding: .6rem .7rem; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.cd-hint { font-family: var(--ui); font-size: .7rem; color: var(--faint); text-align: center; }
+.cd-hint[hidden] { display: none; }
+.cd-bar { display: flex; align-items: center; gap: 1rem; }
+.cd-close {
+  appearance: none; min-width: 96px; height: 44px; border-radius: 9px; cursor: pointer;
+  background: var(--panel-hi); border: 1px solid var(--hair); color: var(--ink); font-family: var(--ui); font-size: .9rem;
+}
+.cd-pos { flex: 1 1 auto; text-align: center; font-family: var(--mono); font-size: .74rem; color: var(--muted); margin-right: 96px; }
+.cd-keys { display: none; }
+body.desktop .calls {
+  inset: var(--md-top, 3rem) 0 0 auto; width: 400px; z-index: 21;
+  border-left: 1px solid var(--hair); padding-top: .7rem;
+}
+body.desktop .cd-x { display: block; }
+body.desktop .cd-hint, body.desktop .cd-close { display: none; }
+body.desktop .cd-pos { margin-right: 0; text-align: left; flex: 0 0 auto; }
+body.desktop .cd-keys { display: inline; font-family: var(--mono); font-size: .68rem; color: var(--faint); }
+body.desktop.calls-open #screen-wrap,
+body.desktop.calls-open #smark,
+body.desktop.calls-open #composer { margin-right: 400px; }

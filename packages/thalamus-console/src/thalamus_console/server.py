@@ -697,6 +697,7 @@ STATIC = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
+    "/work.js": ("work.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
     # The jobs and board pages. Pages of their own rather than views inside the
@@ -1166,6 +1167,22 @@ def alternate_screens(cfg: Config) -> set[int]:
         if i.strip().isdigit() and alt.strip() == "1":
             out.add(int(i.strip()))
     return out
+
+
+def _window_working(window: dict) -> bool:
+    """Whether the session in `window` says it is busy or blocked on the operator.
+
+    Read from its own descriptor through `attach_blocked`; a window whose status is out
+    of reach is not called working, so a line never says "working" on no evidence.
+    """
+    row = dict(window)
+    try:
+        attach_blocked([row])
+    except Exception:  # noqa: BLE001 - a status read must never fail the read view
+        return False
+    dispatch = dispatch_module()
+    busy = dispatch.BUSY_STATUS if dispatch is not None else None
+    return bool(row.get("blocked")) or (busy is not None and row.get("activity") == busy)
 
 
 def capture_styled(cfg: Config, idx: int) -> str:
@@ -2754,11 +2771,31 @@ class Handler(BaseHTTPRequestHandler):
             with READ_LOCK:
                 items = (feed.from_item(start) if start
                          else feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0))
+                # The work lines for every run these items belong to, and always the
+                # trailing one: whether it is still working can change with no item
+                # changing, when the session goes idle between polls.
+                rids = {it["run"] for it in items if it.get("run")}
+                trailing = feed._last_run()
+                if trailing:
+                    rids.add(trailing)
+                working = _window_working(window)
+                runs = []
+                for rid in sorted(rids):
+                    line = feed.run_line(rid)
+                    if line is None:
+                        continue
+                    # Working is the session's own word for itself, never a guess from
+                    # a quiet transcript: the trailing run is live while a call is open
+                    # or the session reports itself busy or blocked.
+                    line["live"] = bool(line.pop("trailing") and
+                                        (line["open"] is not None or working))
+                    runs.append(line)
                 return self._send(200, {
                     "available": True,
                     "session_id": feed.session_id,
                     "seq": feed.seq,
                     "items": tr.wire(items),
+                    "runs": runs,
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,
@@ -2791,9 +2828,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": reason or "unresolved"})
             with READ_LOCK:
                 body = feed.body(item)
+                given = feed.call_input(item)
             if body is None:
                 return self._send(404, {"error": "no such item"})
-            return self._send(200, {"body": body})
+            # The call's full input rides along for the call's details; the label says
+            # what it is (`command` for a shell command).
+            label, text = given or ("input", "")
+            return self._send(200, {"body": body, "input": text, "input_label": label})
         if path == "/api/media":
             return self._media_list(parse_qs(query))
         if path in ("/api/media/file", "/api/media/thumb", "/api/media/page"):

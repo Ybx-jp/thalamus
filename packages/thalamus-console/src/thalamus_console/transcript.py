@@ -39,6 +39,7 @@ import os
 import re
 import time
 from collections import deque
+from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -92,6 +93,18 @@ MEDIA_PER_RESULT = 60
 # record it appends naming the file the picture came from (measured 2026-11-28 on
 # Claude Code 2.1.332). The marker is dropped from the operator's text because the
 # picture itself is drawn in its place.
+# The work line's words: what a run's calls are counted as, by tool. An MCP tool is
+# counted under its server's name and any other tool under its own name; neither is
+# pluralised, since a name is not a noun the line can inflect.
+KIND_WORDS = {"Read": ("read", "reads"), "Edit": ("edit", "edits"),
+              "MultiEdit": ("edit", "edits"), "NotebookEdit": ("edit", "edits"),
+              "Write": ("write", "writes"), "Bash": ("command", "commands"),
+              "Grep": ("search", "searches"), "Glob": ("search", "searches"),
+              "WebFetch": ("web call", "web calls"), "WebSearch": ("web call", "web calls"),
+              "Agent": ("agent", "agents"), "Task": ("agent", "agents")}
+# At most this many kinds are named on a line; the rest are counted as "N more".
+LINE_KINDS = 3
+
 IMAGE_MARKER = re.compile(r"\s*\[Image #\d+\]")
 IMAGE_SOURCE = re.compile(r"^\[Image: source: (.+)\]$")
 
@@ -352,6 +365,102 @@ class Feed:
     _inputs: dict = field(default_factory=dict)
     _record_offset: int = 0
     _record_ts: str = ""
+    # The work line. A run is the main thread's tool calls (and thinking) between two
+    # things the reader reads: prose, an operator turn, or a question. Each call and
+    # thinking item carries its run's id; `runs` holds what the line says about it.
+    runs: dict = field(default_factory=dict)
+    next_run: int = 1
+    _run: int | None = None
+    # Where each call's input sits in the transcript, read back only when the reader
+    # opens that call: (byte offset of its record, index of its block).
+    _call_input: dict = field(default_factory=dict)
+
+    def _now(self) -> float | None:
+        """The current record's timestamp as epoch seconds, or None without one."""
+        return _epoch(self._record_ts)
+
+    def _end_run(self) -> None:
+        self._run = None
+
+    def _join_run(self, item: dict) -> None:
+        """File a main-thread call or thinking item under the open run, opening one
+        if none is."""
+        if item.get("sidechain"):
+            return
+        if self._run is None:
+            self._run = self.next_run
+            self.next_run += 1
+            self.runs[self._run] = {"id": self._run, "items": [], "seq": self.seq}
+            # Bounded with the items: a run whose items have all scrolled out of the
+            # deque is never drawn again.
+            if len(self.runs) > MAX_ITEMS:
+                for rid in sorted(self.runs)[: len(self.runs) - MAX_ITEMS]:
+                    del self.runs[rid]
+        item["run"] = self._run
+        self.runs[self._run]["items"].append(item)
+        self.runs[self._run]["seq"] = self.seq
+
+    def run_line(self, rid: int) -> dict | None:
+        """What a run's line says, composed here so the client only prints it.
+
+        `parts` are (count, word) pairs for at most LINE_KINDS kinds, in the order the
+        kinds first appear; `more` counts the calls of every other kind; `failed`
+        counts calls that ended in an error. `start` and `end` bound the run's calls
+        (epoch seconds, `end` None while a call is open); `open` is the id of the call
+        open now, if any. Thinking is listed but never counted.
+        """
+        run = self.runs.get(rid)
+        if run is None:
+            return None
+        calls = [it for it in run["items"] if it["kind"] == "tool"]
+        counts: dict = {}
+        for it in calls:
+            word = kind_word(it["name"])
+            counts[word] = counts.get(word, 0) + 1
+        named = list(counts.items())[:LINE_KINDS]
+        parts = [[n, word[1] if n != 1 else word[0]] for word, n in named]
+        more = sum(n for _, n in list(counts.items())[LINE_KINDS:])
+        starts = [it["start"] for it in calls if it.get("start") is not None]
+        open_ = [it for it in calls if it["status"] == "pending"]
+        ends = [it["end"] for it in calls if it.get("end") is not None]
+        return {
+            "id": rid,
+            "calls": len(calls),
+            "parts": parts,
+            "more": more,
+            "failed": sum(1 for it in calls if it["status"] == "error"),
+            "start": min(starts) if starts else None,
+            "end": None if open_ else (max(ends) if ends else None),
+            "open": open_[-1]["id"] if open_ else None,
+            "trailing": rid == self._last_run(),
+        }
+
+    def _last_run(self) -> int | None:
+        """The run nothing readable has followed yet: the one a working session is in."""
+        for item in reversed(self.items):
+            if item.get("sidechain"):
+                continue
+            return item.get("run")
+        return None
+
+    def call_input(self, item_id: int) -> tuple[str, str] | None:
+        """A call's full input, read back from its own line, and the label it goes
+        under: `command` for a shell command, `input` for anything else."""
+        loc = self._call_input.get(item_id)
+        if loc is None:
+            return None
+        offset, i = loc
+        try:
+            with self.path.open("rb") as fh:
+                fh.seek(offset)
+                record = json.loads(fh.readline().decode("utf-8", errors="replace"))
+            block = record["message"]["content"][i]
+            data = block.get("input") or {}
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return None
+        if block.get("name") == "Bash" and isinstance(data.get("command"), str):
+            return "command", data["command"]
+        return "input", json.dumps(data, indent=2, ensure_ascii=False)
 
     def _emit(self, item: dict) -> dict:
         self.seq += 1
@@ -484,21 +593,24 @@ class Feed:
 
         if not isinstance(content, list):
             return
-        for block in content:
+        for index, block in enumerate(content):
             if not isinstance(block, dict):
                 continue
             btype = block.get("type")
             if btype == "text":
                 text = (block.get("text") or "").strip()
                 if text:
+                    if not sidechain:
+                        self._end_run()
                     item = self._emit({"kind": "prose", "text": text, "sidechain": sidechain,
                                        "turn": self.turn})
                     self._prose_media(item, text)
             elif btype == "thinking":
                 text = (block.get("thinking") or "").strip()
                 if text:
-                    self._emit({"kind": "thinking", "text": text, "sidechain": sidechain,
-                                "turn": self.turn})
+                    item = self._emit({"kind": "thinking", "text": text,
+                                       "sidechain": sidechain, "turn": self.turn})
+                    self._join_run(item)
             elif btype == "tool_use":
                 # A question to the operator is the one tool call the reader must
                 # act on rather than watch, so it travels with its options instead
@@ -506,17 +618,34 @@ class Feed:
                 # a TUI modal and writes nothing while it is up — but the question
                 # was written here the moment it was asked, so the read view can
                 # show it in full for the whole time the session sits blocked.
+                ask = asked_questions(block.get("input") or {})
+                if ask and not sidechain:
+                    # A question is never folded into a line: it ends the run before
+                    # it, and work after it starts a new one.
+                    self._end_run()
                 item = self._emit({
                     "kind": "tool",
                     "name": block.get("name") or "?",
                     "summary": shorten(tool_use_line(block), self.cwd),
                     "status": "pending",
-                    "ask": asked_questions(block.get("input") or {}),
+                    "ask": ask,
                     "result": "",
                     "truncated": False,
                     "sidechain": sidechain,
                     "turn": self.turn,
+                    "start": self._now(),
+                    "end": None,
                 })
+                if ask:
+                    if not sidechain:
+                        self._end_run()
+                else:
+                    self._join_run(item)
+                self._call_input[item["id"]] = (self._record_offset, index)
+                if len(self._call_input) > MAX_ITEMS * 2:
+                    floor = self.items[0]["id"] if self.items else 0
+                    self._call_input = {k: v for k, v in self._call_input.items()
+                                        if k >= floor}
                 tool_id = block.get("id")
                 if tool_id:
                     self._by_tool_id[tool_id] = item
@@ -531,8 +660,12 @@ class Feed:
         item["result"] = text
         item["truncated"] = truncated
         item["status"] = "error" if block.get("is_error") else "done"
+        item["end"] = self._now()
         self._tool_result_media(item, block, index, full)
         self._touch(item)
+        run = self.runs.get(item.get("run"))
+        if run is not None:
+            run["seq"] = self.seq
 
     # ---- media ----
     #
@@ -643,6 +776,7 @@ class Feed:
         return bool(self.items) and item_id >= self.items[0]["id"]
 
     def _new_turn(self) -> None:
+        self._end_run()
         self.turn += 1
         self._turn_paths = set()
         self._floating = []
@@ -900,6 +1034,26 @@ class Feed:
             if item["id"] == item_id:
                 return item.get("result") or ""
         return None
+
+
+def _epoch(ts: str) -> float | None:
+    """An ISO-8601 transcript timestamp as epoch seconds, or None."""
+    if not ts:
+        return None
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def kind_word(tool: str) -> tuple[str, str]:
+    """What a call is counted as on the work line, singular and plural."""
+    if tool in KIND_WORDS:
+        return KIND_WORDS[tool]
+    if tool.startswith("mcp__"):
+        server = tool.split("__")[1] if tool.count("__") >= 2 else tool[5:]
+        return server, server
+    return tool, tool
 
 
 def _facts(entry: dict, path: Path, size: int) -> None:

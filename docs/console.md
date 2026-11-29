@@ -272,6 +272,21 @@ looks like a slow tool. Answer it in `term` with the ↑ ↓ keycaps and `⏎`: 
 dialog is a modal, and typing into the composer would discard the text and
 actuate whichever option happened to be highlighted.
 
+**Work folds to a line.** The tool calls between two things you read (prose, your
+turn, a question) are one *run*, and a run of two or more calls is drawn as one line
+that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. At most three
+kinds are named and the rest are `N more`; thinking is listed in the run but not
+counted. While the session works, its trailing run reads `working · …` with a ticking
+time and a second row naming the call open now, which adds `open 1m 12s` once that
+call has run 8 seconds. A run is working while a call in it is open or the session's
+own status says busy or blocked. Tap the line to open its calls in place; tap a call
+for its full input and result, a sheet on a phone that swipes to the run's next call,
+the docked side panel on a desktop (↑ ↓, Esc). A question is never folded, and media a
+run made stays under its line folded or not. The server groups the runs and composes
+every word of the line; the client prints it. A subagent's calls are not in the
+session's transcript (each subagent writes its own file), so the Agent call is one
+row counted as `1 agent`.
+
 The waiting state reads the newest item on the *main* thread rather than the
 newest item outright, because a subagent writes into the same transcript — its
 traffic would otherwise look like progress while the session is stopped.

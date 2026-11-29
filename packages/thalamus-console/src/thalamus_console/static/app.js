@@ -563,7 +563,8 @@ function readStateFor(idx) {
   let st = readState.get(idx);
   if (!st) {
     st = { seq: 0, sid: null, items: new Map(), nodes: new Map(), order: [],
-           pendingAsk: false, reason: null };
+           pendingAsk: false, reason: null,
+           runs: new Map(), runNodes: new Map(), openRuns: new Set() };
     readState.set(idx, st);
   }
   return st;
@@ -599,7 +600,11 @@ function readItemNode(idx, it) {
       `<div class="rd-head"><span class="rd-name"></span><span class="rd-sum"></span>` +
       `<span class="rd-dot"></span></div><div class="rd-ask" hidden></div>` +
       `<div class="rd-body" hidden></div>`;
-    el.querySelector(".rd-head").addEventListener("click", () => toggleBody(idx, it.id, el));
+    // Inside a work line a call opens its details; on its own it expands in place.
+    el.querySelector(".rd-head").addEventListener("click", () => {
+      if (typeof inWorkLine === "function" && inWorkLine(el)) openCallDetails(idx, it.id);
+      else toggleBody(idx, it.id, el);
+    });
   } else if (it.kind === "thinking") {
     el.innerHTML = `<div class="rd-head"><span class="rd-name">thinking</span>` +
                    `<span class="rd-sum"></span></div><div class="rd-body" hidden></div>`;
@@ -725,32 +730,55 @@ function renderRead(idx) {
     // Only what has already been built: on a cold open the ids are known a beat
     // before their nodes exist, and the build loop below appends the rest in the
     // same ascending order.
+    // A call in a run is re-attached by way of its work line, once per line.
+    const attached = new Set();
     for (const id of st.order) {
       const built = st.nodes.get(id);
-      if (built) els.read.appendChild(built);
+      if (!built) continue;
+      const it = st.items.get(id);
+      const wl = it && it.run && st.runNodes.get(it.run);
+      const top = wl ? wl.el : built;
+      if (!attached.has(top)) { els.read.appendChild(top); attached.add(top); }
     }
     readShownIdx = idx;
   }
   // Placed after the previous item's node, not appended: the media list's "jump to
   // turn" can load a turn older than everything held, and its items have to land above
   // the ones already drawn.
+  // A call or thinking item the server filed under a run goes into that run's work
+  // line, which takes the item's place in the feed; everything else is placed itself.
   let prev = null;
+  const lines = new Set();
   for (const id of st.order) {
     const it = st.items.get(id);
     let node = st.nodes.get(id);
-    if (!node) {
+    const made = !node;
+    if (made) {
       node = readItemNode(idx, it);
       st.nodes.set(id, node);
-      if (prev) prev.after(node);
-      else els.read.prepend(node);
     }
+    const wl = it.run && !it.sidechain && typeof workLineFor === "function"
+      ? workLineFor(idx, st, it.run) : null;
+    const top = wl ? wl.el : node;
+    if (!top.isConnected) {
+      if (prev) prev.after(top);
+      else els.read.prepend(top);
+    }
+    if (wl && node.parentNode !== wl.list) wl.list.appendChild(node);
     if (node.dataset.seq !== String(it.seq)) {
       updateReadNode(node, it);
+      if (wl && it.kind === "tool") renderCallTime(node, it);
       // Media the server placed on this item: tiles, chips, a render still running.
       if (typeof renderItemMedia === "function") renderItemMedia(node, idx, it);
       node.dataset.seq = String(it.seq);
     }
-    prev = node;
+    if (wl) lines.add(wl);
+    prev = top;
+  }
+  for (const wl of lines) {
+    const line = st.runs.get(wl.rid);
+    const stamp = line ? JSON.stringify(line) : "";
+    if (wl.stamp !== stamp || line && line.live) { renderWorkLine(st, wl); wl.stamp = stamp; }
   }
   if (!st.order.length) {
     els.read.className = "read read-note";
@@ -797,6 +825,8 @@ async function pollRead(idx) {
     if (!st.items.has(it.id)) st.order.push(it.id);
     st.items.set(it.id, it);
   }
+  // What each run's work line says, composed on the server.
+  for (const r of d.runs || []) st.runs.set(r.id, r);
   st.order.sort((a, b) => a - b);
   st.seq = Math.max(st.seq, d.seq || 0);
   // The newest item on the *main* thread, not simply the newest item. A subagent
