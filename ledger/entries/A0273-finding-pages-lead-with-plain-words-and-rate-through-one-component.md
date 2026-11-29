@@ -44,6 +44,10 @@ none
   artifact: sha256:3733db4da487fafee1c49bbcf347f8f993d4d99eeec9bd54dab6ba1da5a6a7b0
   note: propagated from a moved ground
 
+- 2026-11-28T23:26:31-08:00 · corroborated · grade: argued · author: main
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingCard" =sha256:3733db4da487fafee1c49bbcf347f8f993d4d99eeec9bd54dab6ba1da5a6a7b0
+  note: findingCard now also draws the evidence strip (A0276) and draws the source link only when a finding carries no evidence; it still prints the meta, headline and why without branching on their values, opens the sheet for the rest, and draws its verdicts through ratingBlock from the rating set it is handed. The assertion is unaffected.
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live
 - docs/console.md · standing · cites-as-live
