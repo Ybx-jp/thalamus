@@ -7,17 +7,17 @@ control shows the probe can see a correct reading.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import sqlite3
 import tempfile
 from pathlib import Path
 
 from thalamus.harness import cursor_store
-from thalamus.harness.cursor_store import StoreVerdict
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 
 _SITE = "src/thalamus/harness/cursor_store.py"
-
-import hashlib, json, sqlite3
 
 
 def _bid(payload):
