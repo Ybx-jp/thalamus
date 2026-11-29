@@ -88,6 +88,13 @@
       "witness_contains": "THALAMUS_PROJECT='acme' in a checkout named 'client-site': hook names project='acme', extract records project='client-site'",
       "triaged_at_rev": "8e43554",
       "note": "Issue #360. The SessionStart hooks resolve project=\"${THALAMUS_PROJECT:-$repo_name}\" and tell the agent to recall by it, while transcripts.parse / to_session_graph record Session.project as basename(repo_root) and read no override; recall filters on that recorded value, so an override that is not a substring of the checkout name returns nothing. The pin is the hook naming the override and the write path naming the checkout; the control (override unset, both name the checkout) is asserted in the case. A fix on either side makes the two equal and this entry goes stale."
+    },
+    {
+      "case": "cursor-store-result-tool-name-not-checked-against-call",
+      "failure_class": "failed-open",
+      "witness_contains": "verdict=verified results=0 external_texts=[]",
+      "triaged_at_rev": "b022e67",
+      "note": "Issue #448. read_path replaces a tool-result's recorded toolName with its call's name without comparing them, so a WebFetch-framed result under a Read call's id is classed local, dropped from the corpus, and the reading is VERIFIED. A fix that refuses the disagreement goes stale here."
     }
   ]
 }
