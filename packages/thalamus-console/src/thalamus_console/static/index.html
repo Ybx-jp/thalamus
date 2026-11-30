@@ -45,7 +45,9 @@
        not a control. A desktop adds the lockup's wordmark. Its colours are fixed and
        never take the session's hue. -->
   <span class="hgroup">
-  <button type="button" class="home-btn" id="roster-btn"
+  <!-- The page opens on the roster (body data-view), so the button starts out of the
+       tab order and hidden from AT; setView flips both when a session opens. -->
+  <button type="button" class="home-btn" id="roster-btn" tabindex="-1" aria-hidden="true"
     aria-label="Back to the roster" title="Back to the roster"><span class="home-box">
     <span class="home-chev" aria-hidden="true">‹</span>
     <svg class="mark" viewBox="6.5 2.7 19 26.6" aria-hidden="true" focusable="false">
@@ -67,8 +69,8 @@
        anything that must be findable. Session view only, and only once there is any. -->
   <button type="button" class="admin-btn navlink media-btn" id="media-btn" hidden
     aria-label="This session's media">media <span class="media-n"></span></button>
-  <button type="button" class="admin-btn" id="spawn-btn" aria-label="Spawn a session" title="Spawn a session">＋</button>
-  <button type="button" class="admin-btn" id="admin-btn" aria-label="Infra admin" title="Infra admin">⚙</button>
+  <button type="button" class="admin-btn glyph-btn" id="spawn-btn" aria-label="Spawn a session" title="Spawn a session">＋</button>
+  <button type="button" class="admin-btn glyph-btn" id="admin-btn" aria-label="Infra admin" title="Infra admin">⚙</button>
 </header>
 
 <div class="admin" id="admin" hidden>
