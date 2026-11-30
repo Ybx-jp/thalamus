@@ -81,7 +81,8 @@ def test_kind_words():
     assert tr.kind_word("WebFetch") == ("web call", "web calls")
     assert tr.kind_word("Agent") == ("agent", "agents")
     assert tr.kind_word("mcp__penpot__get_file") == ("penpot", "penpot")
-    assert tr.kind_word("SendMessage") == ("SendMessage", "SendMessage")
+    assert tr.kind_word("SendMessage") == ("send message", "send messages")
+    assert tr.kind_word("ToolSearch") == ("tool search", "tool searches")
 
 
 def test_times_bound_the_calls_and_an_open_call_leaves_the_end_open(tmp_path):

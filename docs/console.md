@@ -295,7 +295,11 @@ the docked side panel on a desktop (↑ ↓, Esc).
 
 **A call row is in plain words.** Every call row in the read view says the tool's name
 and what the call does, `bash: running upload tests`, and the input itself is in the
-call's details. The phrase is written by Haiku from the call's input (`phrase.py`):
+call's details. The name is in lowercase words (`SendMessage` is `send message`), an
+MCP call's is its server's (`penpot`), and the work line counts a tool with no kind
+word of its own by the same words. A picture a tool returns has no file name, so it
+is listed as `picture from claude-in-chrome`, with its size and dimensions read from
+its own bytes. The phrase is written by Haiku from the call's input (`phrase.py`):
 it starts with an -ing verb, runs to at most 28 characters, carries no code, and does
 not repeat the tool's name. A phrase that breaks a rule is asked for again once with
 the reason and then shown anyway. Until it arrives the row says what its kind of call

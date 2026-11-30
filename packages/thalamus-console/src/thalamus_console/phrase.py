@@ -69,12 +69,16 @@ _KIND = {
 
 
 def label(name: str) -> str:
-    """The tool's name as the row says it: lowercased, an MCP call by its server."""
+    """The tool's name as the row says it: lowercase words, an MCP call by its server.
+
+    A CamelCase name is split into its words (`SendMessage` is "send message",
+    `WebFetch` "web fetch"), so it reads as words rather than one run of letters.
+    """
     if name.startswith("mcp__"):
         parts = name.split("__")
         server = parts[1] if len(parts) > 1 and parts[1] else name
         return server.lower()
-    return name.lower()
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).lower()
 
 
 def kind_phrase(name: str) -> str:
@@ -94,10 +98,13 @@ def problem(phrase: str, tool_label: str) -> str | None:
         return f"it is {len(p)} characters, over {MAX_CHARS}"
     if _CODE.search(p):
         return "it carries code"
-    # A stem, so "writing" repeats "write" as "editing" repeats "edit".
-    stem = tool_label[:-1] if tool_label.endswith("e") else tool_label
-    if len(stem) >= 3 and any(w.startswith(stem) for w in re.findall(r"[a-z]+", p.lower())):
-        return f"it repeats the tool's name, {tool_label}"
+    # Each word of the name by its stem, so "writing" repeats "write" as "editing"
+    # repeats "edit", and "fetching" repeats "web fetch".
+    words = re.findall(r"[a-z]+", p.lower())
+    for part in tool_label.split():
+        stem = part[:-1] if part.endswith("e") else part
+        if len(stem) >= 3 and any(w.startswith(stem) for w in words):
+            return f"it repeats the tool's name, {tool_label}"
     return None
 
 

@@ -23,7 +23,8 @@ def numbered(prompt: str) -> list[int]:
 
 
 def test_labels_and_kind_phrases():
-    assert ph.label("Bash") == "bash" and ph.label("WebFetch") == "webfetch"
+    assert ph.label("Bash") == "bash" and ph.label("WebFetch") == "web fetch"
+    assert ph.label("SendMessage") == "send message" and ph.label("ToolSearch") == "tool search"
     assert ph.label("mcp__penpot__get_file") == "penpot"
     assert ph.kind_phrase("Bash") == "running a command"
     assert ph.kind_phrase("Edit") == "changing a file"
@@ -40,6 +41,7 @@ def test_the_checks():
     assert "code" in ph.problem("running with --verbose", "bash")
     assert "repeats" in ph.problem("editing the upload code", "edit")
     assert "repeats" in ph.problem("writing tests for phrasing", "write")
+    assert "repeats" in ph.problem("fetching the docs page", "web fetch")
     assert ph.problem("cutting names on bytes", "edit") is None
 
 

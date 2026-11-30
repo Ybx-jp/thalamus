@@ -47,6 +47,7 @@ from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
+from thalamus_console.phrase import label as tool_label
 
 PINS = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
 
@@ -1008,11 +1009,18 @@ class Feed:
                 p = md.resolve(fp, self.cwd)
                 if md.kind_of(str(p)) and md.file_size(p) is not None:
                     self._add_media(item, p)
-        label = item["name"].split("__")[-1]
+        # A picture a tool returned has no file name: it is named for the tool that
+        # returned it, as the call row names it ("picture from claude-in-chrome"),
+        # and its size and dimensions are read from its own bytes.
+        label = tool_label(item["name"])
         for n, j in enumerate(images):
-            self._add_media(item, None, inline=(self._record_offset, index, j),
-                            name=f"{label} {n + 1}" if len(images) > 1 else label,
-                            kind=("picture", "picture"))
+            entry = self._add_media(
+                item, None, inline=(self._record_offset, index, j),
+                name=(f"picture {n + 1} from {label}" if len(images) > 1
+                      else f"picture from {label}"),
+                kind=("picture", "picture"))
+            if entry is not None:
+                md.inline_facts(entry, content[j] if isinstance(content, list) else None)
         # Only a producer's output. A listing — `ls`, `wc`, `grep` over a static
         # directory — names every picture in it, and a feed that drew those would draw
         # the repository rather than what the session made.
@@ -1151,13 +1159,18 @@ def _epoch(ts: str) -> float | None:
 
 
 def kind_word(tool: str) -> tuple[str, str]:
-    """What a call is counted as on the work line, singular and plural."""
+    """What a call is counted as on the work line, singular and plural.
+
+    A tool with no word of its own is counted by its row label (`SendMessage` is
+    "send message", two are "send messages"); an MCP call by its server.
+    """
     if tool in KIND_WORDS:
         return KIND_WORDS[tool]
     if tool.startswith("mcp__"):
         server = tool.split("__")[1] if tool.count("__") >= 2 else tool[5:]
         return server, server
-    return tool, tool
+    one = tool_label(tool)
+    return one, one + ("es" if one.endswith(("s", "sh", "ch", "x")) else "s")
 
 
 def _facts(entry: dict, path: Path, size: int) -> None:

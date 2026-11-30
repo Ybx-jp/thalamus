@@ -206,7 +206,7 @@ def test_a_picture_only_the_transcript_holds_is_served_from_its_own_line(tmp_pat
                                                    "data": base64.b64encode(PNG).decode()}}]),
     ])
     (entry,) = feed.media
-    assert entry["name"] == "export_frame_png"
+    assert entry["name"] == "picture from penpot"
     assert feed.inline_bytes(entry["m"]) == (PNG, "image/png")
 
 
@@ -571,3 +571,31 @@ def test_the_suggestion_is_offered_only_after_a_turn(console):
     console.tmux.screen = "\x1b[39m❯\u00a0\x1b[2mrun the tests\x1b[0m\n"
     _, read = _json(console.request("GET", "/api/read?index=0&since=0"))
     assert read["suggestion"] == "run the tests"
+
+
+def test_a_picture_a_tool_returned_is_named_for_the_tool_and_measured(tmp_path):
+    import struct
+    import zlib
+    raw = b"\x00" + b"\x00\x00\x00" * 3
+    ihdr = struct.pack(">IIBBBBB", 3, 2, 8, 2, 0, 0, 0)
+
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data +
+                struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) +
+           chunk(b"IDAT", zlib.compress(raw * 2)) + chunk(b"IEND", b""))
+    shot = {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                        "data": base64.b64encode(png).decode()}}
+    feed = feed_of(tmp_path, [
+        user("look"),
+        use("a", "mcp__claude-in-chrome__computer", action="screenshot"),
+        result("a", [shot]),
+        use("b", "mcp__claude-in-chrome__computer", action="screenshot"),
+        result("b", [shot, shot]),
+    ])
+    names = [e["name"] for e in feed.media]
+    assert names == ["picture from claude-in-chrome", "picture 1 from claude-in-chrome",
+                     "picture 2 from claude-in-chrome"]
+    first = feed.media[0]
+    assert (first["width"], first["height"]) == (3, 2) and first["size"] == len(png)
