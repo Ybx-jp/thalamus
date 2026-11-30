@@ -16,7 +16,7 @@ const src = fs.readFileSync(
   path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/media.js"), "utf8");
 
 const names = ["fmtSize", "fmtDuration", "fmtAgo", "missingWords", "mediaFacts", "mediaLayout",
-               "filterCounts", "groupMedia", "viewable"];
+               "filterCounts", "seqKey", "inSequence", "groupMedia", "viewable"];
 const filters = extractRegion("const MEDIA_FILTERS", "function filterCounts", src);
 const env = evaluate(filters + names.map((n) => extractFunction(n, src)).join("\n"), names, {});
 const { fmtSize, fmtDuration, fmtAgo, mediaFacts, mediaLayout, filterCounts, groupMedia, viewable } = env;
@@ -91,6 +91,17 @@ suite("the list");
   const turn2 = groups[1];
   check("a run of pictures from one item folds to one row", turn2.rows.length === 2 && turn2.rows[0].run.length === 31);
   check("a short run stays as rows", groupMedia([pic(1), pic(2)])[0].rows.every((r) => r.entry));
+  const unrelated = ["c-check.png", "phone-8.png", "read-me.png", "phone-9-queued.png",
+                     "desk.png", "phone-10-queued-goes-in.png"]
+    .map((name, i) => pic(60 - i, { name, turn: 29, item: 70 }));
+  check("six pictures from one item that are not a numbered sequence are six rows",
+        groupMedia(unrelated)[0].rows.length === 6 && groupMedia(unrelated)[0].rows.every((r) => r.entry));
+  const shots = Array.from({ length: 12 }, (_, i) => pic(90 - i, { name: `shot_${12 - i}.png`, item: 80 }));
+  check("shot_1 … shot_12 is a sequence and folds", groupMedia(shots)[0].rows.length === 1);
+  const mixed = [pic(5, { name: "frame-004.png" }), pic(4, { name: "frame-003.png" }),
+                 pic(3, { name: "frame-002.png" }), pic(2, { name: "cover.png" }), pic(1, { name: "frame-001.png" })];
+  check("a picture that breaks the sequence ends the fold",
+        groupMedia(mixed)[0].rows.length === 5);
   const counts = filterCounts(items);
   check("filter counts", counts.all === 34 && counts.pictures === 32 && counts.documents === 1 && counts.links === 1);
   const av = filterCounts([{ type: "video" }, { type: "audio" }, { type: "audio" }]);

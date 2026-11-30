@@ -377,7 +377,11 @@ they are. Directory listings are not media: only a command shaped like a produce
 
 **`media N` in the header opens the session's media list**, newest first and grouped
 by turn, with filters by kind and a "jump to turn" on each group. On a phone it is a
-sheet over the feed; on a desktop it docks as a 400 px panel beside it.
+sheet over the feed; on a desktop it docks as a 400 px panel beside it. A numbered
+sequence (four or more pictures from one item whose names differ only in a run of
+digits, such as a render's `frame-001` … `frame-031`) folds to one row with a stacked
+thumbnail and its count; tapping it opens the viewer on the first and swipes through
+the rest. Any other pictures are a row each, however many came from one item.
 
 **One viewer opens everything the app can show**: pictures with pinch-zoom and a swipe
 to the next one, video and audio in the device's own player, a PDF as page images on a

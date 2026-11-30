@@ -120,6 +120,23 @@ function filterCounts(items) {
 // Rows for the list: newest first, grouped by turn, and a run of four or more pictures
 // from one turn's one item folded to a single row — thirty-one frames are one thing
 // the session made, and listing them one by one buries the deck beside them.
+// A picture's place in a numbered sequence: its name with its last run of digits
+// taken out (frame-001.png and frame-031.png are both "frame-#.png"), or "" when the
+// name has no digits to number it by.
+function seqKey(name) {
+  const s = String(name || "");
+  const m = s.match(/^(.*\D|)(\d+)(\D*)$/);
+  return m ? `${m[1]}#${m[3]}` : "";
+}
+
+// Only a numbered sequence folds (designer, media list Read me, 2026-11-29): four or
+// more pictures from one item whose names differ only in a run of digits, a render's
+// frames. Any other pictures an item names are a row each, however many there are.
+function inSequence(a, b) {
+  return a.type === "picture" && a.state === "ok" && b.type === "picture" && b.state === "ok" &&
+    a.item === b.item && seqKey(a.name) !== "" && seqKey(a.name) === seqKey(b.name);
+}
+
 function groupMedia(items) {
   const groups = [];
   for (const e of items) {
@@ -128,10 +145,9 @@ function groupMedia(items) {
     if (e.item < g.item) g.item = e.item;
     g.jump = g.jump && e.jump;
     const last = g.rows[g.rows.length - 1];
-    if (last && last.run && e.type === "picture" && e.state === "ok" && last.run[0].item === e.item) {
+    if (last && last.run && inSequence(last.run[0], e)) {
       last.run.push(e);
-    } else if (last && !last.run && e.type === "picture" && e.state === "ok" &&
-               last.entry.type === "picture" && last.entry.state === "ok" && last.entry.item === e.item) {
+    } else if (last && !last.run && inSequence(last.entry, e)) {
       g.rows[g.rows.length - 1] = { run: [last.entry, e] };
     } else {
       g.rows.push({ entry: e });
@@ -566,7 +582,11 @@ function runRow(idx, run) {
   const total = run.reduce((a, e) => a + (e.size || 0), 0);
   facts.textContent = `${run.length} pictures · ${fmtSize(total)}`;
   text.append(name, facts);
-  row.append(listIcon(idx, first), text);
+  // Two offset tiles behind the thumbnail, so the row reads as a set.
+  const stack = document.createElement("span");
+  stack.className = "md-stack";
+  stack.appendChild(listIcon(idx, first));
+  row.append(stack, text);
   row.addEventListener("click", () => openViewer(idx, first));
   return row;
 }
