@@ -627,6 +627,7 @@ def to_session_graph(
     scope: str = MAIN_SCOPE,
     room: str = "",
     forked_from: str = "",
+    declared_project: str = "",
 ) -> SessionGraph:
     """The deterministic half, stamped as Cursor's.
 
@@ -636,7 +637,7 @@ def to_session_graph(
     """
     graph = _to_session_graph(
         facts, content_hash=content_hash, uri=uri, byte_size=byte_size, scope=scope,
-        room=room, forked_from=forked_from,
+        room=room, forked_from=forked_from, declared_project=declared_project,
     )
     return graph.model_copy(update={"tool": Tool.CURSOR})
 

@@ -348,6 +348,15 @@ ledger, and distillation reads it back from there.<!-- (A0246, cites-as-live) --
 A launcher running a job rather than a conversation also sets
 `THALAMUS_SESSION_CONTEXT=none`. The hook then records the pin as usual and adds nothing
 to the model's context, so the job's prompt stays its whole input.<!-- (A0256, cites-as-live) -->
+A job that reads its scope's memory is served it instead of being asked to search for
+it: before the launch, `thalamus brief` assembles what the scope holds about what the
+run is about (open threads that name it, and what earlier sessions and sources said
+about each thing the run's input names, each section saying what its items are for),
+the launcher stores that text with the run, and hands it over in `THALAMUS_JOB_BRIEF`.
+The hook serves it as the session's whole context, so a replay of the run is served the
+same text.<!-- (A0281, cites-as-live) --> A launcher running outside any checkout of the repository its job works on
+names the project when it distils the run (`thalamus extract --project`); the Session
+records it with evidence `declared`, a key for recall that never anchors a path.<!-- (A0282, cites-as-live) -->
 
 Everything distilled from an autonomous session carries `session_type: autonomous` and
 sits at tier 2, beside curated third-party content, so it is presented as tier-2 content

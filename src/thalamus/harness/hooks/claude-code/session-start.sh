@@ -279,6 +279,19 @@ if [ -n "$session_id" ] && [ "$session_type" = "attended" ] && thalamus_cli_argv
   fi
 fi
 
+# A launcher running a job hands the session its brief instead: what the scope's memory
+# holds about what this run is about, assembled by `thalamus brief` before the launch and
+# stored with the run, so a replay is served the same text. The job is given that and
+# nothing else; the priming below points at tools and grants a job does not hold.
+job_brief="${THALAMUS_JOB_BRIEF:-}"
+# (A0281, cites-as-live)
+if [ -n "$job_brief" ] && [ -r "$job_brief" ]; then
+  jq -n --rawfile ctx "$job_brief" --arg notice "$operator_notice" '{
+    hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}
+  } + (if $notice == "" then {} else {systemMessage: $notice} end)'
+  exit 0
+fi
+
 # A launcher running a job rather than a conversation sets THALAMUS_SESSION_CONTEXT=none:
 # the pin row is recorded as for every session, the operator notice is still shown,
 # and nothing is added to the model's context. The priming above points the model at

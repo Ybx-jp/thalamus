@@ -225,6 +225,28 @@ class TestAJobLaunchedWithoutContext:
         assert "memory_open_threads" in context_of(result)
 
 
+class TestAJobServedItsBrief:
+    """A launcher that assembled a job's brief (`thalamus brief`) hands it over through
+    THALAMUS_JOB_BRIEF: the job is served that text and nothing else, the pin is still
+    recorded, and the interactive priming (memory tools, subagent authority) is not given."""
+
+    def test_the_brief_is_the_whole_context(self, tmp_path):
+        brief = tmp_path / "brief.md"
+        brief.write_text("# What memory holds about this run\n\nEarlier: the queen's gambit, twice lost on time.")
+        result = run_hook(session_start_payload(session_id="job-2"), tmp_path,
+                          env={"THALAMUS_JOB_BRIEF": str(brief), "THALAMUS_SCOPE": "chess",
+                               "THALAMUS_SESSION_TYPE": "autonomous"})
+        assert context_of(result) == brief.read_text()
+        row = json.loads((tmp_path / ".thalamus" / "pins" / "pins.jsonl").read_text().splitlines()[-1])
+        assert (row["session_id"], row["scope"]) == ("job-2", "chess")
+
+    def test_an_unreadable_brief_falls_through_to_the_launchers_other_settings(self, tmp_path):
+        result = run_hook(session_start_payload(), tmp_path,
+                          env={"THALAMUS_JOB_BRIEF": str(tmp_path / "missing.md"),
+                               "THALAMUS_SESSION_CONTEXT": "none"})
+        assert json.loads(result.stdout) == {}
+
+
 class TestSessionIdentityInjection:
     """A session must be told which session it is.
 

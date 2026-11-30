@@ -211,6 +211,15 @@ def _main():
         "context, so it derives from that session rather than corroborating it.",
     )
     extract_parser.add_argument(
+        "--project",
+        default=None,
+        help="The project these sessions' work is about, as their launcher declares it: "
+        "a scheduled job runs outside any checkout of the repository it works on. "
+        "Recorded with evidence `declared`, a recall key only; the files the sessions "
+        "touched keep the project their own paths prove. Default: none declared, the "
+        "project is read from each session's working directory.",
+    )
+    extract_parser.add_argument(
         "--session-type",
         default=None,
         choices=["attended", "autonomous"],
@@ -754,6 +763,20 @@ def _main():
     thread_promote.add_argument("--notes", default="", help="Operator's own words")
     thread_promote.add_argument("--url", default=DEFAULT_URL, help="Gremlin endpoint")
 
+    brief_parser = subparsers.add_parser(
+        "brief",
+        help="Assemble the memory a scheduled job is served at session start, from what "
+             "its launcher says the run is about",
+    )
+    brief_parser.add_argument("--scope", required=True, help="The scope the job reads")
+    brief_parser.add_argument("--task", required=True, help="One sentence: what the run does")
+    brief_parser.add_argument(
+        "--about", action="append", default=[],
+        help="A thing the run's input names (a component, an opening, a project); repeat",
+    )
+    brief_parser.add_argument("--project", default=None, help="Filter threads to this project")
+    brief_parser.add_argument("--url", default=DEFAULT_URL, help="Gremlin endpoint")
+
     preflight_parser = subparsers.add_parser(
         "preflight",
         help="Check a session is armed as its pin and job promise: tools, hooks, "
@@ -852,6 +875,8 @@ def _main():
         _cmd_thread(args, thread_parser)
     elif args.command == "preflight":
         _cmd_preflight(args)
+    elif args.command == "brief":
+        _cmd_brief(args)
     elif args.command == "growth":
         _cmd_growth(args)
     elif args.command == "reporting":
@@ -859,6 +884,19 @@ def _main():
     else:
         parser.print_help()
         sys.exit(1)
+
+
+def _cmd_brief(args):
+    """Print a job's start-of-run brief as JSON: its text, the vertex ids it served and
+    what each term found (harness/job_brief.py). The launcher stores it with the run."""
+    from thalamus.harness import job_brief
+
+    g = connect(args.url)
+    try:
+        brief = job_brief.assemble(g, args.scope, args.task, args.about, args.project)
+    finally:
+        close_connection(g)
+    print(json.dumps(brief.as_dict()))
 
 
 def _cmd_preflight(args):
@@ -1598,6 +1636,7 @@ def _cmd_extract(args):
                 scope=scope,
                 room=room,
                 forked_from=forked_from,
+                declared_project=getattr(args, "project", None) or "",
             ).model_copy(update={"session_type": session_type})
 
             # The reference feed, read here rather than inside extraction: the

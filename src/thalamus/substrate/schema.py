@@ -112,6 +112,12 @@ class ProjectEvidence(str, Enum):
     # Every repo file the session touched sat in one checkout. Tool-call inputs, so
     # this is recorded evidence rather than a reading of what the session was about.
     TOUCH = "touch"
+    # The launcher named the project (`thalamus extract --project`): a scheduled job runs
+    # outside any checkout of the repository its work is about. A recall key only, never
+    # an anchor: the files such a session touched sit in the launcher's own directories,
+    # so its artifacts keep the project their paths prove, and path code reads only the
+    # two proven kinds (`substrate/artifact_paths.PROVEN`).
+    DECLARED = "declared"
 
 
 class Tool(str, Enum):
