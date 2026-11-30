@@ -117,6 +117,39 @@ def message_body(raw: str) -> str:
     return (raw if inner is None else inner).strip()
 
 
+def compaction(meta: dict) -> dict:
+    """A compaction's notice (frame 11, item 6), from its `compact_boundary` record's
+    `compactMetadata`: the word, the description, and the facts line it opens to,
+    "automatic · 327k → 18k tokens", leaving out whatever is missing. A manual compact
+    follows his own `/compact` line, so its description does not say why."""
+    trigger = meta.get("trigger") if isinstance(meta, dict) else None
+    pre = meta.get("preTokens") if isinstance(meta, dict) else None
+    post = meta.get("postTokens") if isinstance(meta, dict) else None
+    facts = [{"auto": "automatic"}.get(trigger, trigger)] if isinstance(trigger, str) else []
+    if isinstance(pre, int) and isinstance(post, int):
+        facts.append(f"{_tokens(pre)} → {_tokens(post)} tokens")
+    elif isinstance(pre, int):
+        facts.append(f"{_tokens(pre)} tokens before")
+    said = "Claude goes on from a summary of everything above."
+    return {"word": "compacted", "tone": "muted",
+            "text": said if trigger == "manual" else f"Context was full. {said}",
+            "facts": " · ".join(facts)}
+
+
+def _tokens(n: int) -> str:
+    return f"{round(n / 1000)}k" if n >= 1000 else str(n)
+
+
+def compaction_summary(text: str) -> str:
+    """The summary a compaction writes, without its frame, its system reminder and the
+    instructions to the model that close it."""
+    start = text.find("Summary:")
+    body = text[start + len("Summary:"):] if start >= 0 else re.sub(
+        r"<system-reminder>.*?</system-reminder>", "", text, flags=re.S)
+    end = body.find("If you need specific details from before compaction")
+    return (body[:end] if end >= 0 else body).strip()
+
+
 def message_sender(raw: str) -> str:
     m = re.search(r'<cross-session-message\b[^>]*\bfrom-name="([^"]*)"', raw)
     return m.group(1) if m else ""

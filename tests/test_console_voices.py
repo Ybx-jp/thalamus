@@ -200,3 +200,64 @@ def test_the_read_route_names_the_senders_window(console, monkeypatch):  # noqa:
     assert (known["from_window"], known["from_index"]) == ("designer", 5)
     assert (unknown["from_window"], unknown["from_index"], unknown["from_name"]) == (
         "", None, "stranger")
+
+
+# ---- compaction (frame 11, item 6) ----
+
+SUMMARY = ("This session is being continued from a previous conversation that ran out of "
+           "context. The summary below covers the earlier portion of the conversation.\n\n"
+           "<system-reminder>\n<tools-used-before-summary>Bash, Edit</tools-used-before-summary>"
+           "\n</system-reminder>\nSummary:\n1. Primary Request:\n   - build it\n\n"
+           "If you need specific details from before compaction (like exact code), read the "
+           "full transcript at: /x.jsonl\nContinue the conversation from where it left off.")
+
+
+def boundary(**meta):
+    return {"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted",
+            "compactMetadata": meta}
+
+
+def compact_summary():
+    return {"type": "user", "isCompactSummary": True, "isVisibleInTranscriptOnly": True,
+            "message": {"content": SUMMARY}}
+
+
+def test_a_compactions_words_and_facts():
+    n = voices.compaction({"trigger": "auto", "preTokens": 327_400, "postTokens": 18_100})
+    assert (n["word"], n["tone"], n["facts"]) == ("compacted", "muted",
+                                                  "automatic · 327k → 18k tokens")
+    assert n["text"] == "Context was full. Claude goes on from a summary of everything above."
+    manual = voices.compaction({"trigger": "manual"})
+    assert (manual["text"], manual["facts"]) == (
+        "Claude goes on from a summary of everything above.", "manual")
+    assert voices.compaction({})["facts"] == ""
+
+
+def test_the_summary_loses_its_frame_reminder_and_instructions():
+    assert voices.compaction_summary(SUMMARY) == "1. Primary Request:\n   - build it"
+
+
+def test_a_boundary_and_its_summary_draw_one_notice_and_no_turn(tmp_path):
+    feed = feed_of(tmp_path, [
+        {"type": "user", "message": {"content": "go"}},
+        boundary(trigger="auto", preTokens=292_744, postTokens=18_619),
+        compact_summary(),
+        say("Carrying on."),
+    ])
+    assert [it["kind"] for it in feed.items] == ["user", "notice", "prose"]
+    notice = feed.items[1]
+    assert (notice["word"], notice["facts"]) == ("compacted", "automatic · 293k → 19k tokens")
+    assert notice["summary"].startswith("1. Primary Request:")
+    assert notice["summary_lines"] == 2
+
+
+def test_a_summary_with_no_boundary_still_draws_its_notice(tmp_path):
+    feed = feed_of(tmp_path, [compact_summary()])
+    (notice,) = feed.items
+    assert (notice["kind"], notice["word"], notice["facts"]) == ("notice", "compacted", "")
+
+
+def test_a_boundary_with_no_summary_opens_to_its_facts_alone(tmp_path):
+    feed = feed_of(tmp_path, [boundary(trigger="auto", preTokens=5000, postTokens=900)])
+    (notice,) = feed.items
+    assert (notice["summary"], notice["facts"]) == ("", "automatic · 5k → 900 tokens")

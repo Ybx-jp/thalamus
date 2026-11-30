@@ -427,6 +427,8 @@ class Feed:
     # A background agent's id and its Agent call's description, read when the call's
     # result says it launched: the report it hands back names the agent, not the call.
     _agent_titles: dict = field(default_factory=dict)
+    # The notice the last compaction boundary drew, waiting for its summary.
+    _compaction: dict | None = None
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -630,6 +632,14 @@ class Feed:
         if kind == "queue-operation":
             self._queue_op(record)
             return
+        if kind == "system" and record.get("subtype") == "compact_boundary" \
+                and not record.get("isSidechain"):
+            self._end_run()
+            self._compaction = self._emit({
+                **voices.compaction(record.get("compactMetadata") or {}),
+                "kind": "notice", "summary": "", "summary_lines": 0,
+                "sidechain": False, "turn": self.turn})
+            return
         if kind not in ("user", "assistant"):
             return
 
@@ -637,6 +647,12 @@ class Feed:
         message = record.get("message") or {}
         content = message.get("content")
 
+        if kind == "user" and record.get("isCompactSummary"):
+            # The summary a compaction writes is not his turn: it fills the notice its
+            # boundary drew, and draws one itself when no boundary came first.
+            if not sidechain:
+                self._compacted(content)
+            return
         if kind == "user":
             # A bare string is the operator typing; a list is tool results coming
             # back, or the operator typing with a picture pasted in. Meta records are
@@ -970,6 +986,21 @@ class Feed:
         if isinstance(title, str) and title:
             self._agent_titles[launched["agentId"]] = title
             _cap(self._agent_titles)
+
+    def _compacted(self, content: object) -> None:
+        if isinstance(content, list):
+            content = "\n".join(b.get("text", "") for b in content
+                                if isinstance(b, dict) and b.get("type") == "text")
+        summary = voices.compaction_summary(content if isinstance(content, str) else "")
+        item = self._compaction
+        if item is None:
+            self._end_run()
+            item = self._emit({**voices.compaction({}), "kind": "notice",
+                               "sidechain": False, "turn": self.turn})
+        item["summary"] = summary
+        item["summary_lines"] = summary.count("\n") + 1 if summary else 0
+        self._touch(item)
+        self._compaction = None
 
     def _notice(self, n: dict) -> None:
         if "agent" in n:
