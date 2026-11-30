@@ -725,7 +725,7 @@ function updateReadNode(el, it) {
   } else if (it.kind === "notice") {
     renderNotice(el, it);
   } else if (it.kind === "report" || it.kind === "message") {
-    renderCard(el, it);
+    renderVoiceCard(el, it);
   } else if (it.kind === "output") {
     renderOutput(el, it);
   } else if (it.kind === "user" && (it.cmd || it.parts)) {
@@ -750,18 +750,17 @@ function el$(tag, cls, text) {
   return n;
 }
 
-// A body held to `rows` lines with "<label> · show all N lines" under it, opening in
-// place. The button shows when the source runs past `rows` lines or the text wraps
+// A body held to `rows` lines with `shut` (say "show all · N lines") under it, opening
+// in place to `open`. The button shows when the source runs past `rows` lines or the text wraps
 // past them; the open state lives on the row, so a re-render keeps it.
-function heldBody(row, body, rows, lines, label) {
+function heldBody(row, body, rows, lines, shut, opened) {
   body.style.setProperty("--rows", String(rows));
   body.classList.add("held");
   const more = el$("button", "rd-more");
   more.type = "button";
   const open = row.dataset.open === "1";
   body.classList.toggle("open", open);
-  const words = () => (row.dataset.open === "1" ? `${label}show less`
-                                                : `${label}show all · ${lines} lines`);
+  const words = () => (row.dataset.open === "1" ? opened : shut);
   more.textContent = words();
   more.hidden = !(lines > rows || open);
   more.addEventListener("click", (e) => {
@@ -807,7 +806,7 @@ function renderNotice(el, it) {
 // A subagent's report or another session's message: a card under the feed's own
 // prose, held to a few lines. A message's rule is its sender's identity hue, named in
 // words beside it; a report's is the faint rule, since a subagent has no identity.
-function renderCard(el, it) {
+function renderVoiceCard(el, it) {
   const report = it.kind === "report";
   el.textContent = "";
   el.classList.add("rd-card");
@@ -821,7 +820,9 @@ function renderCard(el, it) {
   const body = el$("div", "rd-card-body");
   body.innerHTML = renderMarkdown(it.text || "");
   const foot = el$("div", "rd-card-foot");
-  foot.appendChild(heldBody(el, body, report ? 5 : 4, it.lines || 1, ""));
+  const lines = it.lines || 1;
+  foot.appendChild(heldBody(el, body, report ? 5 : 4, lines,
+                            `show all · ${lines} lines`, "show less"));
   if (report && it.ran != null && typeof fmtSpan === "function") {
     foot.appendChild(el$("span", "rd-card-ran", "ran " + fmtSpan(it.ran)));
   }
@@ -858,7 +859,9 @@ function renderOwnParts(el, it) {
       const body = el$("div", "rd-paste-body", part.text || "");
       const holder = el$("div");
       holder.dataset.open = el.dataset["open" + n] || "";
-      const more = heldBody(holder, body, 4, part.lines || 1, "pasted · ");
+      const lines = part.lines || 1;
+      const more = heldBody(holder, body, 4, lines, `pasted · show all ${lines} lines`,
+                            "pasted · show less");
       more.addEventListener("click", () => { el.dataset["open" + n] = holder.dataset.open; });
       box.append(body, more);
       el.appendChild(box);

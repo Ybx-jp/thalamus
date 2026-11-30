@@ -37,6 +37,12 @@ def test_a_failed_command_says_its_exit():
     assert (n["word"], n["tone"], n["text"]) == ("failed", "danger", "Merge the PRs — exit 1")
 
 
+def test_the_notices_escaped_text_is_read_back():
+    n = voices.notice(tn('Background command "gh pr checks 2&gt;&amp;1 | tail" completed '
+                         '(exit code 0)'))
+    assert n["text"] == "gh pr checks 2>&1 | tail"
+
+
 def test_a_description_with_quotes_in_it_is_kept_whole():
     n = voices.notice(tn('Background command "grep "a" then "b"" completed (exit code 2)'))
     assert n["text"] == 'grep "a" then "b" — exit 2'
