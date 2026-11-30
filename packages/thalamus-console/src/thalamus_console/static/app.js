@@ -397,32 +397,110 @@ function mdTable(cols, spec, rows) {
          `</table></div>`;
 }
 
+// A list item's marker line: its indent, whether it is numbered and from what, and
+// the column its text starts at — the column a child must reach to belong to it.
+// CommonMark's rule (spec §5.2, list items): the content column is the marker's width
+// plus the spaces after it, and a line indented to that column continues the item.
+function mdMarker(line) {
+  const m = /^( {0,3})([-*+]|(\d{1,9})[.)])( {1,4}|$)/.exec(line);
+  if (!m) return null;
+  const tag = m[3] !== undefined ? "ol" : "ul";
+  return { tag, indent: m[1].length, start: tag === "ol" ? parseInt(m[3], 10) : 1,
+           col: m[4] ? m[0].length : m[0].length + 1,
+           rest: line.slice(m[0].length) };
+}
+
+// One list from line `i`, nested the way Claude Code draws it (designer, frame 12):
+// a line indented to an item's text column is the item's (a wrapped line, a second
+// paragraph after a blank line, or a child list); a blank line between two items of
+// one list does not end it, so a numbered list keeps counting across it. A marker of
+// the other kind at this level ends the list, as CommonMark has it. Each item's lines,
+// out-dented by its text column, are rendered by `mdBlocks` again, which is what makes
+// a child list a list inside its parent's <li>.
+function mdListAt(lines, i) {
+  const first = mdMarker(lines[i]);
+  if (!first) return null;
+  const items = [];
+  let cur = null;
+  let j = i;
+  let blank = false;
+  const indentOf = (s) => s.length - s.trimStart().length;
+  while (j < lines.length) {
+    const line = lines[j];
+    const mk = mdMarker(line);
+    // A rule outranks a bullet, as it does in `mdBlocks`: `- - -` is a line, not an item.
+    if (cur && indentOf(line) < cur.col && /^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$/.test(line)) break;
+    if (mk && (!cur || mk.indent < cur.col)) {
+      if (mk.tag !== first.tag) break;
+      cur = { col: mk.col, lines: [mk.rest] };
+      items.push(cur);
+      blank = false;
+      j++;
+      continue;
+    }
+    if (!line.trim()) {
+      let k = j + 1;
+      while (k < lines.length && !lines[k].trim()) k++;
+      if (k >= lines.length) break;
+      const next = lines[k];
+      const nk = mdMarker(next);
+      if (indentOf(next) >= cur.col) {
+        for (let n = j; n < k; n++) cur.lines.push("");
+      } else if (!(nk && nk.tag === first.tag && nk.indent < cur.col)) {
+        break;
+      }
+      blank = true;
+      j = k;
+      continue;
+    }
+    if (indentOf(line) >= cur.col) {
+      cur.lines.push(line.slice(cur.col));
+    } else if (!blank && indentOf(line) > 0) {
+      // A wrapped line short of the text column still belongs to the item it wraps.
+      cur.lines.push(line.trim());
+    } else {
+      break;
+    }
+    blank = false;
+    j++;
+  }
+  // The item's own first paragraph is its text, not a <p> inside it; anything after
+  // it (a child list, a second paragraph) keeps its block.
+  const P = '<p class="rd-p">';
+  const li = (item) => {
+    let html = mdBlocks(item.lines.join("\n"));
+    if (html.startsWith(P)) {
+      const end = html.indexOf("</p>");
+      html = html.slice(P.length, end) + html.slice(end + 4);
+    }
+    return `<li>${html}</li>`;
+  };
+  const start = first.tag === "ol" && first.start !== 1 ? ` start="${first.start}"` : "";
+  return {
+    html: `<${first.tag} class="rd-list"${start}>${items.map(li).join("")}</${first.tag}>`,
+    end: j - 1,
+  };
+}
+
 function mdBlocks(chunk) {
   if (!chunk) return "";
   const out = [];
   let para = [];
-  let list = null;
   let quote = [];
   const flushPara = () => {
     if (para.length) out.push(`<p class="rd-p">${mdInline(para.join("\n"))}</p>`);
     para = [];
   };
-  const flushList = () => {
-    if (list) {
-      out.push(`<${list.tag} class="rd-list">` +
-        list.items.map((i) => `<li>${mdInline(i)}</li>`).join("") + `</${list.tag}>`);
-    }
-    list = null;
-  };
   const flushQuote = () => {
     if (quote.length) out.push(`<blockquote class="rd-quote">${mdInline(quote.join("\n"))}</blockquote>`);
     quote = [];
   };
-  const flushAll = () => { flushPara(); flushList(); flushQuote(); };
+  const flushAll = () => { flushPara(); flushQuote(); };
 
-  // Indexed rather than for-of: a table is the one block that cannot be recognised
-  // from its own line — a header row is prose until the delimiter row under it says
-  // otherwise — so the loop needs to look ahead and then skip what it consumed.
+  // Indexed rather than for-of: a table and a list are blocks that cannot be read from
+  // one line — a header row is prose until the delimiter row under it says otherwise,
+  // and a list runs across blank lines — so the loop looks ahead and skips what it
+  // consumed.
   const lines = chunk.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -435,28 +513,20 @@ function mdBlocks(chunk) {
       flushAll();
       out.push('<hr class="rd-hr">');
     } else if ((m = /^ {0,3}>\s?(.*)$/.exec(line))) {
-      flushPara(); flushList();
+      flushPara();
       quote.push(m[1]);
     } else if ((m = mdTableAt(lines, i))) {
-      // Ahead of the list branches, so a table may interrupt a paragraph the way
-      // GFM allows; behind them by MD_TBULLET, so `- a | b` stays a bullet.
+      // Ahead of the list branch, so a table may interrupt a paragraph the way GFM
+      // allows; behind it by MD_TBULLET, so `- a | b` stays a bullet.
       flushAll();
       out.push(m.html);
       i = m.end;
-    } else if ((m = /^\s*[-*+]\s+(.*)$/.exec(line))) {
-      flushPara(); flushQuote();
-      if (!list || list.tag !== "ul") { flushList(); list = { tag: "ul", items: [] }; }
-      list.items.push(m[1]);
-    } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
-      flushPara(); flushQuote();
-      if (!list || list.tag !== "ol") { flushList(); list = { tag: "ol", items: [] }; }
-      list.items.push(m[1]);
-    } else if (list && /^\s{2,}\S/.test(line)) {
-      // A wrapped or continued list item belongs to the bullet above it, not to a
-      // new paragraph that would break the list in half.
-      list.items[list.items.length - 1] += "\n" + line.trim();
+    } else if ((m = mdListAt(lines, i))) {
+      flushAll();
+      out.push(m.html);
+      i = m.end;
     } else {
-      flushList(); flushQuote();
+      flushQuote();
       para.push(line);
     }
   }
@@ -638,10 +708,11 @@ function readItemNode(idx, it) {
   return el;
 }
 
-// A call's row words, as the server composed them: "bash:" and the phrase.
+// A call's row words, as the server composed them: "bash:" and the phrase. An empty
+// phrase is one still to come, and the row is the name alone until it does.
 function setCallWords(el, it) {
   el.querySelector(".rd-name").textContent = `${it.label || it.name}:`;
-  el.querySelector(".rd-phrase").textContent = it.phrase || it.summary || "";
+  el.querySelector(".rd-phrase").textContent = it.phrase || "";
 }
 
 function updateReadNode(el, it) {
@@ -651,11 +722,152 @@ function updateReadNode(el, it) {
     renderAsk(el.querySelector(".rd-ask"), it);
   } else if (it.kind === "thinking") {
     el.querySelector(".rd-sum").textContent = it.text.trim();
+  } else if (it.kind === "notice") {
+    renderNotice(el, it);
+  } else if (it.kind === "report" || it.kind === "message") {
+    renderCard(el, it);
+  } else if (it.kind === "output") {
+    renderOutput(el, it);
+  } else if (it.kind === "user" && (it.cmd || it.parts)) {
+    renderOwnParts(el, it);
   } else {
     // Prose and operator turns are the point of this view: real wrapped text,
     // with the markdown it was written in actually rendered.
     el.innerHTML = renderMarkdown(it.text);
   }
+}
+
+// ---- Not yours: what else lands in the operator's slot (designer, frame 11) ----
+// Only what he wrote keeps his rule. The server reads each kind out of its harness
+// wrapper; these draw the words it sends and no tag, id or path. Built with
+// textContent wherever the text is not markdown: it is a peer's or a task's words, the
+// same trust class as tool output.
+
+function el$(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+// A body held to `rows` lines with "<label> · show all N lines" under it, opening in
+// place. The button shows when the source runs past `rows` lines or the text wraps
+// past them; the open state lives on the row, so a re-render keeps it.
+function heldBody(row, body, rows, lines, label) {
+  body.style.setProperty("--rows", String(rows));
+  body.classList.add("held");
+  const more = el$("button", "rd-more");
+  more.type = "button";
+  const open = row.dataset.open === "1";
+  body.classList.toggle("open", open);
+  const words = () => (row.dataset.open === "1" ? `${label}show less`
+                                                : `${label}show all · ${lines} lines`);
+  more.textContent = words();
+  more.hidden = !(lines > rows || open);
+  more.addEventListener("click", (e) => {
+    e.stopPropagation();
+    row.dataset.open = row.dataset.open === "1" ? "" : "1";
+    body.classList.toggle("open", row.dataset.open === "1");
+    more.textContent = words();
+  });
+  if (more.hidden) {
+    requestAnimationFrame(() => {
+      if (body.scrollHeight > body.clientHeight + 1) more.hidden = false;
+    });
+  }
+  return more;
+}
+
+// A background task's notice: one line, the status word in its column, the task's own
+// description beside it. A tap opens the facts the description leaves out.
+function renderNotice(el, it) {
+  el.textContent = "";
+  const head = el$("button", "nt-head");
+  head.type = "button";
+  head.append(el$("span", "nt-word nt-" + (it.tone || "muted"), it.word || ""),
+              el$("span", "nt-text", it.text || ""));
+  const facts = el$("div", "nt-facts");
+  facts.hidden = el.dataset.open !== "1";
+  const fact = (k, v) => {
+    if (v == null || v === "") return;
+    const row = el$("div", "nt-fact");
+    row.append(el$("span", "nt-k", k), el$("span", "nt-v", String(v)));
+    facts.appendChild(row);
+  };
+  fact("exit code", it.exit);
+  fact("output", it.output_file);
+  fact("task", it.task_id);
+  head.addEventListener("click", () => {
+    el.dataset.open = el.dataset.open === "1" ? "" : "1";
+    facts.hidden = el.dataset.open !== "1";
+  });
+  el.append(head, facts);
+}
+
+// A subagent's report or another session's message: a card under the feed's own
+// prose, held to a few lines. A message's rule is its sender's identity hue, named in
+// words beside it; a report's is the faint rule, since a subagent has no identity.
+function renderCard(el, it) {
+  const report = it.kind === "report";
+  el.textContent = "";
+  el.classList.add("rd-card");
+  const sender = report ? null : windows.find((w) => w.index === it.from_index);
+  if (sender) el.style.setProperty("--card-rule", hueOf(sender));
+  else el.style.removeProperty("--card-rule");
+  const head = el$("div", "rd-card-head");
+  head.append(el$("span", "rd-card-kind", report ? "report" : "from"), " ",
+              el$("span", "rd-card-title",
+                  report ? it.title || "" : it.from_window || it.from_name || "another session"));
+  const body = el$("div", "rd-card-body");
+  body.innerHTML = renderMarkdown(it.text || "");
+  const foot = el$("div", "rd-card-foot");
+  foot.appendChild(heldBody(el, body, report ? 5 : 4, it.lines || 1, ""));
+  if (report && it.ran != null && typeof fmtSpan === "function") {
+    foot.appendChild(el$("span", "rd-card-ran", "ran " + fmtSpan(it.ran)));
+  }
+  el.append(head, body, foot);
+}
+
+// What a slash or `!` command printed: a closed line that opens to the text.
+function renderOutput(el, it) {
+  el.textContent = "";
+  const head = el$("button", "out-head");
+  head.type = "button";
+  head.append(el$("span", "wl-chev", "›"),
+              el$("span", "out-words", `output · ${it.lines || 1} lines`));
+  const body = el$("pre", "out-body", it.text || "");
+  const open = el.dataset.open === "1";
+  body.hidden = !open;
+  el.classList.toggle("open", open);
+  head.addEventListener("click", () => {
+    el.dataset.open = el.dataset.open === "1" ? "" : "1";
+    body.hidden = el.dataset.open !== "1";
+    el.classList.toggle("open", el.dataset.open === "1");
+  });
+  el.append(head, body);
+}
+
+// His own turn when it holds a command or a paste. A command is drawn in mono; a
+// paste is an inset under his rule, held to four lines.
+function renderOwnParts(el, it) {
+  el.textContent = "";
+  if (it.cmd) { el.appendChild(el$("div", "rd-cmd", it.text || "")); return; }
+  it.parts.forEach((part, n) => {
+    if (part.t === "paste") {
+      const box = el$("div", "rd-paste");
+      const body = el$("div", "rd-paste-body", part.text || "");
+      const holder = el$("div");
+      holder.dataset.open = el.dataset["open" + n] || "";
+      const more = heldBody(holder, body, 4, part.lines || 1, "pasted · ");
+      more.addEventListener("click", () => { el.dataset["open" + n] = holder.dataset.open; });
+      box.append(body, more);
+      el.appendChild(box);
+    } else {
+      const words = el$("div", "rd-words");
+      words.innerHTML = renderMarkdown(part.text || "");
+      el.appendChild(words);
+    }
+  });
 }
 
 // A question put to the operator, shown in full rather than collapsed to a chip:

@@ -1,0 +1,166 @@
+"""What lands in the operator's slot of a transcript that he did not write.
+
+Claude Code delivers several kinds of text as a user turn: a background task's notice,
+a subagent's hand-back, another session's message, and the bookkeeping around a slash
+or `!` command. The read view draws only what he wrote with his rule (designer, frame
+11, "Not yours"); everything else is drawn as what it is. This module reads each kind
+out of its harness wrapper and returns the words the row needs, so no tag, id or path
+reaches the screen. Pure functions of text: `transcript.Feed` decides where each one
+lands.
+
+The wrappers were read off this box's transcripts (Claude Code 2.1.332, 2026-11-30):
+a `<task-notification>` carries `<status>`, `<summary>`, and for a monitor `<event>`;
+a peer's message carries its clean text on the record's `origin` (`body`, and for a
+subagent's hand-back `handbackReportText` and `handbackToolUseId`), with the tagged
+text in the content as the fallback a record without an origin still has.
+"""
+
+from __future__ import annotations
+
+import re
+
+_NOTICE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
+# Claude Code closes a paste with its id repeated, `</pasted_content id="b8d9">`
+# (measured 2026-11-30); an unclosed one runs to the end of the prompt.
+_PASTE = re.compile(r"<pasted_content\b[^>]*>\n?(.*?)\n?(?:</pasted_content\b[^>]*>|\Z)", re.S)
+_OUTPUT_TAGS = ("bash-stdout", "bash-stderr", "local-command-stdout", "local-command-stderr")
+
+# A task's status as the notice says it, and the tone it is drawn in. The word is the
+# server's: the client prints it and colours it by the tone, deciding neither.
+_STATUS = {
+    "completed": ("finished", "ok"),
+    "failed": ("failed", "danger"),
+    "killed": ("stopped", "muted"),
+    "stopped": ("stopped", "muted"),
+    "cancelled": ("stopped", "muted"),
+    "canceled": ("stopped", "muted"),
+}
+_EVENT = ("event", "muted")
+
+
+def _field(body: str, tag: str) -> str:
+    m = re.search(rf"<{tag}>(.*?)</{tag}>", body, re.S)
+    return m.group(1).strip() if m else ""
+
+
+def _between(text: str, tag: str) -> str | None:
+    m = re.search(rf"<{tag}\b[^>]*>\n?(.*?)\n?</{tag}>", text, re.S)
+    return m.group(1) if m else None
+
+
+def notices(text: str) -> list[dict]:
+    """Every `<task-notification>` in `text`, read (`notice`)."""
+    return [notice(m.group(1)) for m in _NOTICE.finditer(text)]
+
+
+def notice(body: str) -> dict:
+    """One task notification, as the row draws it, or a subagent's to fold.
+
+    A subagent's own notice ("Agent "…" finished") is returned as `{"agent": id,
+    "ran": seconds}` and is never drawn alone: it folds into that agent's report card.
+    Every other notice is `{"word", "tone", "text", "task_id", "exit", "output_file"}`.
+    The text is the task's own description, the quoted part of its summary, with
+    " — exit N" only when N is not 0; a monitor's event reads "description: event". A
+    summary that does not parse is shown as it is, never dropped.
+    """
+    summary = _field(body, "summary")
+    status = _field(body, "status")
+    event = _field(body, "event")
+    task_id = _field(body, "task-id")
+    ms = re.search(r"<duration_ms>(\d+)</duration_ms>", body)
+    if re.fullmatch(r'Agent "(.*)" \S+', summary, re.S):
+        return {"agent": task_id, "ran": int(ms.group(1)) / 1000 if ms else None}
+    word, tone = _STATUS.get(status, (status, "muted") if status else _EVENT)
+    exit_code = None
+    if m := re.fullmatch(r'Background command "(.*)" completed \(exit code (\d+)\)',
+                         summary, re.S):
+        text, exit_code = m.group(1), int(m.group(2))
+    elif m := re.fullmatch(r'Background command "(.*)" failed with exit code (\d+)',
+                           summary, re.S):
+        text, exit_code = m.group(1), int(m.group(2))
+        word, tone = _STATUS["failed"]
+    elif m := re.fullmatch(r'Monitor event: "(.*)"', summary, re.S):
+        text = f"{m.group(1)}: {event}" if event else m.group(1)
+        word, tone = _EVENT
+    elif m := re.fullmatch(r'Monitor "(.*)" (stream ended)', summary, re.S):
+        text = f"{m.group(1)}: {event or m.group(2)}"
+        word, tone = _EVENT
+    elif m := re.fullmatch(r'Background command "(.*)" \S.*', summary, re.S):
+        text = m.group(1)
+    else:
+        text = summary or body.strip()
+    if exit_code:
+        text += f" — exit {exit_code}"
+    return {"word": word, "tone": tone, "text": text.strip(), "task_id": task_id,
+            "exit": exit_code, "output_file": _field(body, "output-file")}
+
+
+def handback_text(raw: str) -> str:
+    """A subagent's report out of its tagged delivery: the frame, the closing note and
+    the indent the harness adds to every line removed."""
+    inner = _between(raw, "agent-message")
+    inner = raw if inner is None else inner
+    cut = inner.find("The report follows:\n")
+    if cut >= 0:
+        inner = inner[cut + len("The report follows:\n"):]
+    return "\n".join(ln[2:] if ln.startswith("  ") else ln
+                     for ln in inner.split("\n")).strip()
+
+
+def message_body(raw: str) -> str:
+    """Another session's message out of its tagged delivery, without the preamble and
+    the reply instructions the harness wraps it in."""
+    inner = _between(raw, "cross-session-message")
+    return (raw if inner is None else inner).strip()
+
+
+def message_sender(raw: str) -> str:
+    m = re.search(r'<cross-session-message\b[^>]*\bfrom-name="([^"]*)"', raw)
+    return m.group(1) if m else ""
+
+
+def command(text: str) -> str | None:
+    """A slash command (`/clear args`) or a `!` command (`! cmd`), or None."""
+    lead = text.lstrip()
+    if lead.startswith("<command-name>"):
+        return f"{_field(lead, 'command-name')} {_field(lead, 'command-args')}".strip()
+    if lead.startswith("<bash-input>"):
+        return "! " + _field(lead, "bash-input")
+    return None
+
+
+def output(text: str) -> str | None:
+    """What a slash or `!` command printed, or None when `text` is not its output."""
+    lead = text.lstrip()
+    if not lead.startswith(tuple(f"<{t}>" for t in _OUTPUT_TAGS)):
+        return None
+    parts = [_between(lead, t) for t in _OUTPUT_TAGS]
+    return "\n".join(p.strip("\n") for p in parts if p and p.strip())
+
+
+def pastes(text: str) -> tuple[str, list[dict] | None]:
+    """The operator's own words, and his prompt in order as words and pastes.
+
+    The list is None when the prompt holds no paste, so a plain prompt is drawn as it
+    always was. A paste keeps its text whole; the row holds it to four lines.
+    """
+    if "<pasted_content" not in text:
+        return text, None
+    parts: list[dict] = []
+    words: list[str] = []
+    at = 0
+    for m in _PASTE.finditer(text):
+        before = text[at:m.start()].strip()
+        if before:
+            parts.append({"t": "words", "text": before})
+            words.append(before)
+        parts.append({"t": "paste", "text": m.group(1),
+                      "lines": m.group(1).count("\n") + 1})
+        at = m.end()
+    rest = text[at:].strip()
+    if rest:
+        parts.append({"t": "words", "text": rest})
+        words.append(rest)
+    if not any(p["t"] == "paste" for p in parts):
+        return text, None
+    return "\n\n".join(words), parts

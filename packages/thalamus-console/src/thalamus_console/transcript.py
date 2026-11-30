@@ -47,6 +47,7 @@ from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
+from thalamus_console import voices
 from thalamus_console.phrase import label as tool_label
 
 PINS = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
@@ -296,6 +297,13 @@ def _fold(text: object) -> str:
     return " ".join(str(text).split())
 
 
+def _description(block: dict) -> str:
+    """The `description` a call's input carries, or "" when it carries none."""
+    inp = block.get("input")
+    desc = inp.get("description") if isinstance(inp, dict) else None
+    return desc.strip() if isinstance(desc, str) else ""
+
+
 def call_line(block: dict) -> str:
     """A tool call as the read view's row says it: the name and the whole input.
 
@@ -411,6 +419,14 @@ class Feed:
     # Claude Code's prompt queue, mirrored from its `queue-operation` records, every
     # entry in order (A0280, cites-as-live): `queued` is the operator's still waiting.
     _queue: list = field(default_factory=list)
+    # A subagent's report card by the agent's id, and the run time its own notice
+    # reported before the card arrived: the notice folds into the card whichever
+    # lands first.
+    _reports: dict = field(default_factory=dict)
+    _agent_ran: dict = field(default_factory=dict)
+    # A background agent's id and its Agent call's description, read when the call's
+    # result says it launched: the report it hands back names the agent, not the call.
+    _agent_titles: dict = field(default_factory=dict)
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -626,16 +642,20 @@ class Feed:
             # back, or the operator typing with a picture pasted in. Meta records are
             # the harness talking to itself — except the one that names a pasted
             # picture's file, which is the only place that path is written.
-            if peer_origin(record) is not None and not sidechain:
-                # Another session's request starts a turn the way the operator's does,
-                # though the feed does not draw it: a session driven entirely by peers
-                # would otherwise file every file it made under "turn 0".
+            origin = peer_origin(record)
+            if origin is not None and not sidechain:
+                # Another session's message, or a subagent's report, starts a turn the
+                # way the operator's does: a session driven entirely by peers would
+                # otherwise file every file it made under "turn 0". It is drawn as
+                # what it is, never as his prompt.
                 self._new_turn()
+                self._peer(origin, content if isinstance(content, str) else "")
                 return
             if isinstance(content, str):
                 text = content.strip()
                 if text and not record.get("isMeta"):
-                    self._operator_turn(text, [], sidechain)
+                    if sidechain or not self._not_his(text, new_turn=True):
+                        self._operator_turn(text, [], sidechain)
                 return
             if isinstance(content, list):
                 if record.get("isMeta"):
@@ -649,6 +669,7 @@ class Feed:
                     if btype == "tool_result":
                         results = True
                         self._resolve_tool(block, i)
+                        self._agent_launched(record, block)
                     elif btype == "text":
                         texts.append(block.get("text") or "")
                     elif btype == "image":
@@ -697,6 +718,9 @@ class Feed:
                     "kind": "tool",
                     "name": block.get("name") or "?",
                     "summary": shorten(call_line(block), self.cwd),
+                    # The call's own account of itself, which every Bash and Agent
+                    # call writes; the read view's row shows it as written.
+                    "description": _description(block),
                     "status": "pending",
                     "ask": ask,
                     "result": "",
@@ -867,10 +891,20 @@ class Feed:
         att = record.get("attachment")
         if not isinstance(att, dict) or att.get("type") != "queued_command":
             return
-        if (att.get("origin") or {}).get("kind") != "human":
-            return
+        origin = att.get("origin") or {}
         prompt = att.get("prompt")
         sidechain = bool(record.get("isSidechain"))
+        if origin.get("kind") != "human":
+            # Absorbed into the running turn, so it ends the run it lands in and does
+            # not start a turn of its own.
+            if sidechain or not isinstance(prompt, str):
+                return
+            if origin.get("kind") == "peer":
+                self._end_run()
+                self._peer(origin, prompt)
+            else:
+                self._not_his(prompt.strip(), new_turn=False)
+            return
         if isinstance(prompt, str):
             text = IMAGE_MARKER.sub("", prompt).strip()
             if text:
@@ -890,11 +924,107 @@ class Feed:
         if text or images:
             self._operator_turn(text, images, sidechain)
 
-    def _operator_turn(self, text: str, images: list[int], sidechain: bool) -> None:
+    def _not_his(self, text: str, *, new_turn: bool) -> bool:
+        """Draw `text` as what it is when the harness wrote it into his slot.
+
+        True when it was one of those kinds (and is now drawn, or deliberately not):
+        a task's notice, a peer's message in its tagged form, or a slash or `!`
+        command and its output. A command is his and is drawn as his turn, in mono.
+        """
+        lead = text.lstrip()
+        if lead.startswith("<task-notification>"):
+            if new_turn:
+                self._new_turn()
+            else:
+                self._end_run()
+            for n in voices.notices(text):
+                self._notice(n)
+            return True
+        if lead.startswith(("<agent-message", "<cross-session-message",
+                            "Another Claude session sent a message:")):
+            if new_turn:
+                self._new_turn()
+            else:
+                self._end_run()
+            self._peer({}, text)
+            return True
+        said = voices.command(text)
+        if said is not None:
+            self._operator_turn(said, [], False, cmd=True)
+            return True
+        out = voices.output(text)
+        if out is not None:
+            if out:
+                self._end_run()
+                self._emit({"kind": "output", "text": out, "lines": out.count("\n") + 1,
+                            "sidechain": False, "turn": self.turn})
+            return True
+        return False
+
+    def _agent_launched(self, record: dict, block: dict) -> None:
+        launched = record.get("toolUseResult")
+        if not isinstance(launched, dict) or not isinstance(launched.get("agentId"), str):
+            return
+        call = self._by_tool_id.get(block.get("tool_use_id")) or {}
+        title = launched.get("description") or call.get("description") or ""
+        if isinstance(title, str) and title:
+            self._agent_titles[launched["agentId"]] = title
+            _cap(self._agent_titles)
+
+    def _notice(self, n: dict) -> None:
+        if "agent" in n:
+            report = self._reports.get(n["agent"])
+            if report is None:
+                self._agent_ran[n["agent"]] = n["ran"]
+                _cap(self._agent_ran)
+            elif n["ran"] is not None:
+                report["ran"] = n["ran"]
+                self._touch(report)
+            return
+        self._emit({"kind": "notice", **n, "sidechain": False, "turn": self.turn})
+
+    def _peer(self, origin: dict, raw: str) -> None:
+        """A subagent's report card, or another session's message card."""
+        handback = origin.get("handback") or (not origin and "<agent-message" in raw)
+        if handback:
+            text = origin.get("handbackReportText") or voices.handback_text(raw)
+            agent = origin.get("senderTaskId") or origin.get("from") or ""
+            if not agent:
+                m = re.search(r'<agent-message\b[^>]*\bfrom="([^"]*)"', raw)
+                agent = m.group(1) if m else ""
+            item = self._emit({
+                "kind": "report", "text": text, "lines": text.count("\n") + 1,
+                # The Agent call's own description names the work; a report whose
+                # call is out of reach is headed "report" alone.
+                "title": self._agent_titles.get(agent, ""),
+                "ran": self._agent_ran.pop(agent, None),
+                "sidechain": False, "turn": self.turn})
+            if agent:
+                self._reports[agent] = item
+                _cap(self._reports)
+            return
+        body = origin.get("body")
+        text = body.strip() if isinstance(body, str) and body.strip() else voices.message_body(raw)
+        pid = origin.get("verifiedPeerPid")
+        self._emit({"kind": "message", "text": text, "lines": text.count("\n") + 1,
+                    # The server names the sender's roster window from its pid.
+                    "from_pid": pid if isinstance(pid, int) else None,
+                    "from_name": origin.get("name") or voices.message_sender(raw),
+                    "sidechain": False, "turn": self.turn})
+
+    def _operator_turn(self, text: str, images: list[int], sidechain: bool,
+                       cmd: bool = False) -> None:
         if not sidechain:
             self._new_turn()
-        item = self._emit({"kind": "user", "text": text, "sidechain": sidechain,
+        # A paste is his and stays under his rule, drawn as an inset; his own words
+        # are the turn's text.
+        words, parts = voices.pastes(text)
+        item = self._emit({"kind": "user", "text": words, "sidechain": sidechain,
                            "turn": self.turn})
+        if parts:
+            item["parts"] = parts
+        if cmd:
+            item["cmd"] = True
         self._awaiting_source = []
         for n, i in enumerate(images):
             entry = self._add_media(item, None, inline=(self._record_offset, i, -1),
@@ -905,7 +1035,7 @@ class Feed:
         # A path typed as text — a PDF attached from the console, which Claude Code does
         # not attach the way it does a picture — is drawn as what it is, under the turn
         # that sent it.
-        for p in md.paths_in(text, self.cwd):
+        for p in md.paths_in(words, self.cwd):
             if md.file_size(p) is not None:
                 self._add_media(item, p, caption_path=True)
 
@@ -1146,6 +1276,12 @@ def mirror_queue(queue: list, record: dict, now: float | None) -> None:
             del queue[at]
     elif op == "popAll":
         queue.clear()
+
+
+def _cap(held: dict, keep: int = 200) -> None:
+    """Drop the oldest entries past `keep`: these maps live as long as the feed."""
+    while len(held) > keep:
+        held.pop(next(iter(held)))
 
 
 def _epoch(ts: str) -> float | None:

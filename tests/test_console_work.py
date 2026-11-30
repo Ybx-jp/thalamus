@@ -203,7 +203,7 @@ def test_a_run_counts_from_the_prompt_before_it(tmp_path):
 
 def test_the_read_route_holds_the_place_after_a_prompt(console, monkeypatch):  # noqa: F811
     from thalamus_console import server
-    monkeypatch.setattr(server, "_window_working", lambda window: True)
+    monkeypatch.setattr(server, "_window_working", lambda window, session_id: True)
     console.append([stamped(user("go"), "2026-11-29T10:00:00Z")])
     _, _, raw = console.request("GET", "/api/read?index=0&since=0")
     read = json.loads(raw)
@@ -212,3 +212,53 @@ def test_the_read_route_holds_the_place_after_a_prompt(console, monkeypatch):  #
     console.append([use("a", "Bash", command="ls")])
     _, _, raw = console.request("GET", "/api/read?index=0&since=0")
     assert json.loads(raw)["waiting"] is None      # the run's own line takes over
+
+
+def _descriptor_says(monkeypatch, status):
+    """A dispatch whose only live descriptor is the fixture session's, in `status`."""
+    from thalamus_console import server
+
+    class _Session:
+        session_id, status_updated_at = "sid-1", 1_700_000_000_000
+
+    _Session.status = status
+
+    class _Dispatch:
+        WAITING_STATUS, BUSY_STATUS = "waiting", "busy"
+        DELIVERABLE_STATUSES = ("idle", "busy")
+
+        class quick:
+            @staticmethod
+            def live_sessions(config_dir=None):
+                return [_Session()]
+
+    monkeypatch.setattr(server, "dispatch_module", lambda: _Dispatch)
+
+
+def test_a_busy_session_is_working_in_the_read_view(console, monkeypatch):  # noqa: F811
+    """The read route reads the session's own descriptor, keyed on the session id it
+    resolved. A `list_windows` row carries no session id, so a lookup on the row alone
+    read every session as unobserved and the line after a prompt never appeared."""
+    console.append([stamped(user("go"), "2026-11-29T10:00:00Z")])
+    _descriptor_says(monkeypatch, "busy")
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    (turn,) = json.loads(raw)["items"]
+    assert json.loads(raw)["waiting"] == {"after": turn["id"],
+                                          "start": tr._epoch("2026-11-29T10:00:00Z")}
+    # Control: the same session, idle, holds no line.
+    _descriptor_says(monkeypatch, "idle")
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    assert json.loads(raw)["waiting"] is None
+
+
+def test_a_trailing_run_stays_live_between_calls_while_busy(console, monkeypatch):  # noqa: F811
+    console.append([stamped(user("go"), "2026-11-29T10:00:00Z"),
+                    use("a", "Bash", command="ls"), result("a", "ok")])
+    _descriptor_says(monkeypatch, "busy")
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    (run,) = json.loads(raw)["runs"]
+    assert run["open"] is None and run["live"] is True
+    _descriptor_says(monkeypatch, "idle")
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    (run,) = json.loads(raw)["runs"]
+    assert run["live"] is False

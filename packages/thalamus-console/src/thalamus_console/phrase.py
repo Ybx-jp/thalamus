@@ -1,24 +1,35 @@
 """A tool call in plain words: what a read-view call row says instead of its input.
 
 The rule is the designer's (mockup "Console activity — the work line", v4, TOOL CALLS
-IN PLAIN WORDS): a call row is the tool's name and a colon, then a short phrase saying
-what the call does, written by Haiku from the call's input. The raw input stays one tap
-away in the call's details. A phrase starts with an -ing verb, is at most 28 characters,
-carries no code, does not repeat the tool's name, and says what the call does: not why,
-and not how it went, since the row's time and dot say that.
+IN PLAIN WORDS, and the call-description spec of 2026-11-30): a call row is the tool's
+name and a colon, then what the call does. The raw input stays one tap away in the
+call's details.
 
-Until a call's phrase arrives the row shows one built from its kind ("running a
-command"), so the row does not change shape when the real one replaces it. A phrase
-that fails a check is asked for again once with the reason, then shown anyway: dropping
-content is the worst response to a failed check (the operator, 2026-11-28). If the
-model cannot be reached the kind phrase stays, and the call is asked about again after
-a cool-down.
+A call whose input carries its own `description` (every Bash call, and Agent calls)
+shows that text, verbatim and at any length, the moment it is served; it is never sent
+to the model. Every other call gets a phrase written by Haiku from its input. A phrase
+starts with an -ing verb, is at most 28 characters, carries no code, does not repeat the
+tool's name, and says what the call does: not why, and not how it went, since the row's
+time and dot say that.
+
+Until a call's phrase arrives the row is the tool's name and the colon, with nothing
+after it, at the row's own height, so the phrase adds text without moving the row. A
+phrase that fails a check is asked for again once with the reason, then shown anyway:
+dropping content is the worst response to a failed check (the operator, 2026-11-28).
+If the model cannot be reached the row stays as the name alone, and the call is asked
+about again after a cool-down.
 
 Only calls the read view serves are phrased, and they go to the model in batches, one
 request in flight at a time: a `claude -p` costs about the same for one call as for
 sixty (measured 2026-11-29, Haiku: $0.0039 and 5 s for one, $0.0058 and 7 s for
 sixty), so the batch, not the call, is the unit of spend. Phrases are cached by the
-call's line, in memory and in an append-only file, so a call is phrased once.
+call's line, in memory and in an append-only file, so a call is phrased once. Calls a
+subagent made are not phrased.
+
+The path is logged end to end, one record per phrased call: when it was queued, when
+its batch started, the request time, whether it was retried and why, whether the
+phrase it ended with holds, and when it was published. Every failure the worker
+catches is logged with its error.
 """
 
 from __future__ import annotations
@@ -39,33 +50,16 @@ MAX_CHARS = 28
 # already say.
 BATCH = 40
 LINE_CHARS = 1500
-# How long the kind phrases stand after the model could not be reached.
+# How long the rows stay unphrased after the model could not be reached.
 COOLDOWN_S = 300.0
 MODEL = "haiku"
-# Set to "off" to keep every row on its kind phrase (the test suite does).
+# Set to "off" to send no call to the model (the test suite does).
 ENV = "THALAMUS_CONSOLE_PHRASES"
 
 # Code in a phrase: a backtick, a snake_case name, a call, a dotted or file name, a
 # flag, a camelCase name. sensorium's plain.py check for a finding's headline.
 _CODE = re.compile(r"`|\b\w*_\w+|\w\(|\b\w+\.[A-Za-z]\w+|(?<!\w)--?[a-z]|\b[a-z]+[A-Z]\w*")
 _ING = re.compile(r"^[A-Za-z]+ing\b")
-
-# Before the model's phrase: what each kind of call does, in the same words for every
-# call of that kind. A tool not named here is "calling a tool".
-_KIND = {
-    "bash": "running a command",
-    "edit": "changing a file",
-    "multiedit": "changing a file",
-    "notebookedit": "changing a notebook",
-    "read": "reading a file",
-    "write": "writing a file",
-    "grep": "searching",
-    "glob": "searching",
-    "webfetch": "fetching a web page",
-    "websearch": "searching the web",
-    "agent": "asking an agent",
-    "task": "asking an agent",
-}
 
 
 def label(name: str) -> str:
@@ -79,12 +73,6 @@ def label(name: str) -> str:
         server = parts[1] if len(parts) > 1 and parts[1] else name
         return server.lower()
     return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name).lower()
-
-
-def kind_phrase(name: str) -> str:
-    if name.startswith("mcp__"):
-        return "calling a tool"
-    return _KIND.get(name.lower(), "calling a tool")
 
 
 def problem(phrase: str, tool_label: str) -> str | None:
@@ -141,6 +129,10 @@ def _default_runner(prompt: str) -> str:
     return run_extraction(prompt, model=MODEL, harness="claude", timeout=120).text
 
 
+def _error(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"[:500]
+
+
 def key_of(line: str) -> str:
     return hashlib.sha1(line.encode("utf-8", "replace")).hexdigest()[:20]
 
@@ -149,12 +141,15 @@ class Phraser:
     """The phrase cache and the one worker that fills it."""
 
     def __init__(self, store: Path | None = None,
-                 runner: Callable[[str], str] | None = None) -> None:
+                 runner: Callable[[str], str] | None = None,
+                 events: Path | None = None) -> None:
         self.store = store
+        self.events = events
         self.runner = runner or _default_runner
         self.cache: dict[str, tuple[str, int]] = {}
         self.version = 0
-        self.pending: OrderedDict[str, tuple[str, str]] = OrderedDict()
+        # key -> (tool name, line, epoch second it was queued)
+        self.pending: OrderedDict[str, tuple[str, str, float]] = OrderedDict()
         self.cool_until = 0.0
         self.lock = threading.Lock()
         self.wake = threading.Condition(self.lock)
@@ -184,8 +179,22 @@ class Phraser:
         try:
             self.store.parent.mkdir(parents=True, exist_ok=True)
             with self.store.open("a", encoding="utf-8") as f:
+                now = round(time.time(), 3)
                 for k, p in rows:
-                    f.write(json.dumps({"k": k, "p": p}, ensure_ascii=False) + "\n")
+                    f.write(json.dumps({"k": k, "p": p, "ts": now},
+                                       ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def _log(self, event: str, **fields) -> None:
+        """One stamped line in the event file; a write that fails costs only the line."""
+        if not self.events:
+            return
+        try:
+            self.events.parent.mkdir(parents=True, exist_ok=True)
+            with self.events.open("a", encoding="utf-8") as f:
+                f.write(json.dumps({"ts": round(time.time(), 3), "event": event, **fields},
+                                   ensure_ascii=False) + "\n")
         except OSError:
             pass
 
@@ -202,7 +211,7 @@ class Phraser:
         with self.lock:
             if k in self.cache or k in self.pending or time.monotonic() < self.cool_until:
                 return
-            self.pending[k] = (name, line)
+            self.pending[k] = (name, line, time.time())
             if self.worker is None or not self.worker.is_alive():
                 self.worker = threading.Thread(target=self._work, name="phraser",
                                                daemon=True)
@@ -219,11 +228,22 @@ class Phraser:
                 # Newest first: on a cold open the reader is at the bottom of the
                 # feed, and a long session's batches take minutes to work back.
                 batch = [(k, *v) for k, v in list(self.pending.items())[-BATCH:]]
-            keys = [k for k, _, _ in batch]
+            keys = [k for k, _, _, _ in batch]
+            started, t0 = time.time(), time.monotonic()
+            published: dict[int, float] = {}
+
+            def early(found: dict[int, str | None]) -> None:
+                self._publish(keys, found)
+                now = time.time()
+                published.update({i: now for i, p in found.items() if p})
+
+            trace: dict = {}
             try:
-                got = self.phrase_batch([(n, line) for _, n, line in batch],
-                                        passed=lambda found: self._publish(keys, found))
-            except Exception:
+                got = self.phrase_batch([(n, line) for _, n, line, _ in batch],
+                                        passed=early, trace=trace)
+            except Exception as exc:  # noqa: BLE001 - logged; the rows stay unphrased
+                self._log("error", stage="batch", size=len(batch),
+                          s=round(time.monotonic() - t0, 2), error=_error(exc))
                 got = None
             with self.lock:
                 for k in keys:
@@ -232,6 +252,17 @@ class Phraser:
                     self.cool_until = time.monotonic() + COOLDOWN_S
                     continue
             self._publish(keys, dict(enumerate(got)))
+            now = time.time()
+            reasons = trace.get("reasons", {})
+            for i, (k, name, _, queued) in enumerate(batch):
+                retried = i in reasons
+                self._log("call", k=k, tool=name, batch=len(batch),
+                          queued=round(queued, 3), started=round(started, 3),
+                          s=trace.get("s"), retried=retried,
+                          **({"reason": reasons[i], "retry_s": trace.get("retry_s")}
+                             if retried else {}),
+                          passed=bool(got[i]) and problem(got[i] or "", label(name)) is None,
+                          published=round(published.get(i, now), 3) if got[i] else None)
 
     def _publish(self, keys: list[str], found: dict[int, str | None]) -> None:
         """Cache the phrases found for these keys, by position, unless already cached."""
@@ -247,6 +278,7 @@ class Phraser:
 
     def phrase_batch(self, calls: list[tuple[str, str]],
                      passed: Callable[[dict[int, str | None]], None] | None = None,
+                     trace: dict | None = None,
                      ) -> list[str | None]:
         """A phrase for each (tool name, line), or None where the model gave none.
 
@@ -254,13 +286,21 @@ class Phraser:
         others are asked for again: a retry round takes as long as the first, and the
         phrases that passed need not wait for it. Raises when the model cannot be
         reached; a reply that is not the asked-for JSON is a reply with no phrases in it.
+
+        `trace`, if given, is filled with the request times (`s`, and `retry_s` when
+        there was a retry) and the reason each retried call's first answer failed, by
+        position (`reasons`).
         """
+        trace = {} if trace is None else trace
         body = "\n".join(f"{i}. {line[:LINE_CHARS]}" for i, (_, line) in enumerate(calls, 1))
+        t0 = time.monotonic()
         got = _parse(self.runner(PROMPT.format(max=MAX_CHARS) + "\n" + body))
+        trace["s"] = round(time.monotonic() - t0, 2)
         out: list[str | None] = [got.get(str(i)) for i in range(1, len(calls) + 1)]
         again = [(i, out[i], problem(out[i] or "", label(calls[i][0])))
                  for i in range(len(calls))]
         again = [(i, p, why) for i, p, why in again if why]
+        trace["reasons"] = {i: why for i, _, why in again}
         if passed:
             failed = {i for i, _, _ in again}
             passed({i: p for i, p in enumerate(out) if i not in failed})
@@ -269,10 +309,14 @@ class Phraser:
         retry = "\n".join(
             f"{n}. {calls[i][1][:LINE_CHARS]}\n   phrase: {p or '(none)'}\n   reason: {why}"
             for n, (i, p, why) in enumerate(again, 1))
+        t0 = time.monotonic()
         try:
             got2 = _parse(self.runner(PROMPT.format(max=MAX_CHARS) + "\n" + RETRY + "\n" + retry))
-        except Exception:
+        except Exception as exc:  # noqa: BLE001 - logged; the first answers stand
+            self._log("error", stage="retry", size=len(again),
+                      s=round(time.monotonic() - t0, 2), error=_error(exc))
             got2 = {}
+        trace["retry_s"] = round(time.monotonic() - t0, 2)
         for n, (i, p, _) in enumerate(again, 1):
             # The second answer is shown whether or not it holds; the first stands only
             # when there is no second.

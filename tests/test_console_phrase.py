@@ -1,9 +1,10 @@
 """The read view's call rows in plain words: the checks, the batch and retry, the cache.
 
-The rules are the designer's (mockup "Console activity — the work line", v4): the
-tool's name, then an -ing phrase of at most 28 characters with no code that does not
-repeat the name; a phrase that fails is asked for again once and then shown anyway;
-until it arrives the row says what its kind of call does.
+The rules are the designer's (mockup "Console activity — the work line", v4, and the
+call-description spec): a call that carries a description shows it as written; any
+other call gets the tool's name, then an -ing phrase of at most 28 characters with no
+code that does not repeat the name; a phrase that fails is asked for again once and
+then shown anyway; until it arrives the row is the tool's name alone.
 """
 
 from __future__ import annotations
@@ -22,14 +23,10 @@ def numbered(prompt: str) -> list[int]:
             if line[:1].isdigit() and ". " in line]
 
 
-def test_labels_and_kind_phrases():
+def test_labels():
     assert ph.label("Bash") == "bash" and ph.label("WebFetch") == "web fetch"
     assert ph.label("SendMessage") == "send message" and ph.label("ToolSearch") == "tool search"
     assert ph.label("mcp__penpot__get_file") == "penpot"
-    assert ph.kind_phrase("Bash") == "running a command"
-    assert ph.kind_phrase("Edit") == "changing a file"
-    assert ph.kind_phrase("mcp__penpot__get_file") == "calling a tool"
-    assert ph.kind_phrase("SendMessage") == "calling a tool"
 
 
 def test_the_checks():
@@ -68,6 +65,79 @@ def test_a_failed_phrase_is_asked_again_with_its_reason_then_shown_anyway():
     assert out == ["running upload tests", "changing upload_name"]
 
 
+def events_of(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_each_call_is_logged_from_queue_to_publish(tmp_path, monkeypatch):
+    monkeypatch.delenv(ph.ENV, raising=False)
+    replies = iter(['{"1": "editing the upload code", "2": "running upload tests"}',
+                    '{"1": "cutting names on bytes"}'])
+    log = tmp_path / "events.jsonl"
+    p = ph.Phraser(runner=lambda prompt: next(replies), events=log)
+    # Both queued before the worker starts, so they go in one batch.
+    p.pending[ph.key_of("Edit upload.py")] = ("Edit", "Edit upload.py", time.time())
+    p.want("Bash", "Bash $ pytest")
+    assert wait_for(lambda: log.exists() and len(events_of(log)) == 2)
+    edit, bash = events_of(log)
+    assert (edit["event"], edit["tool"], edit["batch"]) == ("call", "Edit", 2)
+    assert edit["retried"] and edit["reason"] == "it repeats the tool's name, edit"
+    assert edit["passed"] and isinstance(edit["retry_s"], float)
+    assert not bash["retried"] and bash["passed"] and "reason" not in bash
+    for e in (edit, bash):
+        assert e["queued"] <= e["started"] <= e["published"] <= e["ts"]
+        assert isinstance(e["s"], float)
+    # The phrase that held first is published before the retry is asked.
+    assert bash["published"] <= edit["published"]
+
+
+def test_a_retry_that_still_fails_is_logged_as_not_passed(tmp_path, monkeypatch):
+    monkeypatch.delenv(ph.ENV, raising=False)
+    replies = iter(['{"1": "editing the upload code"}', '{"1": "changing upload_name"}'])
+    log = tmp_path / "events.jsonl"
+    p = ph.Phraser(runner=lambda prompt: next(replies), events=log)
+    p.want("Edit", "Edit upload.py")
+    assert wait_for(lambda: log.exists() and log.read_text())
+    (call,) = events_of(log)
+    assert call["retried"] and not call["passed"] and call["published"]
+
+
+def test_a_failed_retry_request_is_logged_and_the_first_answer_stands(tmp_path):
+    def model(prompt):
+        if ph.RETRY in prompt:
+            raise RuntimeError("extraction timed out after 120s")
+        return '{"1": "editing the upload code"}'
+
+    log = tmp_path / "events.jsonl"
+    out = ph.Phraser(runner=model, events=log).phrase_batch([("Edit", "Edit upload.py")])
+    assert out == ["editing the upload code"]
+    (error,) = events_of(log)
+    assert (error["event"], error["stage"], error["size"]) == ("error", "retry", 1)
+    assert "timed out" in error["error"]
+
+
+def test_the_worker_logs_what_it_catches_and_stamps_each_phrase(tmp_path, monkeypatch):
+    monkeypatch.delenv(ph.ENV, raising=False)
+    log = tmp_path / "events.jsonl"
+
+    def down(prompt):
+        raise RuntimeError("claude not found")
+
+    p = ph.Phraser(runner=down, events=log)
+    p.want("Bash", "Bash $ ls")
+    assert wait_for(lambda: log.exists() and log.read_text())
+    (error,) = events_of(log)
+    assert (error["event"], error["stage"], error["size"]) == ("error", "batch", 1)
+    assert error["error"] == "RuntimeError: claude not found"
+
+    store = tmp_path / "phrases.jsonl"
+    p = ph.Phraser(store=store, runner=lambda prompt: '{"1": "listing the folder"}')
+    p.want("Bash", "Bash $ ls")
+    assert wait_for(lambda: p.lookup("Bash $ ls")[0])
+    (row,) = events_of(store)
+    assert row["p"] == "listing the folder" and isinstance(row["ts"], float)
+
+
 def test_a_reply_missing_a_call_keeps_the_first_answer_absent():
     p = ph.Phraser(runner=lambda prompt: "not json")
     assert p.phrase_batch([("Bash", "Bash $ ls")]) == [None]
@@ -104,7 +174,7 @@ def test_the_worker_batches_caches_and_persists(tmp_path, monkeypatch):
     assert len(calls) == 1
 
 
-def test_an_unreachable_model_leaves_the_kind_phrase_and_cools_down(monkeypatch):
+def test_an_unreachable_model_leaves_the_row_unphrased_and_cools_down(monkeypatch):
     monkeypatch.delenv(ph.ENV, raising=False)
     calls = []
 
@@ -127,7 +197,7 @@ def test_off_queues_nothing():
     assert not p.pending
 
 
-def test_the_read_route_sends_kind_phrases_then_the_models(console, monkeypatch):  # noqa: F811
+def test_the_read_route_sends_the_name_alone_then_the_models_phrase(console, monkeypatch):  # noqa: F811
     monkeypatch.delenv(ph.ENV, raising=False)
     model = ph.Phraser(runner=lambda prompt: json.dumps(
         {str(n): "running the tests" for n in numbered(prompt)}))
@@ -137,7 +207,7 @@ def test_the_read_route_sends_kind_phrases_then_the_models(console, monkeypatch)
     read = json.loads(raw)
     (bash,) = [it for it in read["items"] if it.get("kind") == "tool"]
     assert bash["label"] == "bash"
-    assert bash["phrase"] in ("running a command", "running the tests")
+    assert bash["phrase"] in ("", "running the tests")
     assert wait_for(lambda: model.lookup(bash["summary"])[0] == "running the tests")
     _, _, raw = console.request("GET", f"/api/read?index=0&since={read['seq']}"
                                        f"&pv={read['phrase_version']}")
@@ -146,3 +216,47 @@ def test_the_read_route_sends_kind_phrases_then_the_models(console, monkeypatch)
     _, _, raw = console.request("GET", f"/api/read?index=0&since={later['seq']}"
                                        f"&pv={later['phrase_version']}")
     assert json.loads(raw)["phrases"] == {}
+
+
+def test_a_call_with_a_description_shows_it_verbatim_and_is_never_queued(console, monkeypatch):  # noqa: F811
+    monkeypatch.delenv(ph.ENV, raising=False)
+    asked = []
+    model = ph.Phraser(runner=lambda prompt: asked.append(prompt) or "{}")
+    monkeypatch.setattr(server, "_PHRASER", model)
+    said = "Map roster windows to their tmux ids, then list every pane in the session"
+    console.append([user("go"), use("a", "Bash", command="tmux ls", description=said),
+                    result("a", "ok"),
+                    use("b", "Agent", prompt="look", description="Survey the hooks")])
+    # A Haiku phrase already cached for the same line does not stand in for it.
+    line = next(it["summary"] for it in console_items(console) if it.get("name") == "Bash")
+    model._publish([ph.key_of(line)], {0: "listing the sessions"})
+    bash, agent = [it for it in console_items(console) if it.get("kind") == "tool"]
+    assert (bash["label"], bash["phrase"]) == ("bash", said)
+    assert (agent["label"], agent["phrase"]) == ("agent", "Survey the hooks")
+    assert not model.pending
+    time.sleep(0.05)
+    assert asked == []
+
+
+def console_items(rig):
+    _, _, raw = rig.request("GET", "/api/read?index=0&since=0")
+    return json.loads(raw)["items"]
+
+
+def test_a_subagents_calls_are_never_queued(console, monkeypatch):  # noqa: F811
+    monkeypatch.delenv(ph.ENV, raising=False)
+    asked = []
+    model = ph.Phraser(runner=lambda prompt: asked.append(prompt) or "{}")
+    monkeypatch.setattr(server, "_PHRASER", model)
+    console.append([user("go"), {**use("a", "Bash", command="ls"), "isSidechain": True},
+                    {**result("a", "ok"), "isSidechain": True}])
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    (bash,) = [it for it in json.loads(raw)["items"] if it.get("kind") == "tool"]
+    assert bash["sidechain"] and bash["phrase"] == ""
+    assert not model.pending
+    time.sleep(0.05)
+    assert asked == []
+    # Control: the same call on the main thread is queued.
+    console.append([use("b", "Bash", command="ls -la"), result("b", "ok")])
+    console.request("GET", "/api/read?index=0&since=0")
+    assert wait_for(lambda: asked)

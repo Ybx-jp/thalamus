@@ -202,39 +202,75 @@ def phraser():
     if _PHRASER is None:
         from . import media, phrase
         off = os.environ.get(phrase.ENV, "").strip().lower() == "off"
-        _PHRASER = phrase.Phraser(store=None if off else media.STATE_DIR / "phrases.jsonl")
+        _PHRASER = phrase.Phraser(
+            store=None if off else media.STATE_DIR / "phrases.jsonl",
+            events=None if off else media.STATE_DIR / "phrase-events.jsonl")
     return _PHRASER
+
+
+def _sender_windows(cfg: Config) -> list[dict]:
+    return list_windows(cfg)
+
+
+def _name_senders(cfg: Config, wired: list[dict]) -> list[dict]:
+    """Name each message's sender by its roster window, from the pid Claude Code
+    verified for it: the window whose pane runs that process. Resolved at serve time,
+    since windows come and go; a sender outside the roster keeps the name it gave.
+
+    Copies the items it names rather than writing into the feed's own, which are shared
+    by every poll.
+    """
+    if not any(it.get("kind") == "message" for it in wired):
+        return wired
+    by_pid = {w.get("pane_pid"): w for w in _sender_windows(cfg) if w.get("pane_pid")}
+    out = []
+    for it in wired:
+        if it.get("kind") == "message":
+            w = by_pid.get(it.get("from_pid")) if it.get("from_pid") else None
+            it = {**it, "from_window": w["name"] if w else "",
+                  "from_index": w["index"] if w else None}
+        out.append(it)
+    return out
 
 
 def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> dict:
     """Give each served call its label and phrase; return the phrases that arrived for
     calls the client already holds, by item id, newer than `since_version`.
 
-    A call with no phrase yet gets its kind's ("running a command") and is queued for
-    the model. The phrase is a field the server composes, like the work line's words:
-    the client prints it.
+    A call whose input carries a `description` is phrased by it, verbatim, and never
+    queued. Any other call with no phrase yet is served with an empty one, so its row
+    is the tool's name alone until the model's arrives, and is queued for the model.
+    A call a subagent made is never queued: the one worker every window shares is spent
+    on the main thread. The phrase is a field the server composes, like the work line's
+    words: the client prints it.
     """
-    from .phrase import kind_phrase, label
+    from .phrase import label
     ph = phraser()
+
+    def wanted(it: dict) -> bool:
+        return (it.get("kind") == "tool" and not it.get("description")
+                and not it.get("sidechain"))
+
     # Queued in feed order, oldest first, so the phraser's newest-first batches start
     # at the bottom of the feed, where the reader is.
     for it in recent:
-        if it.get("kind") == "tool" and ph.lookup(it.get("summary") or "")[0] is None:
+        if wanted(it) and ph.lookup(it.get("summary") or "")[0] is None:
             ph.want(it["name"], it.get("summary") or "")
     sent = set()
     for it in wired:
         if it.get("kind") != "tool":
             continue
         sent.add(it["id"])
-        phrase, _ = ph.lookup(it.get("summary") or "")
+        phrase = it.get("description") or ph.lookup(it.get("summary") or "")[0]
         if phrase is None:
-            ph.want(it["name"], it.get("summary") or "")
-            phrase = kind_phrase(it["name"])
+            if wanted(it):
+                ph.want(it["name"], it.get("summary") or "")
+            phrase = ""
         it["label"] = label(it["name"])
         it["phrase"] = phrase
     later = {}
     for it in recent:
-        if it.get("kind") != "tool" or it["id"] in sent:
+        if it.get("kind") != "tool" or it.get("description") or it["id"] in sent:
             continue
         phrase, version = ph.lookup(it.get("summary") or "")
         if phrase is not None and version > since_version:
@@ -1228,13 +1264,19 @@ def alternate_screens(cfg: Config) -> set[int]:
     return out
 
 
-def _window_working(window: dict) -> bool:
-    """Whether the session in `window` says it is busy or blocked on the operator.
+def _window_working(window: dict, session_id: str) -> bool:
+    """Whether session `session_id`, running in `window`, says it is busy or blocked
+    on the operator.
 
     Read from its own descriptor through `attach_blocked`; a window whose status is out
     of reach is not called working, so a line never says "working" on no evidence.
+
+    The session id is an argument because `attach_blocked` keys the descriptor on it
+    and a `list_windows` row does not carry one: it is a ledger fact. The read view
+    already holds the id `read_feed` resolved, so it is handed over rather than joined
+    again, and a row without it would read as unobserved on every call.
     """
-    row = dict(window)
+    row = {**window, "session_id": session_id}
     try:
         attach_blocked([row])
     except Exception:  # noqa: BLE001 - a status read must never fail the read view
@@ -2837,7 +2879,7 @@ class Handler(BaseHTTPRequestHandler):
                 trailing = feed._last_run()
                 if trailing:
                     rids.add(trailing)
-                working = _window_working(window)
+                working = _window_working(window, feed.session_id)
                 runs = []
                 for rid in sorted(rids):
                     line = feed.run_line(rid)
@@ -2854,7 +2896,7 @@ class Handler(BaseHTTPRequestHandler):
                 # now or next time, never neither.
                 pv = query_int(q.get("pv", ["0"])[0], signed=False) or 0
                 phrase_version = phraser().version
-                wired = tr.wire(items)
+                wired = _name_senders(self.cfg, tr.wire(items))
                 phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
                 # The stretch after a prompt (or prose, or an answer) before any call
                 # comes back: a working session whose newest main-thread item is in no

@@ -234,7 +234,7 @@ async function showCall() {
   const row = st.nodes.get(id);
   if (row) row.classList.add("picked");
   sheet.querySelector(".cd-name").textContent = `${it.label || it.name}:`;
-  sheet.querySelector(".cd-phrase").textContent = it.phrase || it.summary || "";
+  sheet.querySelector(".cd-phrase").textContent = it.phrase || "";
   const status = sheet.querySelector(".cd-status");
   status.textContent = callStatusWord(it);
   status.className = "cd-status" + (it.status === "error" ? " failed" : it.status === "pending" ? " running" : "");
