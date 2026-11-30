@@ -130,7 +130,7 @@ def _isolate_reflex_channel(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_console_phrases(monkeypatch):
-    """Keep the console's call rows on their kind phrases for every test.
+    """Send no console call row to the model in any test.
 
     A console serving a read view asks Haiku, through the operator's own `claude -p`,
     to phrase each call it serves (`thalamus_console.phrase`). A test that serves one

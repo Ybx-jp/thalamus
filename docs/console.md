@@ -270,9 +270,32 @@ cell says, so reflowing a five-column table to 390px would keep every character 
 lose the arrangement that carried the meaning. A table is claimed only on a header
 row plus a delimiter row of matching width beneath it, which is why a lone `---`
 under a sentence is still a rule.
+Lists nest the way Claude Code draws them: an item indented to its parent's text is
+that parent's child, bullets and numbers nest inside each other, a numbered list keeps
+counting across a blank line and starts from the source's number, and text after a
+blank line at an item's text column is that item's second paragraph. Each level
+indents to its parent's text, and on a phone the indent stops growing at depth 3.
 Rendering escapes first and injects only its own tags, and link targets are held
 to http(s) and site-relative — transcript text is whatever a tool printed, not
 something the operator wrote.
+
+**Only what you wrote is drawn as yours.** Claude Code delivers several other kinds of
+text as a user turn, and each is drawn as what it is, where it lands, with no tag, id
+or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
+
+- A background command's or a monitor's notice is one line: a status word (`finished`,
+  `failed`, `stopped`, or `event` for a monitor), then the task's own description, with
+  `— exit N` when the exit code is not 0. Tap it for the exit code, output file and
+  task id.
+- A subagent's report is a card headed `report` and the Agent call's description,
+  held to five lines with `show all · N lines`, and `ran 2m 28s` from the agent's own
+  notice, which folds into the card and is never drawn alone.
+- Another session's message is the same card headed `from designer`, the sender's
+  roster window, read from the pid Claude Code verified for it, with its rule in that
+  window's hue. A sender outside the roster is named as it named itself.
+- A slash command or a `!` command is yours and is drawn in mono under your rule; its
+  output is a closed line, `output · N lines`. A paste inside your prompt is an inset
+  under your rule, held to four lines.
 
 **A question put to you renders open, not collapsed.** `AskUserQuestion` is the
 one tool call the reader must act on rather than watch, and unlike a permission
@@ -295,19 +318,26 @@ for its full input and result, a sheet on a phone that swipes to the run's next 
 the docked side panel on a desktop (↑ ↓, Esc).
 
 **A call row is in plain words.** Every call row in the read view says the tool's name
-and what the call does, `bash: running upload tests`, and the input itself is in the
-call's details. The name is in lowercase words (`SendMessage` is `send message`), an
-MCP call's is its server's (`penpot`), and the work line counts a tool with no kind
-word of its own by the same words. A picture a tool returns has no file name, so it
-is listed as `picture from claude-in-chrome`, with its size and dimensions read from
-its own bytes. The phrase is written by Haiku from the call's input (`phrase.py`):
-it starts with an -ing verb, runs to at most 28 characters, carries no code, and does
-not repeat the tool's name. A phrase that breaks a rule is asked for again once with
-the reason and then shown anyway. Until it arrives the row says what its kind of call
-does (`bash: running a command`), and that stays if the model cannot be reached. Only
-the calls a read view serves are phrased, in batches with one request in flight; each
-phrase is cached by the call's line in `~/.thalamus/console/phrases.jsonl`.
-`THALAMUS_CONSOLE_PHRASES=off` keeps every row on its kind phrase.
+and what the call does, `bash: Map roster windows to tmux ids`, and the input itself is
+in the call's details. The name is in lowercase words (`SendMessage` is
+`send message`), an MCP call's is its server's (`penpot`), and the work line counts a
+tool with no kind word of its own by the same words. A picture a tool returns has no
+file name, so it is listed as `picture from claude-in-chrome`, with its size and
+dimensions read from its own bytes. A call whose input carries a `description` (every
+Bash call, and Agent calls) shows it exactly as the agent wrote it, at any length, as
+soon as the call is served. Every other call's phrase is written by Haiku from its
+input (`phrase.py`): it starts with an -ing verb, runs to at most 28 characters,
+carries no code, and does not repeat the tool's name. A phrase that breaks a rule is
+asked for again once with the reason and then shown anyway. Until it arrives the row
+is the tool's name and its colon, `read:`, with nothing after it, and that stays if
+the model cannot be reached. Only the calls a read view serves are phrased, in batches
+with one request in flight, and a subagent's calls are not phrased at all. Each phrase
+is cached by the call's line, with the time it landed, in
+`~/.thalamus/console/phrases.jsonl`. The path is logged end to end in
+`~/.thalamus/console/phrase-events.jsonl`, one record per phrased call: when it was
+queued, when its batch started, the request time, whether it was retried and why,
+whether its phrase holds, and when it was published; every failure the worker caught
+is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the model.
 
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn

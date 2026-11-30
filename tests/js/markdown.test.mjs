@@ -22,6 +22,8 @@ const parts = [
   extractFunction("mdCells", src),
   extractFunction("mdTableAt", src),
   extractFunction("mdTable", src),
+  extractFunction("mdMarker", src),
+  extractFunction("mdListAt", src),
   extractFunction("mdBlocks", src),
   extractFunction("mdInline", src),
 ].join("\n");
@@ -107,5 +109,33 @@ lacks("html in a table cell is escaped",
   md("| a |\n| --- |\n| <img onerror=x> |"), "<img");
 check("a table row is not eaten by the list that precedes it",
   md("- bullet\n\n| a | b |\n| --- | --- |\n| 1 | 2 |").includes("<table"));
+
+suite("markdown — lists nested the way Claude Code draws them");
+contains("an item indented to its parent's text is its child",
+  md("- parent\n  - child\n  - child two\n- sibling"),
+  '<ul class="rd-list"><li>parent<ul class="rd-list"><li>child</li><li>child two</li></ul>' +
+  '</li><li>sibling</li></ul>');
+contains("bullets and numbers nest inside each other",
+  md("1. first\n   - a\n   - b\n2. second"),
+  '<ol class="rd-list"><li>first<ul class="rd-list"><li>a</li><li>b</li></ul></li>' +
+  '<li>second</li></ol>');
+contains("three levels",
+  md("- a\n  - b\n    - c"),
+  '<li>a<ul class="rd-list"><li>b<ul class="rd-list"><li>c</li></ul></li></ul></li>');
+contains("a numbered list keeps counting across a blank line",
+  md("1. one\n\n2. two\n\n3. three"),
+  '<ol class="rd-list"><li>one</li><li>two</li><li>three</li></ol>');
+contains("a numbered list starts from the source's number",
+  md("3. three\n4. four"), '<ol class="rd-list" start="3"><li>three</li><li>four</li></ol>');
+contains("text after a blank line at the item's column is its second paragraph",
+  md("1. first\n\n   more about first\n2. second"),
+  '<li>first<p class="rd-p">more about first</p></li><li>second</li>');
+contains("a list then prose after a blank line ends the list",
+  md("- a\n- b\n\nAfter."), '</ul><p class="rd-p">After.</p>');
+contains("a marker of the other kind at the same level starts a new list",
+  md("- a\n1. b"), '<ul class="rd-list"><li>a</li></ul><ol class="rd-list"><li>b</li></ol>');
+contains("a rule after a list is a rule", md("- a\n- - -"), '<hr class="rd-hr">');
+lacks("a child is not flattened into a sibling",
+  md("- parent\n  - child"), "<li>parent</li><li>child</li>");
 
 done();

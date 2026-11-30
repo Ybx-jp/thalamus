@@ -340,15 +340,15 @@ def test_a_message_sent_mid_turn_is_drawn_with_its_pictures(tmp_path):
     assert data == PNG and mime == "image/jpeg"
 
 
-def test_a_peer_request_starts_a_turn_without_being_drawn(tmp_path):
+def test_a_peer_request_starts_a_turn_and_is_drawn_as_a_message(tmp_path):
     feed = feed_of(tmp_path, [
         {"type": "user", "isMeta": True, "origin": {"kind": "peer", "name": "designer"},
          "message": {"content": "build the mockup"}},
         say("Built."),
     ])
     assert feed.turn == 1
-    assert [it["kind"] for it in feed.items] == ["prose"]
-    assert feed.items[0]["turn"] == 1
+    assert [it["kind"] for it in feed.items] == ["message", "prose"]
+    assert [it["turn"] for it in feed.items] == [1, 1]
 
 
 def test_a_file_named_twice_in_one_turn_is_drawn_once(tmp_path):
