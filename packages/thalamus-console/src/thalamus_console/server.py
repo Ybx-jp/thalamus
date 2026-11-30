@@ -190,6 +190,13 @@ READ_LOCK = threading.Lock()
 _LEDGER = None
 _FEEDS = None
 
+# Which process numbered the read view's items. A feed is parsed afresh by each
+# process, and a parser that changed between them numbers the same transcript
+# differently, so an item id and a `since` mark mean something only to the process
+# that issued them. Every /api/read response carries this; a page holding items from
+# another value drops them and cold-opens, as it does for a new session id (#473).
+READ_EPOCH = f"{os.getpid()}-{time.time_ns()}"
+
 # The read view's call rows in plain words (`phrase.py`): one cache and one worker for
 # the process, built on first use. A poll looks over this many of the feed's newest
 # items for phrases that arrived after the client's last poll.
@@ -2850,7 +2857,8 @@ class Handler(BaseHTTPRequestHandler):
             tr = transcript_module()
             if tr is None:
                 return self._send(200, {"available": False, "reason": "no-package",
-                                        "permission_mode_read": "no-package"})
+                                        "permission_mode_read": "no-package",
+                                        "epoch": READ_EPOCH})
             window, feed, reason = read_feed(self.cfg, index)
             if window is None:
                 return self._send(404, {"error": "no such window"})
@@ -2865,7 +2873,8 @@ class Handler(BaseHTTPRequestHandler):
                 # "no record exists", which is a claim about the session; what we
                 # have is a failure to read it, and that is what the field says.
                 return self._send(200, {"available": False, "reason": reason,
-                                        "permission_mode_read": reason})
+                                        "permission_mode_read": reason,
+                                        "epoch": READ_EPOCH})
             # `from` asks for every item from one id on, regardless of `since`: the
             # media list's "jump to turn" for a turn older than the cold-open tail.
             start = query_int(q.get("from", [""])[0], signed=False)
@@ -2881,6 +2890,7 @@ class Handler(BaseHTTPRequestHandler):
                     rids.add(trailing)
                 working = _window_working(window, feed.session_id)
                 runs = []
+                live_run = None
                 for rid in sorted(rids):
                     line = feed.run_line(rid)
                     if line is None:
@@ -2890,6 +2900,8 @@ class Handler(BaseHTTPRequestHandler):
                     # or the session reports itself busy or blocked.
                     line["live"] = bool(line.pop("trailing") and
                                         (line["open"] is not None or working))
+                    if line["live"]:
+                        live_run = line["id"]
                     runs.append(line)
                 # Calls in plain words. `pv` is the phrase version the client last
                 # saw; read before the scan, so a phrase landing during it is sent
@@ -2915,6 +2927,11 @@ class Handler(BaseHTTPRequestHandler):
                     "phrases": phrases,
                     "phrase_version": phrase_version,
                     "runs": runs,
+                    # The one run whose line may say "working". A run the next items
+                    # end is not resent, since none of its own items changed, so the
+                    # page closes any other run it still holds as live (#474).
+                    "live_run": live_run,
+                    "epoch": READ_EPOCH,
                     "waiting": waiting,
                     # The operator's prompts Claude Code holds until the turn takes
                     # them: text and the epoch second each was queued.

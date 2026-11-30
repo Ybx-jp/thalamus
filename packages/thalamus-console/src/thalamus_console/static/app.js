@@ -1057,12 +1057,16 @@ async function pollRead(idx) {
   // A recycle or a /clear mints a new session id and a new transcript. Everything
   // held for the old one is about a process that no longer exists — drop it and let
   // the next poll cold-open the replacement.
-  if (st.sid && d.session_id !== st.sid) {
+  // A console restart is the same break from the page's side: item ids and the `since`
+  // mark were issued by a process that no longer exists, and the new one numbers the
+  // transcript afresh, so the held drawings go too (#473).
+  if ((st.sid && d.session_id !== st.sid) || (st.epoch && d.epoch !== st.epoch)) {
     readState.delete(idx);
     readShownIdx = null;
     return;
   }
   st.sid = d.session_id;
+  st.epoch = d.epoch;
   st.mediaCount = d.media_count || 0;
   if (idx === activeIdx && typeof updateMediaButton === "function") updateMediaButton();
   if (st.suggestion !== (d.suggestion || "")) {
@@ -1092,6 +1096,11 @@ async function pollRead(idx) {
   st.pv = Math.max(st.pv || 0, d.phrase_version || 0);
   // What each run's work line says, composed on the server.
   for (const r of d.runs || []) st.runs.set(r.id, r);
+  // Only the run the server names may say "working". A run the newest items ended is
+  // not resent, so a copy held from when it was live is closed here (#474).
+  for (const [rid, line] of st.runs) {
+    if (line.live && rid !== d.live_run) st.runs.set(rid, { ...line, live: false });
+  }
   st.order.sort((a, b) => a - b);
   st.seq = Math.max(st.seq, d.seq || 0);
   // The newest item on the *main* thread, not simply the newest item. A subagent
