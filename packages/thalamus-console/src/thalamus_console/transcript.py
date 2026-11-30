@@ -43,7 +43,7 @@ from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from thalamus.harness.extraction import asked_questions, tool_use_line
+from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
@@ -64,11 +64,11 @@ RESULT_LINE_CAP = 40
 # The one-line trace of a result that rides along with the feed itself.
 PREVIEW_CAP = 160
 
-# `extraction.tool_use_line` clips commands at 300 chars, which is right for the
-# extractor model reading a digest and far too wide for a phone: a heredoc commit
-# renders as a paragraph where the reader wanted a chip. Clipped for display only,
-# leaving the shared helper's own cap alone.
-SUMMARY_CAP = 140
+# What a prompt Claude Code queues opens with when it is not the operator's: another
+# session's message, a background task's notice, a subagent's message (A0280,
+# cites-as-live). The queue mirror keeps the last QUEUE_CAP entries.
+HARNESS_PROMPT_TAGS = ("<cross-session-message", "<task-notification", "<agent-message")
+QUEUE_CAP = 50
 
 # Items delivered on a cold open. Everything older stays on the server.
 COLD_OPEN_ITEMS = 60
@@ -291,6 +291,35 @@ def resolve(pane_id: str, scope: str, cwd: str, pane_pid: int,
     return session_id, transcript_path(session_id, launch_cwd), launch_cwd
 
 
+def _fold(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def call_line(block: dict) -> str:
+    """A tool call as the read view's row says it: the name and the whole input.
+
+    The same shape as `extraction.tool_use_line`, which clips at 300 characters for
+    the extractor's digest. The read view cuts nothing (mockup "Console activity — the
+    work line", v2: long lines wrap), so this keeps every character and folds only
+    whitespace, newlines included, to single spaces; the call's details sheet shows the
+    input as written.
+    """
+    name = block.get("name", "?")
+    tool_input = block.get("input") or {}
+    for key in ("file_path", "notebook_path", "path", "pattern", "url"):
+        if tool_input.get(key):
+            return f"{name} {_fold(tool_input[key])}"
+    if tool_input.get("command"):
+        return f"{name} $ {_fold(tool_input['command'])}"
+    if tool_input.get("description"):
+        return f"{name} — {_fold(tool_input['description'])}"
+    asked = asked_questions(tool_input)
+    if asked:
+        more = f" (+{len(asked) - 1} more)" if len(asked) > 1 else ""
+        return f"{name} — {_fold(asked[0]['question'])}{more}"
+    return f"{name} {_fold(json.dumps(tool_input, default=str))}"
+
+
 def shorten(summary: str, cwd: str) -> str:
     """Drop the working directory from a tool summary.
 
@@ -374,13 +403,42 @@ class Feed:
     # Where each call's input sits in the transcript, read back only when the reader
     # opens that call: (byte offset of its record, index of its block).
     _call_input: dict = field(default_factory=dict)
+    # The newest record time seen, and the time of the last thing the reader reads
+    # (an operator turn, prose, a question's answer): a run's time counts from it.
+    _latest: float | None = None
+    _mark: float | None = None
+    # Claude Code's prompt queue, mirrored from its `queue-operation` records, every
+    # entry in order (A0280, cites-as-live): `queued` is the operator's still waiting.
+    _queue: list = field(default_factory=list)
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
         return _epoch(self._record_ts)
 
-    def _end_run(self) -> None:
+    def _end_run(self, mark: bool = False) -> None:
         self._run = None
+        if mark:
+            self._mark = self._latest
+
+    @property
+    def mark(self) -> float | None:
+        """When the last thing the reader reads was written (epoch seconds)."""
+        return self._mark
+
+    @property
+    def queued(self) -> list[dict]:
+        """The operator's prompts Claude Code holds while a turn runs, oldest first."""
+        return [{"text": e["text"], "since": e["since"]} for e in self._queue if e["human"]]
+
+    def _queue_op(self, record: dict) -> None:
+        mirror_queue(self._queue, record, self._now())
+
+    def last_main(self) -> dict | None:
+        """The newest item on the main thread."""
+        for item in reversed(self.items):
+            if not item.get("sidechain"):
+                return item
+        return None
 
     def _join_run(self, item: dict) -> None:
         """File a main-thread call or thinking item under the open run, opening one
@@ -390,7 +448,8 @@ class Feed:
         if self._run is None:
             self._run = self.next_run
             self.next_run += 1
-            self.runs[self._run] = {"id": self._run, "items": [], "seq": self.seq}
+            self.runs[self._run] = {"id": self._run, "items": [], "seq": self.seq,
+                                    "anchor": self._mark}
             # Bounded with the items: a run whose items have all scrolled out of the
             # deque is never drawn again.
             if len(self.runs) > MAX_ITEMS:
@@ -405,9 +464,11 @@ class Feed:
 
         `parts` are (count, word) pairs for at most LINE_KINDS kinds, in the order the
         kinds first appear; `more` counts the calls of every other kind; `failed`
-        counts calls that ended in an error. `start` and `end` bound the run's calls
-        (epoch seconds, `end` None while a call is open); `open` is the id of the call
-        open now, if any. Thinking is listed but never counted.
+        counts calls that ended in an error. `start` is when the thing before the run
+        was read (the prompt, the prose, the answer), or its first call's start when
+        that is unknown; `end` is its last call's end (epoch seconds, None while a call
+        is open); `open` is the id of the call open now, if any. Thinking is listed but
+        never counted.
         """
         run = self.runs.get(rid)
         if run is None:
@@ -429,7 +490,8 @@ class Feed:
             "parts": parts,
             "more": more,
             "failed": sum(1 for it in calls if it["status"] == "error"),
-            "start": min(starts) if starts else None,
+            "start": run.get("anchor") if run.get("anchor") is not None
+                     else (min(starts) if starts else None),
             "end": None if open_ else (max(ends) if ends else None),
             "open": open_[-1]["id"] if open_ else None,
             "trailing": rid == self._last_run(),
@@ -497,6 +559,7 @@ class Feed:
             self._floating, self._rendering, self._awaiting_source = [], [], []
             self._turn_paths = set()
             self.turn = 0
+            self._queue = []
         if size == self.offset:
             return
         try:
@@ -522,6 +585,9 @@ class Feed:
                 continue
             self._record_offset = at
             self._record_ts = (record.get("timestamp") or "") if isinstance(record, dict) else ""
+            now = self._now()
+            if now is not None and (self._latest is None or now > self._latest):
+                self._latest = now
             self._ingest(record)
 
     def _ingest(self, record: dict) -> None:
@@ -543,6 +609,9 @@ class Feed:
             return
         if kind == "attachment":
             self._queued_command(record)
+            return
+        if kind == "queue-operation":
+            self._queue_op(record)
             return
         if kind not in ("user", "assistant"):
             return
@@ -601,7 +670,7 @@ class Feed:
                 text = (block.get("text") or "").strip()
                 if text:
                     if not sidechain:
-                        self._end_run()
+                        self._end_run(mark=True)
                     item = self._emit({"kind": "prose", "text": text, "sidechain": sidechain,
                                        "turn": self.turn})
                     self._prose_media(item, text)
@@ -626,7 +695,7 @@ class Feed:
                 item = self._emit({
                     "kind": "tool",
                     "name": block.get("name") or "?",
-                    "summary": shorten(tool_use_line(block), self.cwd),
+                    "summary": shorten(call_line(block), self.cwd),
                     "status": "pending",
                     "ask": ask,
                     "result": "",
@@ -661,6 +730,8 @@ class Feed:
         item["truncated"] = truncated
         item["status"] = "error" if block.get("is_error") else "done"
         item["end"] = self._now()
+        if item.get("ask") and not item.get("sidechain"):
+            self._mark = self._latest      # the answer: the next run counts from it
         self._tool_result_media(item, block, index, full)
         self._touch(item)
         run = self.runs.get(item.get("run"))
@@ -776,7 +847,9 @@ class Feed:
         return bool(self.items) and item_id >= self.items[0]["id"]
 
     def _new_turn(self) -> None:
-        self._end_run()
+        # The mark is the newest record time, not this one's: a mid-turn prompt's
+        # attachment carries the time it was queued, and its `remove` the time it went in.
+        self._end_run(mark=True)
         self.turn += 1
         self._turn_paths = set()
         self._floating = []
@@ -1036,6 +1109,37 @@ class Feed:
         return None
 
 
+def mirror_queue(queue: list, record: dict, now: float | None) -> None:
+    """Apply one Claude Code `queue-operation` record to a mirror of its prompt queue
+    (A0280, cites-as-live).
+
+    Claude Code writes `enqueue` for every prompt it is given, taken at once or not,
+    then `dequeue` when a prompt is taken at a turn's end, `remove` with the prompt's
+    text when it is absorbed mid-turn (the `queued_command` attachment follows), and
+    `popAll` when the queue is pulled back into the input. Peer messages, task notices
+    and agent messages go through the same queue and open with their tags; they are
+    mirrored, so the order holds, but marked as not the operator's.
+    """
+    op = record.get("operation")
+    text = record.get("content")
+    if op == "enqueue":
+        text = text if isinstance(text, str) else ""
+        queue.append({"text": text.strip(), "since": now,
+                      "human": bool(text.strip()) and
+                      not text.lstrip().startswith(HARNESS_PROMPT_TAGS)})
+        del queue[:-QUEUE_CAP]
+    elif op == "dequeue":
+        if queue:
+            queue.pop(0)
+    elif op == "remove":
+        want = text.strip() if isinstance(text, str) else None
+        at = next((i for i, e in enumerate(queue) if e["text"] == want), 0)
+        if queue:
+            del queue[at]
+    elif op == "popAll":
+        queue.clear()
+
+
 def _epoch(ts: str) -> float | None:
     """An ISO-8601 transcript timestamp as epoch seconds, or None."""
     if not ts:
@@ -1087,9 +1191,6 @@ def wire(items: list[dict]) -> list[dict]:
         result = item.get("result") or ""
         shown = dict(item)
         shown.pop("result", None)
-        summary = shown.get("summary") or ""
-        if len(summary) > SUMMARY_CAP:
-            shown["summary"] = summary[:SUMMARY_CAP] + " …"
         shown["preview"] = " ".join(result.split())[:PREVIEW_CAP]
         shown["has_body"] = bool(result)
         if not shown.get("ask"):

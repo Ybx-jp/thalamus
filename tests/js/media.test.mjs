@@ -16,9 +16,9 @@ const src = fs.readFileSync(
   path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/media.js"), "utf8");
 
 const names = ["fmtSize", "fmtDuration", "fmtAgo", "missingWords", "mediaFacts", "mediaLayout",
-               "filterCounts", "groupMedia", "viewable"];
+               "filterCounts", "seqKey", "seqNum", "groupMedia", "viewable"];
 const filters = extractRegion("const MEDIA_FILTERS", "function filterCounts", src);
-const env = evaluate(filters + names.map((n) => extractFunction(n, src)).join("\n"), names, {});
+const env = evaluate(filters + names.map((n) => extractFunction(n, src)).join("\n") + "\nconst FOLD_AT = 4;", names, {});
 const { fmtSize, fmtDuration, fmtAgo, mediaFacts, mediaLayout, filterCounts, groupMedia, viewable } = env;
 
 const pic = (m, extra = {}) => ({ m, type: "picture", word: "picture", name: `p${m}.png`, state: "ok", size: 1000, turn: 1, item: 10, ...extra });
@@ -91,6 +91,33 @@ suite("the list");
   const turn2 = groups[1];
   check("a run of pictures from one item folds to one row", turn2.rows.length === 2 && turn2.rows[0].run.length === 31);
   check("a short run stays as rows", groupMedia([pic(1), pic(2)])[0].rows.every((r) => r.entry));
+  const unrelated = ["c-check.png", "phone-8.png", "read-me.png", "phone-9-queued.png",
+                     "desk.png", "phone-10-queued-goes-in.png"]
+    .map((name, i) => pic(60 - i, { name, turn: 29, item: 70 }));
+  check("six pictures from one item that are not a numbered sequence are six rows",
+        groupMedia(unrelated)[0].rows.length === 6 && groupMedia(unrelated)[0].rows.every((r) => r.entry));
+  const shots = Array.from({ length: 12 }, (_, i) => pic(90 - i, { name: `shot_${12 - i}.png`, item: 80 }));
+  check("shot_1 … shot_12 is a sequence and folds", groupMedia(shots)[0].rows.length === 1);
+  const split = [pic(6, { name: "frame-004.png" }), pic(5, { name: "frame-003.png" }),
+                 pic(4, { name: "cover.png" }), pic(3, { name: "frame-002.png" }), pic(2, { name: "frame-001.png" })];
+  const splitRows = groupMedia(split)[0].rows;
+  check("a sequence split by another picture still folds, and the other is a row",
+        splitRows.length === 2 && splitRows[0].run.length === 4 && splitRows[1].entry.name === "cover.png");
+  check("a folded row holds its pictures by number, lowest first",
+        splitRows[0].run.map((e) => e.name).join() === "frame-001.png,frame-002.png,frame-003.png,frame-004.png");
+  const inter = [];
+  for (let n = 4; n >= 1; n--) {
+    inter.push(pic(100 + 2 * n, { name: `shot-${n}-thumb.png`, item: 90 }), pic(99 + 2 * n, { name: `shot-${n}.png`, item: 90 }));
+  }
+  const interRows = groupMedia(inter)[0].rows;
+  check("interleaved sequences fold to a row each",
+        interRows.length === 2 && interRows.every((r) => r.run && r.run.length === 4) &&
+        interRows[0].run[0].name === "shot-1-thumb.png" && interRows[1].run[0].name === "shot-1.png");
+  const gap = [10, 7, 3, 1].map((n, i) => pic(50 - i, { name: `f${n}.png` }));
+  check("a gap in the numbering does not split a sequence", groupMedia(gap)[0].rows.length === 1);
+  const twoItems = [pic(9, { name: "a1.png", item: 1 }), pic(8, { name: "a2.png", item: 1 }),
+                    pic(7, { name: "a3.png", item: 2 }), pic(6, { name: "a4.png", item: 2 })];
+  check("a pattern is gathered within one item only", groupMedia(twoItems)[0].rows.every((r) => r.entry));
   const counts = filterCounts(items);
   check("filter counts", counts.all === 34 && counts.pictures === 32 && counts.documents === 1 && counts.links === 1);
   const av = filterCounts([{ type: "video" }, { type: "audio" }, { type: "audio" }]);

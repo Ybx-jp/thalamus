@@ -190,6 +190,57 @@ READ_LOCK = threading.Lock()
 _LEDGER = None
 _FEEDS = None
 
+# The read view's call rows in plain words (`phrase.py`): one cache and one worker for
+# the process, built on first use. A poll looks over this many of the feed's newest
+# items for phrases that arrived after the client's last poll.
+_PHRASER = None
+PHRASE_SCAN = 200
+
+
+def phraser():
+    global _PHRASER
+    if _PHRASER is None:
+        from . import media, phrase
+        off = os.environ.get(phrase.ENV, "").strip().lower() == "off"
+        _PHRASER = phrase.Phraser(store=None if off else media.STATE_DIR / "phrases.jsonl")
+    return _PHRASER
+
+
+def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> dict:
+    """Give each served call its label and phrase; return the phrases that arrived for
+    calls the client already holds, by item id, newer than `since_version`.
+
+    A call with no phrase yet gets its kind's ("running a command") and is queued for
+    the model. The phrase is a field the server composes, like the work line's words:
+    the client prints it.
+    """
+    from .phrase import kind_phrase, label
+    ph = phraser()
+    # Queued in feed order, oldest first, so the phraser's newest-first batches start
+    # at the bottom of the feed, where the reader is.
+    for it in recent:
+        if it.get("kind") == "tool" and ph.lookup(it.get("summary") or "")[0] is None:
+            ph.want(it["name"], it.get("summary") or "")
+    sent = set()
+    for it in wired:
+        if it.get("kind") != "tool":
+            continue
+        sent.add(it["id"])
+        phrase, _ = ph.lookup(it.get("summary") or "")
+        if phrase is None:
+            ph.want(it["name"], it.get("summary") or "")
+            phrase = kind_phrase(it["name"])
+        it["label"] = label(it["name"])
+        it["phrase"] = phrase
+    later = {}
+    for it in recent:
+        if it.get("kind") != "tool" or it["id"] in sent:
+            continue
+        phrase, version = ph.lookup(it.get("summary") or "")
+        if phrase is not None and version > since_version:
+            later[it["id"]] = phrase
+    return later
+
 
 # A session's page runs its own scripts — a storyboard that pages through frames needs
 # them — under an opaque origin: no `allow-same-origin`, so nothing it runs can read the
@@ -2798,12 +2849,34 @@ class Handler(BaseHTTPRequestHandler):
                     line["live"] = bool(line.pop("trailing") and
                                         (line["open"] is not None or working))
                     runs.append(line)
+                # Calls in plain words. `pv` is the phrase version the client last
+                # saw; read before the scan, so a phrase landing during it is sent
+                # now or next time, never neither.
+                pv = query_int(q.get("pv", ["0"])[0], signed=False) or 0
+                phrase_version = phraser().version
+                wired = tr.wire(items)
+                phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                # The stretch after a prompt (or prose, or an answer) before any call
+                # comes back: a working session whose newest main-thread item is in no
+                # run holds a live line under it, timed from that item. Not under a
+                # question still open: that session is waiting on the reader.
+                last = feed.last_main()
+                waiting = None
+                if (working and last is not None and last.get("run") is None
+                        and not (last["kind"] == "tool" and last.get("status") == "pending")):
+                    waiting = {"after": last["id"], "start": feed.mark}
                 return self._send(200, {
                     "available": True,
                     "session_id": feed.session_id,
                     "seq": feed.seq,
-                    "items": tr.wire(items),
+                    "items": wired,
+                    "phrases": phrases,
+                    "phrase_version": phrase_version,
                     "runs": runs,
+                    "waiting": waiting,
+                    # The operator's prompts Claude Code holds until the turn takes
+                    # them: text and the epoch second each was queued.
+                    "queued": feed.queued,
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,

@@ -291,7 +291,41 @@ time and a second row naming the call open now, which adds `open 1m 12s` once th
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
 for its full input and result, a sheet on a phone that swipes to the run's next call,
-the docked side panel on a desktop (↑ ↓, Esc). A question is never folded, and media a
+the docked side panel on a desktop (↑ ↓, Esc).
+
+**A call row is in plain words.** Every call row in the read view says the tool's name
+and what the call does, `bash: running upload tests`, and the input itself is in the
+call's details. The phrase is written by Haiku from the call's input (`phrase.py`):
+it starts with an -ing verb, runs to at most 28 characters, carries no code, and does
+not repeat the tool's name. A phrase that breaks a rule is asked for again once with
+the reason and then shown anyway. Until it arrives the row says what its kind of call
+does (`bash: running a command`), and that stays if the model cannot be reached. Only
+the calls a read view serves are phrased, in batches with one request in flight; each
+phrase is cached by the call's line in `~/.thalamus/console/phrases.jsonl`.
+`THALAMUS_CONSOLE_PHRASES=off` keeps every row on its kind phrase.
+
+**After you send.** A prompt sent from the read view shows at the bottom of the feed
+at once, as it will look once the transcript has it, and the transcript's turn
+replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
+empty composer. One that neither lands nor queues within 20 seconds (a slash command)
+is taken down. While the session works and nothing has come back after the prompt (or
+after prose, or after an answered question), a bare live line holds the place:
+`working`, a time counting from that item, the pending dot, no count and no tap. The
+first call fills that line in, and a run's time counts from the thing before it, not
+from its first call. A live run is drawn as a line from its first call; a finished run
+of one call goes back to a row. A prompt sent while the session works is one Claude
+Code holds until the turn takes it. The console mirrors Claude Code's queue records,
+in which a prompt is held between its enqueue and the dequeue, remove or popAll that
+takes it, and shows the operator's held prompts under everything with a faint rule and
+`queued · 4s`.<!-- (A0280, cites-as-live) --> When the session takes one mid-turn, it
+lands where the transcript puts it, after the call it waited for, and the run splits
+there.
+
+Nothing in a line is cut short. A phrase too long for the row wraps under the tool's
+name while the time and dot hold the first line's right end. The line's own words wrap
+between counts, never inside one. A thinking row shows the whole thought with its line
+breaks. A word wider than the row, such as a path or a URL, breaks inside itself. A
+question is never folded, and media a
 run made stays under its line folded or not. The server groups the runs and composes
 every word of the line; the client prints it. A subagent's calls are not in the
 session's transcript (each subagent writes its own file), so the Agent call is one
@@ -343,7 +377,11 @@ they are. Directory listings are not media: only a command shaped like a produce
 
 **`media N` in the header opens the session's media list**, newest first and grouped
 by turn, with filters by kind and a "jump to turn" on each group. On a phone it is a
-sheet over the feed; on a desktop it docks as a 400 px panel beside it.
+sheet over the feed; on a desktop it docks as a 400 px panel beside it. A numbered
+sequence (four or more pictures from one item whose names differ only in a run of
+digits, such as a render's `frame-001` … `frame-031`) folds to one row with a stacked
+thumbnail and its count; tapping it opens the viewer on the first and swipes through
+the rest. Any other pictures are a row each, however many came from one item.
 
 **One viewer opens everything the app can show**: pictures with pinch-zoom and a swipe
 to the next one, video and audio in the device's own player, a PDF as page images on a

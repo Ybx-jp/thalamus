@@ -126,3 +126,15 @@ def _isolate_reflex_channel(monkeypatch):
     """
     for name in ("THALAMUS_REFLEX_CHANNEL", "THALAMUS_REFLEX_MODEL"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_console_phrases(monkeypatch):
+    """Keep the console's call rows on their kind phrases for every test.
+
+    A console serving a read view asks Haiku, through the operator's own `claude -p`,
+    to phrase each call it serves (`thalamus_console.phrase`). A test that serves one
+    would otherwise spend his quota and read his phrase cache. A test of the phraser
+    builds its own with a fake model and unsets this.
+    """
+    monkeypatch.setenv("THALAMUS_CONSOLE_PHRASES", "off")

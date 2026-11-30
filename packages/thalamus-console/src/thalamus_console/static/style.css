@@ -452,7 +452,11 @@ body[data-view="session"] .build-bar { display: none; }
   padding: .1rem 0 .1rem .6rem;
   color: var(--muted);
 }
-/* A tool call: one line, tappable, never a wall of diff. */
+/* A tool call: the tool's name, then what the call does in plain words (mockup
+   "Console activity — the work line", v4). Nothing is cut: `.rd-text` holds both as
+   one wrapping text, so a long phrase's next lines start under the name, and the time
+   and dot are flex items aligned to its first line's baseline, holding the right end
+   while the text wraps in the space left of them. */
 .rd-tool .rd-head, .rd-thinking .rd-head {
   display: flex;
   align-items: baseline;
@@ -463,18 +467,19 @@ body[data-view="session"] .build-bar { display: none; }
   cursor: pointer;
   padding: .12rem 0;
 }
+.rd-thinking .rd-head { cursor: default; }
+/* Breaks at spaces; a word wider than the line (a path, a URL) breaks inside itself. */
+.rd-text { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+/* A thought keeps its own line breaks; a call's input has its newlines folded by the
+   server, and its details sheet shows it as written. */
+.rd-thinking .rd-sum { white-space: pre-line; }
 /* No `opacity`: this nests inside `.rd-thinking` and `.rd-side`, and opacity on a
    container multiplies with opacity on its descendants. A subagent thinking block
    compounded .72 x .7 x .85 and painted the word `thinking` at 2.15:1. */
-.rd-name { color: var(--chan); flex: 0 0 auto; }
-.rd-sum {
-  color: var(--muted);
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.rd-name { color: var(--chan); }
+.rd-sum { color: var(--muted); }
+/* The phrase is words, not code: the UI sans at 13 px of the default 15. */
+.rd-phrase { font-family: var(--ui); font-size: calc(var(--read-size) - 2px); color: var(--muted); }
 .rd-dot {
   flex: 0 0 auto;
   width: 6px; height: 6px;
@@ -1653,6 +1658,15 @@ body[data-view="roster"] #media-btn { display: none; }
   display: flex; align-items: center; justify-content: center; box-sizing: border-box;
 }
 .md-icon img { width: 100%; height: 100%; object-fit: cover; }
+/* A folded sequence: two tiles offset behind its thumbnail. */
+.md-stack { position: relative; flex: 0 0 auto; margin: 0 6px 6px 0; }
+.md-stack::before, .md-stack::after {
+  content: ""; position: absolute; width: 40px; height: 40px; box-sizing: border-box;
+  border-radius: 6px; border: 1px solid var(--hair); background: var(--panel-hi);
+}
+.md-stack::after { left: 6px; top: 6px; }
+.md-stack::before { left: 3px; top: 3px; z-index: 1; }
+.md-stack > .md-icon { position: relative; z-index: 2; }
 .md-icon-word { font-family: var(--mono); font-size: .58rem; color: var(--muted); }
 .md-row:disabled .md-icon { background: transparent; }
 .md-text { display: flex; flex-direction: column; gap: .12rem; min-width: 0; }
@@ -1811,13 +1825,18 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .wl.single > .wl-head, .wl.single > .wl-now { display: none; }
 .wl-head {
   appearance: none; background: none; border: 0; color: inherit; cursor: pointer;
-  width: 100%; display: flex; align-items: center; gap: .45rem; text-align: left;
-  min-height: 32px; padding: 0;
+  width: 100%; display: flex; align-items: baseline; gap: .45rem; text-align: left;
+  /* Baseline, so the time and dot stay on the first line when the words wrap; the
+     padding centres a one-line head in its 32 px at any reading size. */
+  min-height: 32px; padding: max(0px, calc((32px - 1lh) / 2)) 0; box-sizing: border-box;
   font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
 }
 .wl-chev { color: var(--muted); flex: 0 0 auto; transition: transform .12s; display: inline-block; }
 .wl.open .wl-chev { transform: rotate(90deg); }
-.wl-words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The words wrap, between counts only: each count is a no-wrap `.wl-part`, and the
+   time and dot hold the first line's right end. */
+.wl-words { flex: 1 1 auto; min-width: 0; }
+.wl-part { white-space: nowrap; }
 .wl-n { color: var(--ink); }
 .wl-w, .wl-sep { color: var(--muted); }
 .wl-failed { color: var(--danger-text); }
@@ -1826,7 +1845,9 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .wl.live .wl-time { color: var(--pending); }
 /* The call open now, under a live line, and how long it has been open. */
 .wl-now {
-  display: flex; align-items: baseline; gap: .4rem; padding: 0 0 .3rem 1.05rem;
+  /* The right padding is the head's dot and gap, so "open 1m 12s" ends where the
+     line's time does. */
+  display: flex; align-items: baseline; gap: .4rem; padding: 0 calc(6px + .45rem) .3rem 1.05rem;
   font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
 }
 .wl-now[hidden] { display: none; }
@@ -1852,8 +1873,9 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .calls[hidden] { display: none; }
 .cd-top { display: flex; align-items: flex-start; gap: .6rem; border-bottom: 1px solid var(--hair); padding-bottom: .55rem; }
 .cd-titles { flex: 1 1 auto; min-width: 0; }
-.cd-title { font-family: var(--ui); font-size: .95rem; color: var(--muted); }
-.cd-name { font-family: var(--mono); color: var(--chan); font-size: 1.05rem; }
+.cd-title { font-family: var(--ui); font-size: 15px; color: var(--ink); }
+.cd-name { font-family: var(--mono); color: var(--chan); font-size: 15px; }
+.cd-meta { font-family: var(--mono); font-size: .8rem; color: var(--muted); margin-top: .15rem; }
 .cd-status.failed { color: var(--danger-text); }
 .cd-status.running { color: var(--pending); }
 .cd-run { font-family: var(--ui); font-size: .72rem; color: var(--faint); margin-top: .2rem; }
@@ -1888,3 +1910,16 @@ body.desktop .cd-keys { display: inline; font-family: var(--mono); font-size: .6
 body.desktop.calls-open #screen-wrap,
 body.desktop.calls-open #smark,
 body.desktop.calls-open #composer { margin-right: 400px; }
+
+/* ---- After you send (mockup "Console activity — the work line", v5) ----
+   A live line with no call yet holds the place after a prompt: no chevron, no count,
+   no tap. A prompt Claude Code is holding waits under it with a faint rule and how
+   long it has waited; one this device just sent shows as it will once it lands. */
+.wl.bare .wl-chev { display: none; }
+.wl.bare > .wl-head { cursor: default; }
+.rd-tail { display: flex; flex-direction: column; gap: inherit; }
+.rd-tail:empty { display: none; }
+.rd-queued { border-left-color: var(--faint); display: flex; align-items: baseline; gap: .6rem; }
+.rd-qbody { flex: 1 1 auto; min-width: 0; }
+.rd-qtime { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.rd-notsent { font-family: var(--mono); font-size: 11px; color: var(--danger-text); margin-top: .2rem; }

@@ -66,10 +66,12 @@ function workLineFor(idx, st, rid) {
   el.innerHTML =
     `<button type="button" class="wl-head"><span class="wl-chev" aria-hidden="true">›</span>` +
     `<span class="wl-words"></span><span class="wl-time"></span><span class="rd-dot"></span></button>` +
-    `<div class="wl-now" hidden><span class="rd-name"></span><span class="rd-sum"></span>` +
-    `<span class="wl-open"></span></div><div class="wl-list"></div>`;
+    `<div class="wl-now" hidden><span class="rd-text"><span class="rd-name"></span> ` +
+    `<span class="rd-phrase"></span></span><span class="wl-open"></span></div>` +
+    `<div class="wl-list"></div>`;
   const head = el.querySelector(".wl-head");
   head.addEventListener("click", () => {
+    if (el.classList.contains("bare")) return;
     if (!st.openRuns) st.openRuns = new Set();
     if (st.openRuns.has(rid)) st.openRuns.delete(rid); else st.openRuns.add(rid);
     el.classList.toggle("open", st.openRuns.has(rid));
@@ -83,17 +85,35 @@ function workLineFor(idx, st, rid) {
 function renderWorkLine(st, wl) {
   const line = st.runs && st.runs.get(wl.rid);
   if (!line) return;
-  // One call is today's row; the line appears from the second.
-  wl.el.classList.toggle("single", line.calls < 2);
+  // One call is today's row; the line appears from the second, or from the first
+  // while the run is live, so the line that held the place after a prompt fills in
+  // rather than giving way to a row. With no call yet it is bare: no chevron, no count.
+  wl.el.classList.toggle("single", line.calls < 2 && !line.live);
+  wl.el.classList.toggle("bare", line.calls === 0);
   wl.el.classList.toggle("live", !!line.live);
   wl.el.classList.toggle("open", !!(st.openRuns && st.openRuns.has(wl.rid)));
   const words = wl.el.querySelector(".wl-words");
   words.textContent = "";
+  // The words wrap between counts and never inside one: each count ("3 reads",
+  // "1 failed") is a no-wrap group, and the separator's leading space is
+  // non-breaking so a wrapped line never starts with "·".
+  let group = null;
   for (const w of lineWords(line)) {
     const span = document.createElement("span");
     span.className = w.cls;
+    if (w.cls === "wl-sep") {
+      span.textContent = w.text.replace(/^ /, " ");
+      words.appendChild(span);
+      group = null;
+      continue;
+    }
     span.textContent = w.text;
-    words.appendChild(span);
+    if (!group) {
+      group = document.createElement("span");
+      group.className = "wl-part";
+      words.appendChild(group);
+    }
+    group.appendChild(span);
   }
   const time = wl.el.querySelector(".wl-time");
   time.dataset.start = line.start != null ? String(line.start) : "";
@@ -104,9 +124,7 @@ function renderWorkLine(st, wl) {
   const open = line.live && line.open != null ? st.items.get(line.open) : null;
   now.hidden = !open;
   if (open) {
-    now.querySelector(".rd-name").textContent = open.name;
-    now.querySelector(".rd-sum").textContent =
-      open.summary.startsWith(open.name) ? open.summary.slice(open.name.length).trim() : open.summary;
+    setCallWords(now, open);
     now.querySelector(".wl-open").dataset.start = open.start != null ? String(open.start) : "";
   }
   tickWorkTimes(wl.el);
@@ -128,6 +146,10 @@ function tickWorkTimes(root) {
   for (const t of root.querySelectorAll(".rd-time[data-live]")) {
     const start = parseFloat(t.dataset.start);
     t.textContent = Number.isFinite(start) && now - start >= 1 ? fmtSpan(now - start) : "";
+  }
+  for (const t of root.querySelectorAll(".rd-qtime")) {
+    const since = parseFloat(t.dataset.since);
+    t.textContent = Number.isFinite(since) ? `queued · ${fmtSpan(now - since)}` : "queued";
   }
 }
 setInterval(() => { if (typeof els !== "undefined" && !els.read.hidden) tickWorkTimes(els.read); }, 1000);
@@ -211,7 +233,8 @@ async function showCall() {
   for (const r of document.querySelectorAll(".rd.picked")) r.classList.remove("picked");
   const row = st.nodes.get(id);
   if (row) row.classList.add("picked");
-  sheet.querySelector(".cd-name").textContent = it.name;
+  sheet.querySelector(".cd-name").textContent = `${it.label || it.name}:`;
+  sheet.querySelector(".cd-phrase").textContent = it.phrase || it.summary || "";
   const status = sheet.querySelector(".cd-status");
   status.textContent = callStatusWord(it);
   status.className = "cd-status" + (it.status === "error" ? " failed" : it.status === "pending" ? " running" : "");
@@ -252,7 +275,8 @@ function callsSheet() {
   sheet.setAttribute("aria-label", "Call details");
   sheet.innerHTML =
     `<div class="cd-top"><div class="cd-titles"><div class="cd-title"><span class="cd-name"></span> ` +
-    `<span class="cd-status"></span><span class="cd-facts"></span></div><div class="cd-run"></div></div>` +
+    `<span class="cd-phrase"></span></div><div class="cd-meta"><span class="cd-status"></span>` +
+    `<span class="cd-facts"></span></div><div class="cd-run"></div></div>` +
     `<button type="button" class="cd-x" aria-label="Close the call">✕</button></div>` +
     `<div class="cd-body"><div class="cd-label cd-input-label">input</div><pre class="cd-pre cd-input"></pre>` +
     `<div class="cd-label">output</div><pre class="cd-pre cd-output"></pre></div>` +
@@ -283,3 +307,83 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.key === "ArrowDown") { ev.preventDefault(); ev.stopImmediatePropagation(); stepCall(1); }
   else if (ev.key === "ArrowUp") { ev.preventDefault(); ev.stopImmediatePropagation(); stepCall(-1); }
 }, true);
+
+// ---- after you send (mockup "Console activity — the work line", v5) ----
+//
+// The bottom of the feed, below every item: the live line holding the place after a
+// prompt while nothing has come back (`waiting`, from the server), the operator's
+// prompts Claude Code is holding (`queued`, from its queue records), and the prompts
+// this device just sent that the transcript does not show yet (`echoes`, local).
+
+// How long an echo with no match waits before it is taken down. A prompt shows up as
+// a turn or as queued within a poll or two; one that never does (a slash command)
+// is not left on screen.
+const ECHO_TTL_S = 20;
+
+function normText(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
+
+// Echoes the transcript now shows, as a turn or as queued, are dropped; so are stale
+// ones that never matched. A failed send stays until the reader sends again.
+function settleEchoes(st, newTurns) {
+  if (!st.echoes || !st.echoes.length) return;
+  const now = Date.now() / 1000;
+  const queued = (st.queued || []).map((q) => normText(q.text));
+  const turns = newTurns.map((t) => normText(t));
+  st.echoes = st.echoes.filter((e) => {
+    if (e.failed) return true;
+    const t = normText(e.text);
+    const hit = turns.findIndex((u) => t && u.includes(t));
+    if (hit >= 0) { turns.splice(hit, 1); return false; }
+    if (queued.includes(t)) return false;
+    return now - e.at < ECHO_TTL_S;
+  });
+}
+
+function renderTail(st) {
+  let tail = st.tailEl;
+  if (!tail) {
+    tail = st.tailEl = document.createElement("div");
+    tail.className = "rd-tail";
+  }
+  if (tail !== els.read.lastElementChild) els.read.appendChild(tail);
+  const sig = JSON.stringify([st.waiting, st.queued, (st.echoes || []).map((e) => [e.text, e.failed])]);
+  if (tail.dataset.sig === sig) return;
+  tail.dataset.sig = sig;
+  tail.textContent = "";
+  if (st.waiting) {
+    const wl = document.createElement("div");
+    wl.className = "wl live bare";
+    wl.innerHTML =
+      `<div class="wl-head"><span class="wl-words"><span class="wl-part">` +
+      `<span class="wl-working">working</span></span></span>` +
+      `<span class="wl-time"></span><span class="rd-dot pending"></span></div>`;
+    wl.querySelector(".wl-time").dataset.start =
+      st.waiting.start != null ? String(st.waiting.start) : String(Date.now() / 1000);
+    tail.appendChild(wl);
+  }
+  for (const q of st.queued || []) {
+    const el = document.createElement("div");
+    el.className = "rd rd-user rd-queued";
+    const body = document.createElement("div");
+    body.className = "rd-qbody";
+    body.innerHTML = renderMarkdown(q.text);
+    const time = document.createElement("span");
+    time.className = "rd-qtime";
+    if (q.since != null) time.dataset.since = String(q.since);
+    el.append(body, time);
+    tail.appendChild(el);
+  }
+  for (const e of st.echoes || []) {
+    const el = document.createElement("div");
+    el.className = "rd rd-user rd-local" + (e.failed ? " failed" : "");
+    el.innerHTML = renderMarkdown(e.text);
+    if (e.failed) {
+      const note = document.createElement("div");
+      note.className = "rd-notsent";
+      note.textContent = "not sent";
+      el.appendChild(note);
+    }
+    tail.appendChild(el);
+  }
+  tickWorkTimes(tail);
+}
