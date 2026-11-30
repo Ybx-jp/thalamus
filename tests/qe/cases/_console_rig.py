@@ -130,6 +130,8 @@ class Rig:
     # running in the suite's own environment would find the operator's real `claude`
     # (or, on CI, nothing — the window dies) instead of the rig's stand-in.
     env: dict[str, str] = field(default_factory=dict)
+    # The console's own argv, kept so `restart` runs the same command again.
+    argv: list[str] = field(default_factory=list)
 
     @property
     def base(self) -> str:
@@ -189,6 +191,29 @@ class Rig:
 
     def alive(self) -> bool:
         return self.proc.poll() is None
+
+    def restart(self, *, console_src: Path | None = None, timeout: float = 30.0) -> None:
+        """Stop the console and start it again on the same port, HOME and tmux server.
+
+        What a deploy does to a phone that keeps the page open: the process goes, a new
+        one answers on the same address, and the page's next poll reaches it with
+        whatever it already holds. `console_src` serves the new process from another
+        `thalamus_console` tree (a `packages/thalamus-console/src` shape), the way a
+        deploy brings a changed parser; omitted, it is the tree the rig started with.
+        The tmux server is a daemon in its own session, so stopping the console's
+        process group leaves every window standing.
+        """
+        _stop(self.proc)
+        env = dict(self.env)
+        if console_src is not None:
+            if not (console_src / "thalamus_console" / "server.py").is_file():
+                raise RigFailed(f"{console_src} has no thalamus_console/server.py")
+            env["PYTHONPATH"] = str(console_src)
+        with open(self.log, "ab") as fh:
+            self.proc = subprocess.Popen(self.argv, env=env, stdout=fh,
+                                         stderr=subprocess.STDOUT, cwd=str(self.root),
+                                         start_new_session=True)
+        _await_up(self, timeout)
 
     def log_tail(self, n: int = 2000) -> str:
         try:
@@ -296,6 +321,38 @@ def dead_port() -> int:
     return _free_port()
 
 
+def _stop(proc: subprocess.Popen) -> None:
+    with contextlib.suppress(Exception):
+        os.killpg(proc.pid, signal.SIGTERM)
+    with contextlib.suppress(Exception):
+        proc.wait(timeout=5)
+    with contextlib.suppress(Exception):
+        os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(Exception):
+        proc.wait(timeout=5)
+
+
+def _await_up(rig: Rig, timeout: float) -> None:
+    """Wait for the console to answer, then check it drives the rig's tmux server."""
+    deadline = time.monotonic() + timeout
+    while True:
+        if not rig.alive():
+            raise RigFailed(f"console exited {rig.proc.returncode}: {rig.log_tail()}")
+        try:
+            if rig.get("/api/build", timeout=2).status == 200:
+                break
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            pass
+        if time.monotonic() > deadline:
+            raise RigFailed(f"console did not answer in {timeout}s: {rig.log_tail()}")
+        time.sleep(0.2)
+    # The containment's positive control, read off the surface.
+    served = rig.get("/api/panes").json().get("tmux_socket")
+    if served != rig.socket:
+        raise RigFailed(f"console reports tmux socket {served!r}, rig set {rig.socket!r} — "
+                        f"refusing to drive a server this rig did not scope")
+
+
 @contextlib.contextmanager
 def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
                 extra_args: tuple[str, ...] = (), env: dict[str, str] | None = None,
@@ -344,33 +401,12 @@ def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
         proc = subprocess.Popen(argv, env=child_env, stdout=fh, stderr=subprocess.STDOUT,
                                 cwd=str(root), start_new_session=True)
     rig = Rig(root=root, home=home, projects=projects, socket=sock, session=session,
-              port=port, proc=proc, log=log, repos=made, env=child_env)
+              port=port, proc=proc, log=log, repos=made, env=child_env, argv=argv)
     try:
-        deadline = time.monotonic() + start_timeout
-        while True:
-            if not rig.alive():
-                raise RigFailed(f"console exited {proc.returncode}: {rig.log_tail()}")
-            try:
-                if rig.get("/api/build", timeout=2).status == 200:
-                    break
-            except (urllib.error.URLError, ConnectionError, TimeoutError):
-                pass
-            if time.monotonic() > deadline:
-                raise RigFailed(f"console did not answer in {start_timeout}s: "
-                                f"{rig.log_tail()}")
-            time.sleep(0.2)
-        # The containment's positive control, read off the surface.
-        served = rig.get("/api/panes").json().get("tmux_socket")
-        if served != sock:
-            raise RigFailed(f"console reports tmux socket {served!r}, rig set {sock!r} — "
-                            f"refusing to drive a server this rig did not scope")
+        _await_up(rig, start_timeout)
         yield rig
     finally:
-        with contextlib.suppress(Exception):
-            os.killpg(proc.pid, signal.SIGTERM)
-        with contextlib.suppress(Exception):
-            proc.wait(timeout=5)
-        with contextlib.suppress(Exception):
-            os.killpg(proc.pid, signal.SIGKILL)
+        # `rig.proc`, not `proc`: a case that restarted the console holds a newer one.
+        _stop(rig.proc)
         subprocess.run(["tmux", "-L", sock, "kill-server"], capture_output=True)
         shutil.rmtree(root, ignore_errors=True)
