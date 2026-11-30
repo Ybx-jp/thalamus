@@ -51,7 +51,7 @@ never drew one judges nothing. After the append, `/api/read?since=0` reports the
 run not live, so a red is what the page kept, not what the server says.
 
 *Shown capable of going red:* both are red on the tree they were written against
-(origin/master 2510657).
+(origin/master 2510657), and pass on the fix (a1a575d, #477).
 """
 
 from __future__ import annotations
@@ -326,6 +326,7 @@ RESTART = Case(
             "shows each transcript line once, in the new process's drawing",
     run=_restart_case,
     issue=473,
+    fixed=True,
 )
 
 WORKING = Case(
@@ -337,6 +338,7 @@ WORKING = Case(
             "one line says it, and none once the session's calls are all closed",
     run=_working_case,
     issue=474,
+    fixed=True,
 )
 
 CASES = (RESTART, WORKING)

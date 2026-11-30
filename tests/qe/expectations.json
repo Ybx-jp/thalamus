@@ -130,20 +130,6 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
-    },
-    {
-      "case": "browser-console-read-view-survives-a-console-restart",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "'QE-PROSE-CHARLIE': 2}; the slash command still drawn as raw `<command-name>` tags; the task notice the new process draws never reached the page",
-      "triaged_at_rev": "2510657",
-      "note": "Issue #473. pollRead resets only on a new session_id, so across a console restart that renumbers items the page draws the renumbered tail twice, keeps the old drawing of items below its seq mark, and never receives the new process's added items. The pin is all three symptoms on the planted transcript; a fix that resets the page on a new process makes the case pass and this entry stale."
-    },
-    {
-      "case": "browser-console-only-the-newest-run-says-working",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "with the second run open: 2 working lines",
-      "triaged_at_rev": "2510657",
-      "note": "Issue #474. /api/read sends a run's line only when its own items change or it is the trailing run, so a run ended by later items keeps the live line the page last got. The pin is two working lines while the second run is open; a fix on either side (resend the line that stopped trailing, or only the newest run live on the page) makes the case pass and this entry stale."
     }
   ]
 }
