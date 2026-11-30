@@ -152,6 +152,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_app_isolation",
     "qe.cases.console_browser_repos",
     "qe.cases.console_browser_hidden",
+    "qe.cases.console_browser_read_continuity",
     "qe.cases.console_browser_layout",
     "qe.cases.console_browser_overlay_keys",
     "qe.cases.console_browser_media_fold",
