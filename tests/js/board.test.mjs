@@ -20,7 +20,8 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
   "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
-  "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine"];
+  "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
+  "isOpen", "dayWords", "changeRows", "closedWords"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
@@ -332,9 +333,16 @@ suite("board — changes retros proposed (N9 J4, J5)");
   check("with auto-apply on, the bar ends where it ships by itself", on.end === "ships by itself here"
     && on.auto === "Auto-apply is on for qe dive. These counts are as of this morning; today's picks join them tomorrow.");
   const off = F.barWords(Object.assign({}, c, { autoApply: false }), "2026-12-01");
-  check("with auto-apply not on, the bar claims no ship by itself", off.end === "clears the bar here"
-    && !/shipping by itself/.test(off.heading) && off.auto.includes("ships only if you ship it"));
+  check("with auto-apply not on and no reason sent, the line claims no reason", off.end === "ships by itself here"
+    && off.auto.startsWith("Auto-apply is not on for qe dive right now, so it ships only if you ship it."));
   check("counts from an earlier day name that day", off.auto.includes("as of 2026-11-30"));
+  const held = F.candModel(Object.assign({}, base, { auto_apply: false, auto_apply_note: "Auto-apply is off.",
+    held: "It won't ship by itself until you've picked a side 10 times; you have 9." }));
+  check("held replaces the auto-apply line, and the as-of sentence follows (J4c)", F.barWords(held, "2026-11-30").auto
+    === "It won't ship by itself until you've picked a side 10 times; you have 9. These counts are as of this morning; today's picks join them tomorrow.");
+  const shut = F.candModel(Object.assign({}, base, { status: "shipped", shipped_by: "itself",
+    closed: { on: "2026-11-28", words: "Shipped by itself" } }));
+  check("a closed change gets no line under its bar", F.barWords(shut, "2026-11-30").auto === null);
   const paused = F.candModel(Object.assign({}, base, { auto_apply: false,
     auto_apply_note: "Shipping by itself is paused for every change." }));
   check("the source's reason replaces the page's line", F.barWords(paused, "2026-11-30").auto
@@ -342,9 +350,35 @@ suite("board — changes retros proposed (N9 J4, J5)");
   check("the meta line is the source's, else the job's name",
     F.candModel(Object.assign({}, base, { meta: "qe dive · a prompt edit" })).meta === "qe dive · a prompt edit"
     && c.meta === "qe dive");
-  check("each closed status has its words", [["shipped", "itself"], ["shipped", "you"], ["dropped", null], ["undone", null]]
+  check("a closed change says its source's words and the day (N10 §7)", F.candStatusLine(shut) === "Shipped by itself, Nov 28."
+    && F.candStatusLine(c) === null);
+  check("a source that sends no closed is read by its status", [["shipped", "itself"], ["shipped", "you"], ["dropped", null], ["undone", null]]
     .map(([s, by]) => F.candStatusLine(Object.assign({}, c, { status: s, shippedBy: by }))).join("|")
-    === "Shipped by itself.|Shipped.|Dropped.|Undone: qe dive is back to how it ran before.");
+    === "Shipped by itself.|Shipped.|Dropped.|Undone.");
+  check("route is read when sent, else by the tally", c.route === "test"
+    && F.candModel(Object.assign({}, base, { tally: null })).route === "approval"
+    && F.candModel(Object.assign({}, base, { route: "approval" })).route === "approval");
+  check("a day prints as the month and day", F.dayWords("2026-11-28") === "Nov 28" && F.dayWords("2026-01-05") === "Jan 5"
+    && F.dayWords("soon") === "soon");
+
+  const mk = (id, extra) => F.candModel(Object.assign({}, base, { id }, extra));
+  const rows = F.changeRows([
+    mk("c_a", { headline: "open test" }),
+    mk("c_b", { status: "dropped", closed: { on: "2026-11-20", words: "Dropped" } }),
+    mk("c_c", { route: "approval", tally: null, bar: null, job_label: "applications" }),
+    mk("c_d", { status: "shipped", shipped_by: "itself", closed: { on: "2026-11-28", words: "Shipped by itself" } }),
+    mk("c_e", { status: "dropped", closed: { on: "2026-11-12", words: "No clear winner" } }),
+  ]);
+  check("open rows keep the source's order, tested or not", rows.open.map((r) => r.c.id).join() === "c_a,c_c");
+  check("an open row's line is the job and the bar's words", rows.open[0].line === "qe dive · About halfway");
+  check("an approval's line says it needs a yes or no", rows.open[1].line === "applications · Needs your yes or no, not tested");
+  check("closed rows run newest closed first", rows.closed.map((r) => r.c.id).join() === "c_d,c_b,c_e");
+  check("a closed row's line is the job, its words and the day", rows.closed[0].line === "qe dive · Shipped by itself, Nov 28");
+  check("nothing open is a list with no open rows", F.changeRows([mk("c_b", { status: "dropped",
+    closed: { on: "2026-11-20", words: "Dropped" } })]).open.length === 0);
+  const ev = F.evalModel("changes", { candidates: [base, null, { headline: "no id" }], widget: "changes-v1" });
+  check("a changes result keeps its candidates and prints its version in edit mode", ev.candidates.length === 1 && ev.foot === "changes-v1");
+  check("a changes widget the scope leaves out is hidden", F.evalModel("changes", { hidden: true }).hidden === true);
 }
 
 suite("board — the sandbox and the page policy");

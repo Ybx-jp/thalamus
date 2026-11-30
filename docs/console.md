@@ -755,7 +755,7 @@ the pages print the word. The paths and shapes a source answers with are in
 
 The **board** link opens a page of widgets over the same source: a number with a
 comparison, a series, a table, the newest raw events, findings to rate, a switch or
-a run button, a note, an app, or a pair to judge. Each widget ends with where its numbers come from, in
+a run button, a note, an app, a pair to judge, or a scope's changes being tested. Each widget ends with where its numbers come from, in
 words, linking the job that writes them; in edit mode that line names the table and
 columns instead.<!-- (A0273, cites-as-live) -->
 The range chip sets the window a series and the findings inbox cover. The scope chip
@@ -779,6 +779,9 @@ says so until you tap **Undo** or **Keep it**. After Undo it says the job is bac
 it ran before. **See the change ›** opens the change in full: what it takes out and
 puts in, why the retro proposed it, how your judged pairs split, and how close the test
 is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
+A changes widget lists one scope's changes: the open ones first, each with where it
+stands, then the closed ones behind **+ N closed ›**. Any of them opens in full from
+there. A change that can't be tested on pairs of runs waits for your yes or no.
 
 An app widget is a small page a person or a job built, such as a trainer that runs a
 chess engine in the page. The board runs it in a frame sandboxed to scripts alone,

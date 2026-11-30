@@ -2717,7 +2717,10 @@
            "shipped_by": null,
            "acted": true,
            "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-           "auto_apply_note": null
+           "auto_apply_note": null,
+           "route": "test",
+           "held": null,
+           "closed": null
           }
          ]
         }
@@ -2793,7 +2796,10 @@
          "shipped_by": null,
          "acted": true,
          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-         "auto_apply_note": null
+         "auto_apply_note": null,
+         "route": "test",
+         "held": null,
+         "closed": null
         }
        }
       }
@@ -2895,7 +2901,13 @@
           "shipped_by": "you",
           "acted": true,
           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-          "auto_apply_note": null
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Shipped"
+          }
          }
         }
        }
@@ -3015,7 +3027,13 @@
           "shipped_by": null,
           "acted": true,
           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-          "auto_apply_note": null
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Dropped"
+          }
          }
         }
        }
@@ -3135,7 +3153,13 @@
           "shipped_by": null,
           "acted": true,
           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-          "auto_apply_note": null
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Undone"
+          }
          }
         }
        }
@@ -3255,7 +3279,13 @@
           "shipped_by": "itself",
           "acted": true,
           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-          "auto_apply_note": null
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Shipped by itself"
+          }
          }
         }
        }
@@ -6167,6 +6197,11 @@
       "type": "string",
       "pattern": "^p_[0-9a-f]{16}$",
       "description": "pair: serve this pair again, with its pick filled, rather than the next unjudged one. Sent on evaluation only (the board shows a judged pair until its Next is tapped); never saved."
+     },
+     "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "changes: the scope whose changes it lists; never all."
      }
     },
     "required": [],
@@ -6192,7 +6227,8 @@
        "control",
        "note",
        "app",
-       "pair"
+       "pair",
+       "changes"
       ]
      },
      "title": {
@@ -6920,6 +6956,27 @@
      },
      {
       "$ref": "#/components/schemas/PairEval"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "candidates": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Candidate"
+        }
+       },
+       "widget": {
+        "type": "string",
+        "description": "The widget version, shown in edit mode."
+       }
+      },
+      "required": [
+       "candidates",
+       "widget"
+      ],
+      "description": "changes: the binding scope's candidates, every open one and the newest closed ones, newest first"
      },
      {
       "type": "object",
@@ -8629,6 +8686,51 @@
      "acted": {
       "type": "boolean",
       "description": "False only for a change that shipped by itself and that he has neither kept nor undone: the board owes it a J5 card."
+     },
+     "route": {
+      "enum": [
+       "test",
+       "approval"
+      ],
+      "description": "test: judged on pairs; approval: no test, tally, bar and steady null."
+     },
+     "held": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why a test whose bar is full has not shipped; replaces the auto-apply line."
+     },
+     "closed": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "on": {
+          "type": "string",
+          "format": "date"
+         },
+         "words": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         }
+        },
+        "required": [
+         "on",
+         "words"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it closed and how, in the designer's words; null while open."
      }
     },
     "required": [
@@ -8647,7 +8749,10 @@
      "shipped_by",
      "acted",
      "meta",
-     "auto_apply_note"
+     "auto_apply_note",
+     "route",
+     "held",
+     "closed"
     ],
     "examples": [
      {
@@ -8683,7 +8788,10 @@
       "shipped_by": null,
       "acted": true,
       "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
-      "auto_apply_note": null
+      "auto_apply_note": null,
+      "route": "test",
+      "held": null,
+      "closed": null
      }
     ]
    }

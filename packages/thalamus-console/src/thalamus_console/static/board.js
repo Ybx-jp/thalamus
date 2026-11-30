@@ -47,6 +47,7 @@ const KINDS = [
   { kind: "app", label: "App", phone: "a small page, sandboxed", desk: "a small page you or a job built, sandboxed" },
   // N9 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
   { kind: "pair", label: "Pair", phone: "two runs of one job, to judge", desk: "two runs of one job, judged side by side" },
+  { kind: "changes", label: "Changes", phone: "a scope's changes being tested", desk: "the changes a scope's retro proposed, being tested" },
 ];
 
 // A new widget's size, in desktop cells. Chosen so each kind's comp content fits
@@ -54,7 +55,7 @@ const KINDS = [
 // table, inbox and controls at h3, and the app tile needs C1's ~260 px.
 const DEFAULT_SIZE = {
   number: [1, 2], series: [2, 2], table: [2, 3], tail: [1, 3],
-  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3],
+  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3],
 };
 
 // B3 designs the Number editor only. Every other kind gets the same form pattern —
@@ -73,6 +74,8 @@ const KIND_FIELDS = {
   app: ["title", "app"],
   // A pair widget binds nothing: the source serves the next pair of the chosen scope.
   pair: ["title"],
+  // A changes widget lists one scope's (N10 §1); the source refuses one without a scope.
+  changes: ["title", "scope"],
 };
 // Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20).
 const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20] };
@@ -83,7 +86,7 @@ const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
 const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // A new widget's title where the designer named one (N5: the inbox is "Rate what jobs
 // found"); every other kind starts untitled and prints its kind until he names it.
-const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?" };
+const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested" };
 // How many findings an inbox shows once "N more to rate ›" is tapped: the source's cap.
 const INBOX_OPEN_LIMIT = 20;
 // The pair card's version, sent with every pick (N9 §9). A change to what the card shows
@@ -327,6 +330,9 @@ function evalModel(kind, r) {
       });
     case "pair":
       return Object.assign(base, pairModel(res));
+    case "changes":
+      return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
+        candidates: arr(res.candidates).map(candModel).filter(Boolean) });
     default:
       return Object.assign(base, { unknown: true });
   }
@@ -576,6 +582,7 @@ const S = {
   cands: [],            // GET candidates for the chosen scope: what J5 and J4 draw
   candErr: null,
   undoneHere: new Set(), // candidate ids undone from a J5 card on this page: drawn as J5b
+  closedOpen: new Set(), // changes widget ids whose "+ N closed ›" is open (view only, not saved)
 };
 const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
 const lastWrite = new Map();  // app id -> ms of its last accepted write
@@ -844,7 +851,9 @@ function cardSlots(card, id) {
 function fillCard(card, w, model) {
   const s = cardSlots(card, card.dataset.id);
   card.dataset.kind = w.kind;
-  const titleText = cardTitle(w.title, model && (model.period || model.suffix), kindInfo(w.kind).label);
+  // A changes widget's title names the scope it lists (N10: "Changes being tested · career").
+  const suffix = w.kind === "changes" ? (w.binding && w.binding.scope) || null : model && (model.period || model.suffix);
+  const titleText = cardTitle(w.title, suffix, kindInfo(w.kind).label);
   s.title.textContent = titleText;
   s.handle.setAttribute("aria-label", "Move " + titleText);
   const frame = s.body.querySelector(":scope > iframe.b-app-frame");
@@ -915,6 +924,7 @@ function cardBody(w, m) {
     case "note": return noteBody(m);
     case "app": return appTile(w, m);
     case "pair": return pairBody(w, m);
+    case "changes": return changesBody(w, m);
     default: return null;
   }
 }
@@ -1418,23 +1428,23 @@ window.addEventListener("message", async (ev) => {
   }
 });
 
-// ------------------------------------------- changes retros proposed (N9 J4, J5)
+// ------------------------------- changes retros proposed (N9 J4, J5; N10 J4a, J4c, J7)
 //
-// A candidate is a change a scope's retro proposed, tested live with pairs (or, for a
-// change only he can approve, waiting for him). Here the arms have names: this is where
-// he decides. J5 is the card a change that shipped by itself puts at the top of its
-// scope's board until he keeps or undoes it; J5b is that card after Undo; J4 is the
-// change in full, from J5's "See the change ›".
+// A candidate is a change a scope's retro proposed, tested live with pairs (route
+// "test") or waiting for his yes or no (route "approval"). Here the arms have names: this
+// is where he decides. J7 is the scope's "changes" widget listing them; J5 is the card a
+// change that shipped by itself puts at the top of its scope's board until he keeps or
+// undoes it; J5b is that card after Undo; J4 (J4a for an approval) is the change in full.
 //
-// Decisions N9 leaves to the page, taken here:
+// Decisions N9 and N10 leave to the page, taken here:
 // - `what`, the change in words, follows the source's meta line as a paragraph.
-// - A change that needs his approval only (no test: tally null) draws its description
-//   in words where a tested change draws its edit, no "How it's going", and the source's
-//   auto-apply note above its buttons.
-// - When it cannot ship by itself, the bar measures the same thing but ends "clears the
-//   bar here", and the line under it is the source's `auto_apply_note`, which says why.
-// - J4 for a change no longer under test draws its status in words where the buttons
-//   were, with Undo (and Keep it, while J5 is owed) for one that shipped.
+// - Under the bar: `held` when the source sends one (N10 §6), else the source's
+//   `auto_apply_note`, else "Auto-apply is on"; then the as-of sentence. A closed change
+//   draws none of these: its counts are as they stood when it closed.
+// - J4 for a closed change keeps Keep it beside Undo while J5 is still owed, so either
+//   card answers it.
+// - A source that sends no `route` is read by its tally (null: approval), and no
+//   `closed` by its status.
 
 /** A candidate as the views read it, or null. Unknown fields are dropped here. */
 function candModel(c) {
@@ -1456,11 +1466,48 @@ function candModel(c) {
     meta: c.meta ? str(c.meta) : str(c.job_label),
     autoApply: c.auto_apply === true,
     autoNote: c.auto_apply_note ? str(c.auto_apply_note) : null,
+    held: c.held ? str(c.held) : null,
     steady: c.steady ? str(c.steady) : null,
     status: ["testing", "shipped", "dropped", "undone"].includes(c.status) ? c.status : "dropped",
+    route: c.route === "test" || c.route === "approval" ? c.route : t ? "test" : "approval",
+    closed: c.closed && typeof c.closed === "object" && c.closed.words
+      ? { on: str(c.closed.on), words: str(c.closed.words) } : null,
     shippedBy: c.shipped_by === "itself" || c.shipped_by === "you" ? c.shipped_by : null,
     acted: c.acted !== false,
   };
+}
+
+/** Is a change still open: under test, or waiting for his yes or no. */
+function isOpen(c) {
+  return c.status === "testing" && !c.closed;
+}
+
+/** "2026-11-28" as "Nov 28"; anything else as sent. */
+function dayWords(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m || +m[2] < 1 || +m[2] > 12) return iso || "";
+  return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + +m[3];
+}
+
+/**
+ * J7's rows (N10 §2, §3): the open changes as served (newest first), and the closed ones
+ * newest closed first. Each row's muted line is the job and where it stands.
+ */
+function changeRows(cands) {
+  const open = cands.filter(isOpen).map((c) => ({ c, closed: false,
+    line: c.jobLabel + " · " + (c.route === "approval" ? "Needs your yes or no, not tested" : c.bar ? c.bar.words : "") }));
+  const shut = cands.filter((c) => !isOpen(c))
+    .map((c, i) => ({ c, i, on: c.closed ? c.closed.on : "" }))
+    .sort((a, b) => (a.on === b.on ? a.i - b.i : a.on < b.on ? 1 : -1))
+    .map(({ c }) => ({ c, closed: true, line: c.jobLabel + " · " + closedWords(c) }));
+  return { open, closed: shut };
+}
+
+/** "<closed.words>, <Nov 28>", or the status in words for a source that sends no `closed`. */
+function closedWords(c) {
+  if (c.closed) return c.closed.on ? `${c.closed.words}, ${dayWords(c.closed.on)}` : c.closed.words;
+  if (c.status === "shipped") return c.shippedBy === "itself" ? "Shipped by itself" : "Shipped";
+  return c.status === "undone" ? "Undone" : "Dropped";
 }
 
 /** Is J5 owed: a change that shipped by itself, not yet kept or undone. */
@@ -1491,27 +1538,26 @@ function shippedLine(t) {
     + `the current setup in ${t.current}, about the same in ${t.same}.`;
 }
 
-/** The words around the evidence bar and under it, by whether it can ship by itself. */
+/**
+ * The words around the evidence bar, and the line under it: why it has not shipped
+ * (`held`), else why it cannot ship by itself, else that auto-apply is on, then when the
+ * counts are from. A closed change gets no line: nothing about it is still moving.
+ */
 function barWords(c, today) {
-  const on = c.autoApply;
   const asOf = c.tally && c.tally.asOf && c.tally.asOf !== today ? `as of ${c.tally.asOf}` : "as of this morning";
+  // A source that sends no reason gets a line that claims none.
+  const why = c.held || c.autoNote || (c.autoApply ? `Auto-apply is on for ${c.jobLabel}.`
+    : `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`);
   return {
-    heading: on ? "How close it is to shipping by itself" : "How close it is to clearing the bar",
-    end: on ? "ships by itself here" : "clears the bar here",
-    // The source says why it cannot ship by itself; a source that sends no reason gets a
-    // line that claims none.
-    auto: (on ? `Auto-apply is on for ${c.jobLabel}.`
-      : c.autoNote || `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`)
-      + ` These counts are ${asOf}; today's picks join them tomorrow.`,
+    heading: "How close it is to shipping by itself",
+    end: "ships by itself here",
+    auto: isOpen(c) ? `${why} These counts are ${asOf}; today's picks join them tomorrow.` : null,
   };
 }
 
-/** What J4 says in place of its buttons once the change is no longer under test. */
+/** What J4 says in place of its buttons once the change is closed (N10 §7). */
 function candStatusLine(c) {
-  if (c.status === "shipped") return c.shippedBy === "itself" ? "Shipped by itself." : "Shipped.";
-  if (c.status === "undone") return `Undone: ${c.jobLabel} is back to how it ran before.`;
-  if (c.status === "dropped") return "Dropped.";
-  return null;
+  return isOpen(c) ? null : closedWords(c) + ".";
 }
 
 function localDay() {
@@ -1535,6 +1581,8 @@ async function decide(c, act, btns) {
     const r = await apiPost("candidates/" + encodeURIComponent(c.id) + "/" + act, {});
     if (act === "undo") S.undoneHere.add(c.id);
     updateCand(r.candidate);
+    // A changes widget lists it too: ask the source again rather than patch the list.
+    for (const w of live()) if (w.kind === "changes") evalWidget(w);
   } catch (e) {
     toast(e.message);
     btns.forEach((b) => { b.disabled = false; });
@@ -1569,16 +1617,16 @@ function noticeCard(c) {
     h("h2.b-notice-h", c.headline),
     c.tally ? h("p.b-notice-b", shippedLine(c.tally)) : null,
     h("div.b-notice-acts", undo, keep),
-    h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c.id) }, "See the change ›"),
+    h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c) }, "See the change ›"),
     h("p.b-notice-c", "Undo puts the old setup back from the next run. The test counts it as a change that shipped too early."));
 }
 
 // J4: the change in full, over the board, with the browser's back to close it.
 let candView = null;
 
-function openCandidate(id) {
-  const c = S.cands.find((x) => x.id === id);
+function openCandidate(c) {
   if (!c || candView) return;
+  const id = c.id;
   const before = document.activeElement;
   const title = h("span.s-title");
   const body = h("div.b-cand-b");
@@ -1586,7 +1634,8 @@ function openCandidate(id) {
   const root = h("div.b-cand", { role: "dialog", "aria-modal": "true" },
     h("div.s-head.b-cand-h", back, title), body);
   const paint = (cur) => {
-    title.textContent = cur.status === "testing" ? "Change being tested" : "Change";
+    title.textContent = !isOpen(cur) ? "Change"
+      : cur.route === "approval" ? "Change to approve" : "Change being tested";
     root.setAttribute("aria-label", title.textContent);
     body.replaceChildren();
     appendKids(body, candBody(cur));
@@ -1618,9 +1667,9 @@ function candBody(c) {
   let edit;
   if (e.knob != null) {
     edit = h("div.b-cand-edit", h("p.b-cand-knob.mono", `${e.knob}: ${e.from} → ${e.to}`));
-  } else if (!c.tally) {
-    // Approval only: the source sends the change as a description, not as lines.
-    edit = e.in ? h("div.b-cand-edit", h("p.b-cand-desc", e.in)) : null;
+  } else if (c.route === "approval") {
+    // J4a: words, not prompt text, so "Puts in" in sans --ink (N10 §5).
+    edit = e.in ? h("div.b-cand-edit", h("p.b-cand-k", "Puts in"), h("p.b-cand-code.in.words", e.in)) : null;
   } else {
     edit = h("div.b-cand-edit",
       e.out ? [h("p.b-cand-k", "Takes out"), h("pre.b-cand-code.out.mono", e.out)] : null,
@@ -1653,17 +1702,19 @@ function candBody(c) {
       h("div.b-ev-track", { role: "img", "aria-label": c.bar ? c.bar.words : words.heading },
         h("span.b-ev-fill", { style: { width: pct.toFixed(1) + "%" } })),
       h("div.b-ev-foot", h("span", c.bar ? c.bar.words : ""), h("span", words.end)),
-      h("p.b-cand-note", words.auto),
+      words.auto ? h("p.b-cand-note", words.auto) : null,
       c.steady ? h("p.b-cand-note", c.steady) : null);
+  } else if (c.route === "approval") {
+    parts.push(label("How it ships"),
+      h("p.b-cand-why", "This kind of change can't be tested on pairs of runs. It ships only if you say so."));
   }
-  if (c.status === "testing") {
+  if (isOpen(c)) {
     const drop = h("button.s-btn.b-cand-btn", { type: "button" }, "Drop it");
     const ship = h("button.s-btn.primary.b-cand-btn", { type: "button" }, "Ship it");
     drop.addEventListener("click", () => decide(c, "drop", [drop, ship]));
     ship.addEventListener("click", () => decide(c, "ship", [drop, ship]));
-    parts.push(!c.tally && c.autoNote ? h("p.b-cand-note", c.autoNote) : null,
-      h("div.b-cand-acts", drop, ship),
-      c.tally ? h("p.b-cand-cap", "Doing nothing keeps the test running.") : null);
+    parts.push(h("div.b-cand-acts", drop, ship),
+      h("p.b-cand-cap", c.route === "approval" ? "Doing nothing leaves it waiting." : "Doing nothing keeps the test running."));
   } else {
     parts.push(h("p.b-cand-status", candStatusLine(c)));
     if (c.status === "shipped") {
@@ -1676,6 +1727,33 @@ function candBody(c) {
     }
   }
   return parts;
+}
+
+// J7, the scope's changes: a caption saying once what the rows' words measure, the open
+// changes, then the closed ones behind one fold that opens in place (J7b).
+function changesBody(w, m) {
+  const { open, closed } = changeRows(m.candidates);
+  const shown = S.closedOpen.has(w.id);
+  const row = (r) => h("button.b-chg-row" + (r.closed ? ".closed" : ""), { type: "button", onclick: () => openCandidate(r.c) },
+    h("span.b-chg-b", h("span.b-chg-h", r.c.headline), h("span.b-chg-m", r.line)),
+    h("span.b-run-chev", { "aria-hidden": "true" }, "›"));
+  const fold = closed.length
+    ? h("button.b-chg-fold", { type: "button", "aria-expanded": String(shown),
+        onclick: () => { if (shown) S.closedOpen.delete(w.id); else S.closedOpen.add(w.id); repaintCard(w.id); } },
+      shown ? `Hide the ${closed.length} closed` : `+ ${closed.length} closed ›`)
+    : null;
+  return h("div.b-chg", { inert: editing() },
+    h("p.b-pair-cap", "How close each is to shipping by itself, as of this morning. Tap one to read it, ship it or drop it."),
+    open.length ? open.map(row) : h("p.muted.b-none.b-chg-none", "nothing being tested"),
+    fold,
+    shown ? closed.map(row) : null);
+}
+
+function repaintCard(widgetId) {
+  const w = live().find((x) => x.id === widgetId);
+  const card = S.cards.get(widgetId);
+  const m = S.results.get(widgetId);
+  if (w && card && m) fillCard(card, w, m);
 }
 
 // ---------------------------------------------------------------- editing
@@ -1981,7 +2059,7 @@ async function openEditor(kind, existing, slot) {
   closeSheet();
   clearTimeout(previewTimer);
   const meta = await ensureSources();
-  if (KIND_FIELDS[kind].includes("mute") || KIND_FIELDS[kind].includes("run")) await ensureJobs();
+  if (["mute", "run", "scope"].some((f) => KIND_FIELDS[kind].includes(f))) await ensureJobs();
   if (kind === "app") await ensureApps();
   const sources = meta.sources || [];
   const draft = existing
@@ -2074,6 +2152,11 @@ async function openEditor(kind, existing, slot) {
         t.value = b.text || "";
         t.addEventListener("input", () => { b.text = t.value; refresh(); });
         rows.push(field("Text", t));
+      } else if (f === "scope") {
+        const opts = (S.scopes || []).map((s) => ({ id: s, label: s }));
+        if (b.scope == null && opts[0]) b.scope = opts[0].id;
+        rows.push(field("Scope", opts.length ? select(opts, b.scope, (v) => { b.scope = v; })
+          : h("div.muted.b-none", "no scopes listed")));
       } else if (f === "app") {
         const opts = (S.apps || []).map((a) => ({ id: a.id, label: a.title || a.id }));
         if (b.app == null && opts[0]) b.app = opts[0].id;
