@@ -71,6 +71,7 @@ function workLineFor(idx, st, rid) {
     `<div class="wl-list"></div>`;
   const head = el.querySelector(".wl-head");
   head.addEventListener("click", () => {
+    if (el.classList.contains("bare")) return;
     if (!st.openRuns) st.openRuns = new Set();
     if (st.openRuns.has(rid)) st.openRuns.delete(rid); else st.openRuns.add(rid);
     el.classList.toggle("open", st.openRuns.has(rid));
@@ -84,8 +85,11 @@ function workLineFor(idx, st, rid) {
 function renderWorkLine(st, wl) {
   const line = st.runs && st.runs.get(wl.rid);
   if (!line) return;
-  // One call is today's row; the line appears from the second.
-  wl.el.classList.toggle("single", line.calls < 2);
+  // One call is today's row; the line appears from the second, or from the first
+  // while the run is live, so the line that held the place after a prompt fills in
+  // rather than giving way to a row. With no call yet it is bare: no chevron, no count.
+  wl.el.classList.toggle("single", line.calls < 2 && !line.live);
+  wl.el.classList.toggle("bare", line.calls === 0);
   wl.el.classList.toggle("live", !!line.live);
   wl.el.classList.toggle("open", !!(st.openRuns && st.openRuns.has(wl.rid)));
   const words = wl.el.querySelector(".wl-words");
@@ -142,6 +146,10 @@ function tickWorkTimes(root) {
   for (const t of root.querySelectorAll(".rd-time[data-live]")) {
     const start = parseFloat(t.dataset.start);
     t.textContent = Number.isFinite(start) && now - start >= 1 ? fmtSpan(now - start) : "";
+  }
+  for (const t of root.querySelectorAll(".rd-qtime")) {
+    const since = parseFloat(t.dataset.since);
+    t.textContent = Number.isFinite(since) ? `queued · ${fmtSpan(now - since)}` : "queued";
   }
 }
 setInterval(() => { if (typeof els !== "undefined" && !els.read.hidden) tickWorkTimes(els.read); }, 1000);
@@ -299,3 +307,83 @@ window.addEventListener("keydown", (ev) => {
   else if (ev.key === "ArrowDown") { ev.preventDefault(); ev.stopImmediatePropagation(); stepCall(1); }
   else if (ev.key === "ArrowUp") { ev.preventDefault(); ev.stopImmediatePropagation(); stepCall(-1); }
 }, true);
+
+// ---- after you send (mockup "Console activity — the work line", v5) ----
+//
+// The bottom of the feed, below every item: the live line holding the place after a
+// prompt while nothing has come back (`waiting`, from the server), the operator's
+// prompts Claude Code is holding (`queued`, from its queue records), and the prompts
+// this device just sent that the transcript does not show yet (`echoes`, local).
+
+// How long an echo with no match waits before it is taken down. A prompt shows up as
+// a turn or as queued within a poll or two; one that never does (a slash command)
+// is not left on screen.
+const ECHO_TTL_S = 20;
+
+function normText(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
+
+// Echoes the transcript now shows, as a turn or as queued, are dropped; so are stale
+// ones that never matched. A failed send stays until the reader sends again.
+function settleEchoes(st, newTurns) {
+  if (!st.echoes || !st.echoes.length) return;
+  const now = Date.now() / 1000;
+  const queued = (st.queued || []).map((q) => normText(q.text));
+  const turns = newTurns.map((t) => normText(t));
+  st.echoes = st.echoes.filter((e) => {
+    if (e.failed) return true;
+    const t = normText(e.text);
+    const hit = turns.findIndex((u) => t && u.includes(t));
+    if (hit >= 0) { turns.splice(hit, 1); return false; }
+    if (queued.includes(t)) return false;
+    return now - e.at < ECHO_TTL_S;
+  });
+}
+
+function renderTail(st) {
+  let tail = st.tailEl;
+  if (!tail) {
+    tail = st.tailEl = document.createElement("div");
+    tail.className = "rd-tail";
+  }
+  if (tail !== els.read.lastElementChild) els.read.appendChild(tail);
+  const sig = JSON.stringify([st.waiting, st.queued, (st.echoes || []).map((e) => [e.text, e.failed])]);
+  if (tail.dataset.sig === sig) return;
+  tail.dataset.sig = sig;
+  tail.textContent = "";
+  if (st.waiting) {
+    const wl = document.createElement("div");
+    wl.className = "wl live bare";
+    wl.innerHTML =
+      `<div class="wl-head"><span class="wl-words"><span class="wl-part">` +
+      `<span class="wl-working">working</span></span></span>` +
+      `<span class="wl-time"></span><span class="rd-dot pending"></span></div>`;
+    wl.querySelector(".wl-time").dataset.start =
+      st.waiting.start != null ? String(st.waiting.start) : String(Date.now() / 1000);
+    tail.appendChild(wl);
+  }
+  for (const q of st.queued || []) {
+    const el = document.createElement("div");
+    el.className = "rd rd-user rd-queued";
+    const body = document.createElement("div");
+    body.className = "rd-qbody";
+    body.innerHTML = renderMarkdown(q.text);
+    const time = document.createElement("span");
+    time.className = "rd-qtime";
+    if (q.since != null) time.dataset.since = String(q.since);
+    el.append(body, time);
+    tail.appendChild(el);
+  }
+  for (const e of st.echoes || []) {
+    const el = document.createElement("div");
+    el.className = "rd rd-user rd-local" + (e.failed ? " failed" : "");
+    el.innerHTML = renderMarkdown(e.text);
+    if (e.failed) {
+      const note = document.createElement("div");
+      note.className = "rd-notsent";
+      note.textContent = "not sent";
+      el.appendChild(note);
+    }
+    tail.appendChild(el);
+  }
+  tickWorkTimes(tail);
+}

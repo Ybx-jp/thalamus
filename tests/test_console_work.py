@@ -9,6 +9,8 @@ all of it, so these are the tests of the words.
 
 from __future__ import annotations
 
+import json
+
 from test_console_media import console, feed_of, result, say, use, user  # noqa: F401
 
 from thalamus_console import transcript as tr
@@ -131,3 +133,81 @@ def test_the_read_route_sends_lines_and_the_body_route_the_input(console):  # no
     _, _, raw = console.request("GET", f"/api/read/body?index=0&item={bash['id']}")
     body = _json.loads(raw)
     assert body["input_label"] == "command" and body["input"] == "pytest -q"
+
+
+# ---- after you send (v5) ----
+
+def qop(operation: str, ts: str, content: str | None = None, **extra) -> dict:
+    rec = {"type": "queue-operation", "operation": operation, "timestamp": ts, **extra}
+    if content is not None:
+        rec["content"] = content
+    return rec
+
+
+def test_a_prompt_taken_at_once_is_never_queued(tmp_path):
+    # Claude Code writes enqueue for every prompt; an idle session dequeues it at once.
+    feed = feed_of(tmp_path, [qop("enqueue", "2026-11-29T10:00:00Z", "go"),
+                              qop("dequeue", "2026-11-29T10:00:00Z"), user("go")])
+    assert feed.queued == []
+
+
+def test_a_prompt_sent_mid_turn_waits_then_goes_in_where_it_was_absorbed(tmp_path):
+    feed = feed_of(tmp_path, [
+        stamped(user("go"), "2026-11-29T10:00:00Z"),
+        stamped(use("a", "Bash", command="pytest"), "2026-11-29T10:00:01Z"),
+        qop("enqueue", "2026-11-29T10:00:05Z", "and the docs"),
+    ])
+    assert feed.queued == [{"text": "and the docs", "since": tr._epoch("2026-11-29T10:00:05Z")}]
+    feed.path.open("a").write("\n".join(json.dumps(r) for r in [
+        stamped(result("a", "ok"), "2026-11-29T10:00:09Z"),
+        qop("remove", "2026-11-29T10:00:09.100Z", "and the docs", reason="absorbed_mid_turn"),
+        {"type": "attachment", "timestamp": "2026-11-29T10:00:05Z",
+         "attachment": {"type": "queued_command", "prompt": "and the docs",
+                        "origin": {"kind": "human"}}},
+        stamped(use("b", "Edit", file_path="d.md"), "2026-11-29T10:00:12Z"),
+    ]) + "\n")
+    feed.refresh()
+    assert feed.queued == []
+    # The run splits at the prompt; the new one counts from when it went in.
+    first, second = sorted(feed.runs)
+    assert calls_of(feed, first) == ["Bash"] and calls_of(feed, second) == ["Edit"]
+    assert feed.run_line(second)["start"] == tr._epoch("2026-11-29T10:00:09.100Z")
+
+
+def test_peer_and_task_prompts_are_mirrored_but_not_shown(tmp_path):
+    feed = feed_of(tmp_path, [
+        qop("enqueue", "2026-11-29T10:00:00Z", "<task-notification>\n<task-id>x</task-id>"),
+        qop("enqueue", "2026-11-29T10:00:01Z", '<cross-session-message from="a">hi'),
+        qop("enqueue", "2026-11-29T10:00:02Z", "mine"),
+        qop("dequeue", "2026-11-29T10:00:03Z"),
+    ])
+    # The dequeue took the task notice, the oldest; the operator's is still waiting.
+    assert [q["text"] for q in feed.queued] == ["mine"]
+    feed.path.open("a").write(json.dumps(qop("popAll", "2026-11-29T10:00:04Z", "mine")) + "\n")
+    feed.refresh()
+    assert feed.queued == []
+
+
+def test_a_run_counts_from_the_prompt_before_it(tmp_path):
+    feed = feed_of(tmp_path, [
+        stamped(user("go"), "2026-11-29T10:00:00Z"),
+        stamped(use("a", "Read", file_path="x.py"), "2026-11-29T10:00:07Z"),
+        stamped(result("a", "ok"), "2026-11-29T10:00:08Z"),
+    ])
+    (rid,) = feed.runs
+    line = feed.run_line(rid)
+    assert line["start"] == tr._epoch("2026-11-29T10:00:00Z")
+    assert line["end"] - line["start"] == 8
+
+
+def test_the_read_route_holds_the_place_after_a_prompt(console, monkeypatch):  # noqa: F811
+    from thalamus_console import server
+    monkeypatch.setattr(server, "_window_working", lambda window: True)
+    console.append([stamped(user("go"), "2026-11-29T10:00:00Z")])
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    read = json.loads(raw)
+    (turn,) = read["items"]
+    assert read["waiting"] == {"after": turn["id"], "start": tr._epoch("2026-11-29T10:00:00Z")}
+    console.append([use("a", "Bash", command="ls")])
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    assert json.loads(raw)["waiting"] is None      # the run's own line takes over

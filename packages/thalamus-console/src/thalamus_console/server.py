@@ -2856,6 +2856,15 @@ class Handler(BaseHTTPRequestHandler):
                 phrase_version = phraser().version
                 wired = tr.wire(items)
                 phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                # The stretch after a prompt (or prose, or an answer) before any call
+                # comes back: a working session whose newest main-thread item is in no
+                # run holds a live line under it, timed from that item. Not under a
+                # question still open: that session is waiting on the reader.
+                last = feed.last_main()
+                waiting = None
+                if (working and last is not None and last.get("run") is None
+                        and not (last["kind"] == "tool" and last.get("status") == "pending")):
+                    waiting = {"after": last["id"], "start": feed.mark}
                 return self._send(200, {
                     "available": True,
                     "session_id": feed.session_id,
@@ -2864,6 +2873,10 @@ class Handler(BaseHTTPRequestHandler):
                     "phrases": phrases,
                     "phrase_version": phrase_version,
                     "runs": runs,
+                    "waiting": waiting,
+                    # The operator's prompts Claude Code holds until the turn takes
+                    # them: text and the epoch second each was queued.
+                    "queued": feed.queued,
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,

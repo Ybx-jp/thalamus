@@ -34,4 +34,27 @@ check("a failure is a word, not only a dot",
 check("status words", callStatusWord({ status: "error" }) === "failed" &&
   callStatusWord({ status: "done" }) === "done" && callStatusWord({ status: "pending" }) === "running");
 
+suite("after you send — echoes");
+const { settleEchoes } = evaluate(
+  ["normText", "settleEchoes"].map((n) => extractFunction(n, src)).join("\n") +
+  "\nconst ECHO_TTL_S = 20;", ["settleEchoes"], {});
+const now = Date.now() / 1000;
+const st1 = { echoes: [{ text: "fix the  composer", at: now, failed: false }], queued: [] };
+settleEchoes(st1, ["fix the composer\n\n[Image #1]"]);
+check("the transcript's turn replaces the echo, whitespace aside", st1.echoes.length === 0);
+const st2 = { echoes: [{ text: "and the tests", at: now, failed: false }],
+              queued: [{ text: "and the tests", since: now }] };
+settleEchoes(st2, []);
+check("a queued entry replaces the echo", st2.echoes.length === 0);
+const st3 = { echoes: [{ text: "x", at: now - 30, failed: false },
+                       { text: "y", at: now - 30, failed: true },
+                       { text: "z", at: now, failed: false }], queued: [] };
+settleEchoes(st3, []);
+check("an unmatched echo goes after its time; a failed one stays; a fresh one waits",
+  st3.echoes.map((e) => e.text).join() === "y,z");
+const st4 = { echoes: [{ text: "same", at: now, failed: false },
+                       { text: "same", at: now, failed: false }], queued: [] };
+settleEchoes(st4, ["same"]);
+check("one turn takes down one echo", st4.echoes.length === 1);
+
 done();

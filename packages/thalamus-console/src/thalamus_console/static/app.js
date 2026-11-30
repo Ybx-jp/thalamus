@@ -805,10 +805,17 @@ function renderRead(idx) {
     const stamp = line ? JSON.stringify(line) : "";
     if (wl.stamp !== stamp || line && line.live) { renderWorkLine(st, wl); wl.stamp = stamp; }
   }
-  if (!st.order.length) {
+  // An empty transcript says so, unless the bottom of the feed has something to show:
+  // the first prompt to a fresh session is drawn the moment it is sent.
+  const tailHas = !!(st.waiting || (st.queued || []).length || (st.echoes || []).length);
+  if (!st.order.length && !tailHas) {
     els.read.className = "read read-note";
     els.read.textContent = "Nothing in this session's transcript yet.";
+  } else if (!st.order.length) {
+    els.read.className = "read";
+    for (const n of [...els.read.childNodes]) if (n.nodeType === Node.TEXT_NODE) n.remove();
   }
+  if (typeof renderTail === "function" && (st.order.length || tailHas)) renderTail(st);
   if (atBottom) { const after = scroller(); after.scrollTop = after.scrollHeight; }
 }
 
@@ -847,10 +854,17 @@ async function pollRead(idx) {
     st.suggestion = d.suggestion || "";
     if (idx === activeIdx) refreshPlaceholder();
   }
+  const newTurns = [];
   for (const it of d.items || []) {
-    if (!st.items.has(it.id)) st.order.push(it.id);
+    if (!st.items.has(it.id)) {
+      st.order.push(it.id);
+      if (it.kind === "user" && !it.sidechain) newTurns.push(it.text);
+    }
     st.items.set(it.id, it);
   }
+  st.waiting = d.waiting || null;
+  st.queued = d.queued || [];
+  if (typeof settleEchoes === "function") settleEchoes(st, newTurns);
   // Phrases that arrived for calls already held: set in place, so the row's media
   // and everything else on it stay as they are.
   for (const [id, phrase] of Object.entries(d.phrases || {})) {
@@ -1026,10 +1040,36 @@ function sendMessage() {
   }
   const attach = typeof takeTray === "function" ? takeTray() : [];
   if (!text.trim() && !attach.length) return;
-  post("api/send", attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text });
+  const body = attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text };
+  if (readMode && text.trim()) sendEchoed(activeIdx, body, text);
+  else post("api/send", body);
   els.msg.value = "";
   autosize();
   updateHints();
+}
+
+// A send from the read view shows the prompt at the bottom of the feed at once, as it
+// will look once the transcript has it; the transcript's turn (or its queued entry)
+// replaces it. A send that fails stays, marked "not sent", and its text goes back into
+// an empty composer.
+async function sendEchoed(idx, body, text) {
+  const st = readStateFor(idx);
+  const echo = { text, at: Date.now() / 1000, failed: false };
+  (st.echoes = st.echoes || []).push(echo);
+  if (idx === activeIdx) renderRead(idx);
+  try {
+    const r = await req("api/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(r.status);
+    setTimeout(poll, 120);
+  } catch (e) {
+    echo.failed = true;
+    if (idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
+  }
+  if (idx === activeIdx) renderRead(idx);
 }
 
 // The suggested next prompt the active session shows greyed out, read on the server

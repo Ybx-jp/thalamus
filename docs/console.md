@@ -304,6 +304,23 @@ the calls a read view serves are phrased, in batches with one request in flight;
 phrase is cached by the call's line in `~/.thalamus/console/phrases.jsonl`.
 `THALAMUS_CONSOLE_PHRASES=off` keeps every row on its kind phrase.
 
+**After you send.** A prompt sent from the read view shows at the bottom of the feed
+at once, as it will look once the transcript has it, and the transcript's turn
+replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
+empty composer. One that neither lands nor queues within 20 seconds (a slash command)
+is taken down. While the session works and nothing has come back after the prompt (or
+after prose, or after an answered question), a bare live line holds the place:
+`working`, a time counting from that item, the pending dot, no count and no tap. The
+first call fills that line in, and a run's time counts from the thing before it, not
+from its first call. A live run is drawn as a line from its first call; a finished run
+of one call goes back to a row. A prompt sent while the session works is one Claude
+Code holds until the turn takes it. The console mirrors Claude Code's queue records,
+in which a prompt is held between its enqueue and the dequeue, remove or popAll that
+takes it, and shows the operator's held prompts under everything with a faint rule and
+`queued · 4s`.<!-- (A0280, cites-as-live) --> When the session takes one mid-turn, it
+lands where the transcript puts it, after the call it waited for, and the run splits
+there.
+
 Nothing in a line is cut short. A phrase too long for the row wraps under the tool's
 name while the time and dot hold the first line's right end. The line's own words wrap
 between counts, never inside one. A thinking row shows the whole thought with its line

@@ -1901,3 +1901,16 @@ body.desktop .cd-keys { display: inline; font-family: var(--mono); font-size: .6
 body.desktop.calls-open #screen-wrap,
 body.desktop.calls-open #smark,
 body.desktop.calls-open #composer { margin-right: 400px; }
+
+/* ---- After you send (mockup "Console activity — the work line", v5) ----
+   A live line with no call yet holds the place after a prompt: no chevron, no count,
+   no tap. A prompt Claude Code is holding waits under it with a faint rule and how
+   long it has waited; one this device just sent shows as it will once it lands. */
+.wl.bare .wl-chev { display: none; }
+.wl.bare > .wl-head { cursor: default; }
+.rd-tail { display: flex; flex-direction: column; gap: inherit; }
+.rd-tail:empty { display: none; }
+.rd-queued { border-left-color: var(--faint); display: flex; align-items: baseline; gap: .6rem; }
+.rd-qbody { flex: 1 1 auto; min-width: 0; }
+.rd-qtime { flex: 0 0 auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.rd-notsent { font-family: var(--mono); font-size: 11px; color: var(--danger-text); margin-top: .2rem; }
