@@ -2692,13 +2692,25 @@
            "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
            "cites": [
             {
-             "text": "Retro note, Nov 23",
-             "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+             "kind": "note",
+             "text": "I don't know what I was supposed to learn from reading this",
+             "url": null,
+             "times": 2,
+             "finding": "f_7c2a"
+            },
+            {
+             "kind": "number",
+             "text": "Findings you rated precise: 0 of 3",
+             "job_label": "qe dive"
             }
            ],
            "edit": {
-            "out": "Report each failure you reproduce, with the command that shows it.",
-            "in": "First fetch origin/master and drop any failure it no longer shows."
+            "parts": [
+             {
+              "out": "Report each failure you reproduce, with the command that shows it.",
+              "in": "First fetch origin/master and drop any failure it no longer shows."
+             }
+            ]
            },
            "tally": {
             "judged": 9,
@@ -2771,13 +2783,25 @@
          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
          "cites": [
           {
-           "text": "Retro note, Nov 23",
-           "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+           "kind": "note",
+           "text": "I don't know what I was supposed to learn from reading this",
+           "url": null,
+           "times": 2,
+           "finding": "f_7c2a"
+          },
+          {
+           "kind": "number",
+           "text": "Findings you rated precise: 0 of 3",
+           "job_label": "qe dive"
           }
          ],
          "edit": {
-          "out": "Report each failure you reproduce, with the command that shows it.",
-          "in": "First fetch origin/master and drop any failure it no longer shows."
+          "parts": [
+           {
+            "out": "Report each failure you reproduce, with the command that shows it.",
+            "in": "First fetch origin/master and drop any failure it no longer shows."
+           }
+          ]
          },
          "tally": {
           "judged": 9,
@@ -2876,13 +2900,25 @@
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
           "cites": [
            {
-            "text": "Retro note, Nov 23",
-            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
            }
           ],
           "edit": {
-           "out": "Report each failure you reproduce, with the command that shows it.",
-           "in": "First fetch origin/master and drop any failure it no longer shows."
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
           },
           "tally": {
            "judged": 9,
@@ -3002,13 +3038,25 @@
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
           "cites": [
            {
-            "text": "Retro note, Nov 23",
-            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
            }
           ],
           "edit": {
-           "out": "Report each failure you reproduce, with the command that shows it.",
-           "in": "First fetch origin/master and drop any failure it no longer shows."
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
           },
           "tally": {
            "judged": 9,
@@ -3128,13 +3176,25 @@
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
           "cites": [
            {
-            "text": "Retro note, Nov 23",
-            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
            }
           ],
           "edit": {
-           "out": "Report each failure you reproduce, with the command that shows it.",
-           "in": "First fetch origin/master and drop any failure it no longer shows."
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
           },
           "tally": {
            "judged": 9,
@@ -3254,13 +3314,25 @@
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
           "cites": [
            {
-            "text": "Retro note, Nov 23",
-            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
            }
           ],
           "edit": {
-           "out": "Report each failure you reproduce, with the command that shows it.",
-           "in": "First fetch origin/master and drop any failure it no longer shows."
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
           },
           "tally": {
            "judged": 9,
@@ -3318,6 +3390,183 @@
      }
     },
     "x-side-effect": true
+   }
+  },
+  "/findings/{finding}": {
+   "get": {
+    "operationId": "getFinding",
+    "summary": "One finding, whole, with the rating set it takes",
+    "parameters": [
+     {
+      "name": "finding",
+      "in": "path",
+      "required": true,
+      "description": "A finding id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "finding": {
+           "$ref": "#/components/schemas/Finding"
+          },
+          "ratings": {
+           "$ref": "#/components/schemas/Ratings"
+          }
+         },
+         "required": [
+          "finding",
+          "ratings"
+         ]
+        },
+        "example": {
+         "finding": {
+          "id": "f7",
+          "kind": "finding",
+          "meta": "Career discovery · role that fits · supported · found Thu 22:18",
+          "headline": "Eval-engineering roles mostly ask for 1 to 5 years of software and testing, not ML research",
+          "why": "The job checked whether roles that test AI agents want ML research years.",
+          "code": {
+           "title": "Agent-eval roles weight software years over ML years",
+           "observation": "4 of 6 quoted requirements name software or testing years.",
+           "line": null,
+           "label": "The job's full assessment"
+          },
+          "source": null,
+          "rating": null,
+          "doubt": null,
+          "evidence": {
+           "kind": "quotes",
+           "label": "What it read · 6 quotes from 5 postings",
+           "summary": "6 quotes from 5 postings · 4 support it, 2 cut against",
+           "lead": {
+            "text": "“1–5 years in industry level software engineering”",
+            "tone": "ok"
+           },
+           "groups": [
+            {
+             "label": "Supports it · 2",
+             "tone": "ok",
+             "style": "list",
+             "items": [
+              {
+               "text": "“1–5 years in industry level software engineering”",
+               "source": "Mercor · Member of Technical Staff, Enterprise Evals",
+               "url": "https://example.com/mercor"
+              },
+              {
+               "text": "“Written Python code to run tests across models or APIs”",
+               "source": "Built In NYC · Eval Engineer",
+               "url": "https://example.com/builtin"
+              }
+             ]
+            },
+            {
+             "label": "Cuts against it · 1",
+             "tone": "warn",
+             "style": "list",
+             "items": [
+              {
+               "text": "“3+ years of industry experience in ML engineering”",
+               "source": "Scale AI · AI Research Engineer",
+               "url": "https://example.com/scale"
+              }
+             ]
+            }
+           ],
+           "series": null,
+           "against": null,
+           "note": "Each quote was found word for word on its page when the job ran.",
+           "settle": "Count the share of agent-eval postings with no ML-years clause.",
+           "unresolved": null
+          }
+         },
+         "ratings": {
+          "finding": {
+           "verdicts": [
+            {
+             "id": "useful",
+             "words": "Useful",
+             "ask": "What made it useful? Pick any.",
+             "reasons": [
+              {
+               "id": "new_to_me",
+               "words": "New to me",
+               "kind": "fit"
+              },
+              {
+               "id": "will_act",
+               "words": "I'll act on it",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "not_useful",
+             "words": "Not worth it",
+             "ask": "Why isn't it worth it? Pick any.",
+             "reasons": [
+              {
+               "id": "too_minor",
+               "words": "Too minor",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "wrong",
+             "words": "Incorrect",
+             "ask": "What's wrong with it? Pick any.",
+             "reasons": [
+              {
+               "id": "facts_wrong",
+               "words": "Facts are wrong",
+               "kind": "fit"
+              }
+             ]
+            }
+           ],
+           "writing": {
+            "words": "About the writing",
+            "reasons": [
+             {
+              "id": "didnt_understand",
+              "words": "Didn't understand it",
+              "kind": "writing"
+             }
+            ]
+           },
+           "note": {
+            "placeholder": "Anything else? Say it in your own words (optional)",
+            "max": 1000
+           },
+           "saved": "The rating saved when you tapped it. Reasons and notes are extra."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
    }
   }
  },
@@ -8505,27 +8754,65 @@
      "cites": {
       "type": "array",
       "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "text": {
-         "type": "string",
-         "description": "Display text the source composed for this place. Printed as text."
-        },
-        "url": {
-         "anyOf": [
-          {
-           "type": "string"
+       "oneOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "note"
           },
-          {
+          "text": {
+           "type": "string",
+           "description": "His words, unquoted. Display text the source composed for this place. Printed as text."
+          },
+          "url": {
            "type": "null"
+          },
+          "times": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "finding": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "The finding the newest of these notes was left on; null for a note on a pair."
           }
+         },
+         "required": [
+          "kind",
+          "text",
+          "times",
+          "finding"
+         ]
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "number"
+          },
+          "text": {
+           "type": "string",
+           "description": "One plain sentence. Display text the source composed for this place. Printed as text."
+          },
+          "job_label": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "job_label"
          ]
         }
-       },
-       "required": [
-        "text",
-        "url"
        ]
       }
      },
@@ -8535,18 +8822,31 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-         "out": {
-          "type": "string"
-         },
-         "in": {
-          "type": "string"
+         "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "out": {
+             "type": "string"
+            },
+            "in": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "out",
+            "in"
+           ]
+          }
          }
         },
         "required": [
-         "out",
-         "in"
+         "parts"
         ],
-        "description": "A prompt edit: the lines taken out and put in. A change only he can approve sends out \"\" and its description as in."
+        "description": "A prompt edit, in prompt order: each part one whole changed paragraph or list item; out \"\" for one that is new, in \"\" for one that goes. A change with no test sends one part with out \"\" and its description as in."
        },
        {
         "type": "object",
@@ -8763,13 +9063,25 @@
       "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
       "cites": [
        {
-        "text": "Retro note, Nov 23",
-        "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+        "kind": "note",
+        "text": "I don't know what I was supposed to learn from reading this",
+        "url": null,
+        "times": 2,
+        "finding": "f_7c2a"
+       },
+       {
+        "kind": "number",
+        "text": "Findings you rated precise: 0 of 3",
+        "job_label": "qe dive"
        }
       ],
       "edit": {
-       "out": "Report each failure you reproduce, with the command that shows it.",
-       "in": "First fetch origin/master and drop any failure it no longer shows."
+       "parts": [
+        {
+         "out": "Report each failure you reproduce, with the command that shows it.",
+         "in": "First fetch origin/master and drop any failure it no longer shows."
+        }
+       ]
       },
       "tally": {
        "judged": 9,

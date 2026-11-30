@@ -1456,10 +1456,19 @@ function candModel(c) {
   const b = c.bar && typeof c.bar === "object" ? c.bar : null;
   return {
     id: str(c.id), jobLabel: str(c.job_label), headline: str(c.headline), what: str(c.what), why: str(c.why),
-    cites: (Array.isArray(c.cites) ? c.cites : []).filter((x) => x && x.text)
-      .map((x) => ({ text: str(x.text), url: httpsUrl(x.url) })),
+    cites: (Array.isArray(c.cites) ? c.cites : []).filter((x) => x && x.text).map((x) => {
+      if (x.kind === "note") {
+        return { kind: "note", text: str(x.text), times: Math.max(1, Math.floor(Number(x.times)) || 1),
+                 finding: x.finding ? str(x.finding) : null };
+      }
+      if (x.kind === "number") return { kind: "number", text: str(x.text), jobLabel: str(x.job_label) };
+      return { kind: "link", text: str(x.text), url: httpsUrl(x.url) };
+    }),
+    // A prompt edit is parts in prompt order (N10b §10); a source on the older shape sent
+    // one {out, in}, which is one part.
     edit: e.knob != null ? { knob: str(e.knob), from: str(e.from), to: str(e.to) }
-      : { out: str(e.out), in: str(e.in) },
+      : { parts: (Array.isArray(e.parts) ? e.parts : [e]).filter((p) => p && (p.out || p.in))
+          .map((p) => ({ out: str(p.out), in: str(p.in) })) },
     tally: t ? { judged: int(t.judged), change: int(t.change), current: int(t.current), same: int(t.same),
                  asOf: str(t.as_of) } : null,
     bar: b ? { fraction: Math.min(1, Math.max(0, Number(b.fraction) || 0)), words: str(b.words) } : null,
@@ -1640,7 +1649,8 @@ function openCandidate(c) {
     body.replaceChildren();
     appendKids(body, candBody(cur));
   };
-  const onKey = (e) => { if (e.key === "Escape") close(false); };
+  // A sheet opened over J4 (a finding, the whole change) takes Escape first.
+  const onKey = (e) => { if (e.key === "Escape" && !document.querySelector(".f-sheet-root")) close(false); };
   const close = (fromHistory) => {
     if (!candView) return;
     root.remove();
@@ -1661,6 +1671,88 @@ function openCandidate(c) {
 }
 window.addEventListener("popstate", () => { if (candView) candView.close(true); });
 
+/** One part of a prompt edit: Takes out above Puts in, each only when it has lines. */
+function editPart(p) {
+  return [
+    p.out ? [h("p.b-cand-k", "Takes out"), h("pre.b-cand-code.out.mono", p.out)] : null,
+    p.in ? [h("p.b-cand-k", "Puts in"), h("pre.b-cand-code.in.mono", p.in)] : null,
+  ];
+}
+
+/** "Your note", "You wrote this twice", "… three times", "… N times". */
+function noteSource(times) {
+  if (times <= 1) return "Your note";
+  return "You wrote this " + (times === 2 ? "twice" : times === 3 ? "three times" : `${times} times`);
+}
+
+/**
+ * What the retro went on (N10b §11), in rows: a note is its words in curly quotes and
+ * where it came from; consecutive numbers from one job share one "From <job>'s own
+ * numbers" line under them.
+ */
+function citeGroups(cites) {
+  const out = [];
+  for (const x of cites) {
+    const last = out[out.length - 1];
+    if (x.kind === "number" && last && last.kind === "numbers" && last.jobLabel === x.jobLabel) last.lines.push(x.text);
+    else if (x.kind === "number") out.push({ kind: "numbers", jobLabel: x.jobLabel, lines: [x.text] });
+    else if (x.kind === "note") out.push({ kind: "note", quote: `“${x.text}”`, source: noteSource(x.times), finding: x.finding });
+    else out.push(x);
+  }
+  return out;
+}
+
+function citeRows(cites) {
+  return h("div.b-cites", citeGroups(cites).map((g) => {
+    if (g.kind === "note") {
+      // "open ›" opens the finding the newest of these notes was left on (R2's sheet); a
+      // note left on a pair has none to open.
+      return h("div.b-cite", h("p.b-cite-q", g.quote), h("p.b-cite-s", g.source,
+        g.finding ? [" · ", h("button.b-cite-open", { type: "button", onclick: () => openFinding(g.finding) }, "open ›")] : null));
+    }
+    if (g.kind === "numbers") {
+      return h("div.b-cite", g.lines.map((t) => h("p.b-cite-q", t)),
+        g.jobLabel ? h("p.b-cite-s", `From ${g.jobLabel}'s own numbers`) : null);
+    }
+    return g.url
+      ? h("a.s-link.b-cand-cite", { href: g.url, target: "_blank", rel: "noopener noreferrer" }, g.text + " ›")
+      : h("p.b-cite-q", g.text);
+  }));
+}
+
+async function openFinding(id) {
+  try {
+    const r = await api("findings/" + encodeURIComponent(id));
+    findingSheet(findingShape(r.finding || {}), r.ratings || null, {}, null);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+// J4d's sheet: every part of the change in prompt order, a hairline between parts.
+function openWholeChange(c) {
+  const before = document.activeElement;
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  const close = () => {
+    root.remove();
+    document.removeEventListener("keydown", onKey, true);
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
+  const title = "The whole change · " + c.jobLabel;
+  const root = h("div.f-sheet-root.b-whole",
+    h("div.f-scrim", { onclick: close }),
+    h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div.f-grab", { "aria-hidden": "true" }),
+      h("div.f-sheet-b",
+        h("div.f-sheet-top", h("h2.f-sheet-h.b-whole-t", title), closeBtn),
+        c.edit.parts.map((p) => h("div.b-whole-part", editPart(p))))));
+  document.body.appendChild(root);
+  // Capture, so Escape closes this sheet and not the change under it.
+  document.addEventListener("keydown", onKey, true);
+  closeBtn.focus({ preventScroll: true });
+}
+
 function candBody(c) {
   const label = (t) => h("p.b-cand-l.mono", t);
   const e = c.edit;
@@ -1669,11 +1761,14 @@ function candBody(c) {
     edit = h("div.b-cand-edit", h("p.b-cand-knob.mono", `${e.knob}: ${e.from} → ${e.to}`));
   } else if (c.route === "approval") {
     // J4a: words, not prompt text, so "Puts in" in sans --ink (N10 §5).
-    edit = e.in ? h("div.b-cand-edit", h("p.b-cand-k", "Puts in"), h("p.b-cand-code.in.words", e.in)) : null;
-  } else {
-    edit = h("div.b-cand-edit",
-      e.out ? [h("p.b-cand-k", "Takes out"), h("pre.b-cand-code.out.mono", e.out)] : null,
-      e.in ? [h("p.b-cand-k", "Puts in"), h("pre.b-cand-code.in.mono", e.in)] : null);
+    const p = e.parts[0];
+    edit = p && p.in ? h("div.b-cand-edit", h("p.b-cand-k", "Puts in"), h("p.b-cand-code.in.words", p.in)) : null;
+  } else if (e.parts.length) {
+    // J4d: the first part, the rest one tap away in the whole-change sheet.
+    const more = e.parts.length - 1;
+    edit = h("div.b-cand-edit", editPart(e.parts[0]),
+      more ? h("button.b-cand-more", { type: "button", onclick: () => openWholeChange(c) },
+        `+ ${more} more change${more === 1 ? "" : "s"} ›`) : null);
   }
   const parts = [
     label("The change"),
@@ -1683,9 +1778,7 @@ function candBody(c) {
     edit,
     label("Why the retro proposed it"),
     h("p.b-cand-why", c.why),
-    c.cites.map((x) => (x.url
-      ? h("a.s-link.b-cand-cite", { href: x.url, target: "_blank", rel: "noopener noreferrer" }, x.text + " ›")
-      : h("p.b-cand-cite-t", x.text))),
+    c.cites.length ? [label("What the retro went on"), citeRows(c.cites)] : null,
   ];
   if (c.tally) {
     const tv = tallyView(c.tally);

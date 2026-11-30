@@ -21,7 +21,7 @@ const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normaliz
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
   "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
-  "isOpen", "dayWords", "changeRows", "closedWords"];
+  "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
@@ -309,6 +309,21 @@ suite("board — changes retros proposed (N9 J4, J5)");
   const c = F.candModel(base);
   check("a cite links only to https, keeps its words otherwise, and needs words",
     c.cites.length === 2 && c.cites[0].url === "https://example.com/n" && c.cites[1].url === null);
+  check("an edit on the older shape is one part", JSON.stringify(c.edit) === '{"parts":[{"out":"old","in":"new"}]}');
+  const pe = F.candModel(Object.assign({}, base, { edit: { parts: [{ out: "", in: "a" }, { out: "b", in: "" }, { out: "", in: "" }] } }));
+  check("parts keep prompt order and drop empty ones", JSON.stringify(pe.edit.parts) === '[{"out":"","in":"a"},{"out":"b","in":""}]');
+  check("a note says how often he wrote it", [1, 2, 3, 7].map(F.noteSource).join("|")
+    === "Your note|You wrote this twice|You wrote this three times|You wrote this 7 times");
+  const cm = F.candModel(Object.assign({}, base, { cites: [
+    { kind: "note", text: "What is the subject?", url: null, times: 2, finding: "f1" },
+    { kind: "number", text: "Findings you rated precise: 0 of 3", job_label: "roles review" },
+    { kind: "number", text: "Findings you rated clearly explained: 0 of 3", job_label: "roles review" },
+    { kind: "number", text: "Replies: 2", job_label: "applications" }] }));
+  const g = F.citeGroups(cm.cites);
+  check("a note's words are drawn in curly quotes with where they came from",
+    g[0].quote === "“What is the subject?”" && g[0].source === "You wrote this twice" && g[0].finding === "f1");
+  check("consecutive numbers from one job share one source line", g.length === 3 && g[1].lines.length === 2
+    && g[1].jobLabel === "roles review" && g[2].jobLabel === "applications");
   check("the bar's fraction is held to 0–1", c.bar.fraction === 1);
   check("a status the page does not know reads as dropped", F.candModel(Object.assign({}, base, { status: "undecided" })).status === "dropped");
   check("a knob edit keeps its name and both values",

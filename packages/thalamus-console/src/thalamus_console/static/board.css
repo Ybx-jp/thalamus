@@ -208,7 +208,6 @@ a.b-src:hover { color: var(--ink); }
 
 /* J7, J7b: a scope's changes. Rows sit between hairlines; a closed row's headline drops
    to regular weight, and its line says it closed and when, so weight never says it alone. */
-.b-card[data-kind="changes"] .b-card-t { font: 600 16px/1.25 var(--ui); color: var(--ink); }
 .b-chg { display: flex; flex-direction: column; }
 .b-chg .b-pair-cap { margin-bottom: 8px; }
 .b-chg-row {
@@ -249,7 +248,22 @@ body.b-cand-open { overflow: hidden; }
 .b-cand-knob { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 .b-cand-why { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
 .b-cand-cite { margin-top: 2px; font-size: 13px; min-height: 36px; }
-.b-cand-cite-t { margin: 8px 0 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.b-cand-more { appearance: none; display: block; margin: 6px 0 -8px; padding: 0; min-height: 36px; text-align: left;
+  background: transparent; border: 0; color: var(--muted); font: 400 13px var(--ui); cursor: pointer; }
+/* N10b §11: what the retro went on. A note's words in quotes, a number in a sentence,
+   and where each came from in a muted line under it. */
+.b-cites { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.b-cite-q { margin: 0; font-size: 14px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.b-cite-q + .b-cite-q { margin-top: 4px; }
+.b-cite-s { margin: 4px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+/* The target is taller than its line: padding gives it 32 px without moving the text. */
+.b-cite-open { appearance: none; background: transparent; border: 0; margin: -10px 0; padding: 10px 2px; cursor: pointer;
+  color: var(--muted); font: inherit; }
+/* J4d: the whole change in a sheet over J4. */
+.b-whole .f-sheet-top { align-items: flex-start; }
+.b-whole-t { flex: 1; min-width: 0; margin: 10px 0 0; }
+.b-whole-part { padding: 14px 0; }
+.b-whole-part + .b-whole-part { border-top: 1px solid var(--hair); }
 .b-cand-sent { margin: 6px 0 0; font: 600 15px/1.3 var(--ui); color: var(--ink); }
 .b-tally { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .b-tally-r { display: grid; grid-template-columns: minmax(0, 164px) minmax(0, 1fr) 2.2em; align-items: center; gap: 8px;
