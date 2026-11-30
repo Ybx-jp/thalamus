@@ -8,10 +8,11 @@
 // whatever path a reverse proxy mounts it at without caring where it's rooted.
 // Upgrades need no VERSION bump to become visible; bump only to purge renamed or
 // removed files from the cache.
-const VERSION = "console-v1";
+const VERSION = "console-v2";
 const SHELL = [
-  "./", "index.html", "app.js", "media.js", "style.css",
-  "manifest.webmanifest", "icon-192.png", "icon-512.png",
+  "./", "index.html", "app.js", "media.js", "work.js", "style.css",
+  "manifest.webmanifest", "bud-192.png", "bud-512.png", "bud-maskable-512.png",
+  "apple-touch-icon-180.png", "favicon.svg", "favicon-32.png", "favicon-16.png",
   // The jobs and board pages. Listed so a phone that cannot reach the box shows their
   // shell and its own error, not the browser's; each must be in the server's STATIC.
   "jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js",

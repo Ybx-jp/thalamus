@@ -214,6 +214,16 @@ repeats it only when that session's copy is a different one. The header is a lau
 fact, so a session that changes directory into a worktree or a subdirectory does not
 rename the group it sits in.
 
+**The header** leads with the bud mark. In a session it sits in one button with a back
+chevron, back to the roster; on the roster it is the mark alone. A desktop adds the
+lowercase `thalamus` wordmark beside it.
+The connection is said only when something is wrong: `connecting`, or `no signal` in
+the danger colour; a healthy link says nothing. The header is one row that never
+wraps, truncates or widens the page: on a screen narrower than its widest possible row
+(about 410 px, with `no signal`, board, jobs and a 3-digit media count) the whole bar
+is scaled down together, fonts, gaps and hit areas alike, by a factor set from the
+screen width alone, so it does not change size when a word appears.
+
 **The session marker** sits above the composer in the mirror. It carries the four
 facts the pane cannot: which session you are in, which project it is rooted in, how
 many sessions exist across how many projects, and whether any of them is blocked on
@@ -230,6 +240,14 @@ row has what a phone keyboard lacks: `esc`, `mode` (Shift+Tab, the permission-mo
 cycle), arrows, page up/down, `tab`, `⏎`, `clr` (Ctrl-U) and `⌃C`. `A−`/`A+` nudge
 the font off the auto-fit size, which is computed so a full pane line fits your
 screen without horizontal scrolling.
+
+In the read view the composer's placeholder is the session's own suggested next
+prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
+prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
+Nothing is offered before the session's first turn, when the same grey text is an
+example command rather than a next prompt.
+SEND on an empty composer places the suggestion in the field and sends nothing; a
+second SEND sends it, the same Tab-then-Enter Claude Code asks for.
 
 **`read` switches to the transcript view.** The pane view mirrors a *rendering* of
 the session: a 60-column repaint, colours stripped by tmux, reflowing under you
@@ -264,6 +282,21 @@ looks like a slow tool. Answer it in `term` with the ↑ ↓ keycaps and `⏎`: 
 dialog is a modal, and typing into the composer would discard the text and
 actuate whichever option happened to be highlighted.
 
+**Work folds to a line.** The tool calls between two things you read (prose, your
+turn, a question) are one *run*, and a run of two or more calls is drawn as one line
+that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. At most three
+kinds are named and the rest are `N more`; thinking is listed in the run but not
+counted. While the session works, its trailing run reads `working · …` with a ticking
+time and a second row naming the call open now, which adds `open 1m 12s` once that
+call has run 8 seconds. A run is working while a call in it is open or the session's
+own status says busy or blocked. Tap the line to open its calls in place; tap a call
+for its full input and result, a sheet on a phone that swipes to the run's next call,
+the docked side panel on a desktop (↑ ↓, Esc). A question is never folded, and media a
+run made stays under its line folded or not. The server groups the runs and composes
+every word of the line; the client prints it. A subagent's calls are not in the
+session's transcript (each subagent writes its own file), so the Agent call is one
+row counted as `1 agent`.
+
 The waiting state reads the newest item on the *main* thread rather than the
 newest item outright, because a subagent writes into the same transcript — its
 traffic would otherwise look like progress while the session is stopped.
@@ -271,8 +304,11 @@ traffic would otherwise look like progress while the session is stopped.
 It is a second view, not a replacement, for one specific reason: **a pending
 permission prompt is never written to the transcript.** Nothing is recorded while
 the dialog is on screen, so a tool call with no result is either still running or
-blocked waiting on you, and the feed cannot tell which. When a call stays open the
-read view says so and points at the terminal, which can. Approve things in `term`.
+blocked waiting on you, and the feed cannot tell which. The window's `blocked` can,
+since it is read from the session's own status: when it is set, the read view says
+the session is waiting on you and points at the terminal.<!-- (A0278, cites-as-live) --> A call that is only slow
+gets no banner, and neither does a window whose status is out of reach. Approve
+things in `term`.
 
 The view needs to know which session is in a window, which it reads from the pin
 ledger by tmux pane id. Sessions started before the console recorded that resolve
@@ -1084,7 +1120,7 @@ thalamus-console` if you unitized it.
 **The session looks paused and the view toggle does nothing.** Both are the same
 symptom, and the first thing to check is whether it is waiting on you: a question
 renders open in `read`, marked waiting, and is answered in `term` with ↑ ↓ and
-`⏎`. If nothing at all repaints, the beacon reads "no signal" once a request has
+`⏎`. If nothing at all repaints, the header reads "no signal" once a request has
 outlived its deadline; the next poll recovers on its own without a reload.
 
 **No sessions, or "No output captured".** There's no tmux session by that name, or it

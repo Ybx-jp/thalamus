@@ -22,7 +22,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="stylesheet" href="style.css">
 <title>Thalamus Console</title>
 </head>
@@ -34,11 +37,27 @@
 <body data-view="roster">
 
 <header>
-  <button type="button" class="admin-btn back-btn" id="roster-btn"
-    aria-label="Back to the roster" title="Back to the roster">‹</button>
-  <span class="brand">THALA<b>MUS</b></span>
-  <span class="tagline">console</span>
+  <!-- The logo button (mockup "Console header — the logo button"): the bud mark, the
+       small cut from Penpot "Thalamus mark — plugin ecosystem". The dark lines between
+       its petals and base are gaps between separate paths, so they show whatever is
+       behind. In a session it is one control with the back chevron, back to the
+       roster; on the roster there is nowhere to go back to, so it is the mark alone and
+       not a control. A desktop adds the lockup's wordmark. Its colours are fixed and
+       never take the session's hue. -->
+  <span class="hgroup">
+  <button type="button" class="home-btn" id="roster-btn"
+    aria-label="Back to the roster" title="Back to the roster"><span class="home-box">
+    <span class="home-chev" aria-hidden="true">‹</span>
+    <svg class="mark" viewBox="6.5 2.7 19 26.6" aria-hidden="true" focusable="false">
+      <path fill="#9a8cff" d="M16,3.17C11.54,9.53,11.54,18.01,16,24.37C20.46,18.01,20.46,9.53,16,3.17Z"/>
+      <path fill="#cdd8e4" d="M24.71,18.21C23.5,20.33,21.55,21.93,19.23,22.72C18.76,23.68,18.22,24.61,17.6,25.49C17.23,26.01,16.64,26.32,16,26.32C15.36,26.32,14.77,26.01,14.4,25.49C13.78,24.61,13.24,23.68,12.77,22.72C10.45,21.93,8.5,20.33,7.29,18.21C7.01,20.88,7.51,23.63,9.26,25.75C10.91,27.76,13.41,28.83,16,28.83C18.59,28.83,21.09,27.76,22.74,25.75C24.49,23.63,24.99,20.88,24.71,18.21Z"/>
+      <path fill="#cdd8e4" d="M24.39,16.28C23.79,13.73,22.51,11.05,20.76,9.08C21.61,12.72,21.46,16.51,20.31,20.06C21.43,19.35,22.36,18.38,23.02,17.23C23.31,16.73,23.81,16.38,24.39,16.28Z"/>
+      <path fill="#cdd8e4" d="M7.61,16.28C8.19,16.38,8.69,16.73,8.98,17.23C9.64,18.38,10.57,19.35,11.69,20.06C10.54,16.51,10.39,12.72,11.24,9.08C9.49,11.05,8.21,13.73,7.61,16.28Z"/>
+    </svg>
+    <span class="brand">thalamus</span></span></button>
+  <!-- Said only when something is wrong: a healthy link says nothing. -->
   <span class="conn" id="conn"><span class="beacon"></span><span id="conn-label">connecting</span></span>
+  </span>
   <!-- The board and jobs pages, shown only when the server has a jobs source to read
        (`jobs` on /api/panes). Words, not glyphs: no symbol says either. -->
   <a class="admin-btn navlink" id="board-link" href="board.html" hidden>board</a>
@@ -228,9 +247,9 @@
 
 <div class="screen-wrap" id="screen-wrap">
   <div class="recycle-note" id="recycle-note" hidden>session restarting — input is paused until the new process is up</div>
-  <!-- Read view only. A pending permission prompt is never written to the
-       transcript, so a tool call with no result is either running or waiting on
-       you and the feed cannot tell which — this offers the terminal, which can. -->
+  <!-- Read view only, and only when the session is known to be waiting on you: a
+       question it asked, or the window's `blocked`. Points at the terminal, where
+       the prompt is answered. -->
   <div class="recycle-note wait-note" id="read-wait" hidden></div>
   <pre class="screen" id="screen"></pre>
   <div class="read" id="read" hidden></div>
@@ -328,14 +347,19 @@
     <button type="button" class="keycap" data-key="tab">tab</button>
     <button type="button" class="keycap" data-key="enter">⏎</button>
     <button type="button" class="keycap" data-key="ctrl-u">clr</button>
-    <button type="button" class="keycap danger" data-key="ctrl-c">⌃C</button>
     <span class="spacer"></span>
-    <!-- View controls, grouped with the font caps rather than the terminal keys:
-         they change what you are looking at, not what the session receives. -->
+    <!-- Held at the row's right edge while the other keys scroll under them, so a
+         phone never has to scroll to find these: ⌃C, the one key that stops a
+         session, and the view controls, grouped with the font caps rather than the
+         terminal keys since they change what you are looking at, not what the
+         session receives. -->
+    <span class="viewcaps">
+    <button type="button" class="keycap danger" data-key="ctrl-c">⌃C</button>
     <button type="button" class="fontcap viewcap" id="view-toggle"
       title="Switch between the readable transcript and the raw terminal">read</button>
     <button type="button" class="fontcap" id="font-dn">A−</button>
     <button type="button" class="fontcap" id="font-up">A+</button>
+    </span>
   </div>
   <!-- Attachments wait here until SEND, which carries their paths with the text. -->
   <div class="tray" id="tray" hidden></div>
@@ -352,5 +376,6 @@
 
 <script src="app.js"></script>
 <script src="media.js"></script>
+<script src="work.js"></script>
 </body>
 </html>

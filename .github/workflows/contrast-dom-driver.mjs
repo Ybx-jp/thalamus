@@ -5,9 +5,11 @@
 // count with its verdict, and treats a view that rendered too little as a failure —
 // because zero failures over zero elements reads exactly like a passing surface.
 //
-// `minElements` is a floor on the denominator, not a target. It is set well below what
-// each view renders when it works, so it fires on "this view did not open" rather than
-// on ordinary variation in roster size.
+// Two checks, one per question. `reached` asks the page whether the view is the one on
+// screen, and fails a view that did not open. `minElements` is a floor on the
+// denominator: it fails a view that opened but rendered too little text for a clean
+// report to mean anything. A count cannot stand in for `reached`, because an opened row
+// renders fewer text elements than the roster it replaced.
 
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -16,22 +18,28 @@ const BASE = "http://127.0.0.1:8378/";
 const WALKER = readFileSync("tests/js/contrast-dom.js", "utf8");
 const STRICT = process.env.STRICT_VIEWS !== "false";
 
-/** Each view, how to reach it, and the least it may render and still count as rendered. */
+/** Each view, how to reach it, how the page shows it was reached, and the least text it
+ * may render and still count as rendered. `reached` runs in the page and returns null,
+ * or the reason the view on screen is not this one. */
 const VIEWS = [
   {
     name: "roster",
-    minElements: 20,
+    minElements: 15,
     open: async () => {},
+    reached: () => document.body.dataset.view === "session"
+      ? "body[data-view] is \"session\"" : null,
   },
   {
     name: "opened-row",
-    minElements: 25,
+    minElements: 15,
     // Opening a row is what paints `--panel` under text and puts chips on `--panel-hi`,
     // which is where the two tightest pairs on this surface live.
     open: async (page) => {
       await page.locator(".srow, .chan-tab").first().click({ timeout: 5000 });
       await page.waitForTimeout(600);
     },
+    reached: () => document.body.dataset.view !== "session"
+      ? `body[data-view] is ${JSON.stringify(document.body.dataset.view ?? null)}` : null,
   },
   {
     name: "read-view",
@@ -58,6 +66,14 @@ const VIEWS = [
       await page.locator("#view-toggle").click({ timeout: 5000 });
       await page.waitForTimeout(800);
     },
+    // The toggle flips a mode kept in localStorage, so a click from a page that already
+    // started in read mode lands on the terminal; this checks where it landed.
+    reached: () => {
+      if (document.body.dataset.view !== "session") return "no row is open";
+      if (document.getElementById("read").hidden) return "#read is hidden";
+      if (!document.getElementById("screen").hidden) return "#screen is showing";
+      return null;
+    },
   },
 ];
 
@@ -83,6 +99,13 @@ for (const view of VIEWS) {
     continue;
   }
 
+  const off = await page.evaluate(view.reached);
+  if (off) {
+    problems.push(`${view.name}: not the view on screen after opening it — ${off}`);
+    summary.push({ view: view.name, measured: 0, failures: "not reached" });
+    continue;
+  }
+
   await page.addScriptTag({ content: WALKER });
 
   // The self-check first, always. A clean report from a broken checker is the most
@@ -105,9 +128,9 @@ for (const view of VIEWS) {
   // list, which is the same output a flawless view produces.
   if (measured < view.minElements) {
     const note =
-      `${view.name}: measured ${measured} text elements, below the ${view.minElements} ` +
-      `this view renders when it opens — a clean report over this few is not evidence ` +
-      `the view is legible, only that it was not there`;
+      `${view.name}: measured ${measured} text elements, below the floor of ` +
+      `${view.minElements} — a clean report over this few is not evidence the view ` +
+      `is legible`;
     if (STRICT) problems.push(note);
     else console.log(`WARNING ${note}`);
   }

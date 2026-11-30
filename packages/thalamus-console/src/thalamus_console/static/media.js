@@ -536,7 +536,8 @@ function listRow(idx, e) {
   text.className = "md-text";
   const name = document.createElement("span");
   name.className = "md-name";
-  name.textContent = e.type === "link" ? e.short.replace(/^https?:\/\//, "") : e.name;
+  // Links are cut in the middle: two links into one app differ at their end.
+  fillName(name, e.type === "link" ? e.short.replace(/^https?:\/\//, "") : e.name, 14);
   const facts = document.createElement("span");
   facts.className = "md-facts";
   facts.textContent = mediaFacts(e);
@@ -813,9 +814,11 @@ function renderPdfPages(stage, e, sid) {
   stage.addEventListener("pointercancel", end);
 })();
 
-// The desktop lightbox's keys: Esc closes, the arrows step, space plays. Captured ahead
-// of the pane passthrough, which would otherwise type them into the session.
-document.addEventListener("keydown", (ev) => {
+// The desktop lightbox's keys: Esc closes, the arrows step, space plays. Registered on
+// `window` in the capture phase, which runs before any listener on `document` whatever
+// the load order, so a key an overlay takes never also reaches the pane passthrough
+// (app.js), which would send it to the session: Esc there interrupts a running turn.
+window.addEventListener("keydown", (ev) => {
   if (document.getElementById("viewer").hidden) {
     if (ev.key === "Escape" && !document.getElementById("media").hidden &&
         !typingInField()) { ev.preventDefault(); ev.stopImmediatePropagation(); closeOverlay("media"); }
@@ -980,9 +983,41 @@ function syncSendState() {
 
 function composerPlaceholder() {
   const w = windows.find((x) => x.index === activeIdx);
-  if (tray.length) return "Say something about it…";
+  if (tray.length) return fitPlaceholder("Say something about it…");
+  // The session's own suggested next prompt, as Claude Code shows it in its empty
+  // input; SEND on an empty composer takes it into the field.
+  const sug = currentSuggestion();
+  if (sug) return fitPlaceholder(sug);
   const base = `Message ${w ? w.name : "the active expert"}…`;
-  return isDesktop ? `${base}  paste or drop a picture to attach it` : base;
+  return fitPlaceholder(isDesktop ? `${base}  paste or drop a picture to attach it` : base);
+}
+
+// A placeholder is one line in a one-line box, and a textarea's placeholder neither
+// takes `text-overflow` nor stops wrapping, so a long one is cut here, measured in the
+// box's own font, and ends in "…" where it was cut.
+let placeholderCanvas = null;
+function fitPlaceholder(text) {
+  const box = els.msg;
+  const cs = getComputedStyle(box);
+  const room = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+  if (!(room > 0)) return text;
+  placeholderCanvas = placeholderCanvas || document.createElement("canvas");
+  const ctx = placeholderCanvas.getContext("2d");
+  ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
+  if (ctx.measureText(text).width <= room) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (ctx.measureText(text.slice(0, mid).trimEnd() + "…").width <= room) lo = mid; else hi = mid - 1;
+  }
+  return text.slice(0, lo).trimEnd() + "…";
+}
+// Refit whenever the box changes size, not only on a window resize: a row opened from
+// the roster shows the composer at a new width, and so do the keyboard and font loads.
+if (typeof ResizeObserver === "function") {
+  new ResizeObserver(() => { els.msg.placeholder = composerPlaceholder(); }).observe(els.msg);
+} else {
+  window.addEventListener("resize", () => { els.msg.placeholder = composerPlaceholder(); });
 }
 
 function takeTray() {
@@ -997,6 +1032,8 @@ function takeTray() {
 // desktop test so the two cannot disagree about which surface this is.
 function syncDesktopClass() {
   document.body.classList.toggle("desktop", isDesktop);
+  // A desktop's header carries the wordmark, so its reference row is wider.
+  if (typeof fitHeader === "function") fitHeader(true);
   const head = document.querySelector("header");
   if (head) document.body.style.setProperty("--md-top", `${head.getBoundingClientRect().bottom}px`);
   syncSendState();

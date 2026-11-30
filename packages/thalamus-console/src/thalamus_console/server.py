@@ -697,6 +697,7 @@ STATIC = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
+    "/work.js": ("work.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
     # The jobs and board pages. Pages of their own rather than views inside the
@@ -711,8 +712,16 @@ STATIC = {
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
-    "/icon-192.png": ("icon-192.png", "image/png"),
-    "/icon-512.png": ("icon-512.png", "image/png"),
+    # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
+    # URL as immutable (Chrome 144 on), so an installed app's icon is updated only
+    # when the manifest names a different URL.
+    "/bud-192.png": ("bud-192.png", "image/png"),
+    "/bud-512.png": ("bud-512.png", "image/png"),
+    "/bud-maskable-512.png": ("bud-maskable-512.png", "image/png"),
+    "/apple-touch-icon-180.png": ("apple-touch-icon-180.png", "image/png"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/favicon-32.png": ("favicon-32.png", "image/png"),
+    "/favicon-16.png": ("favicon-16.png", "image/png"),
     # IBM Plex, subset to what this surface draws. Self-hosted rather than fetched
     # from a CDN: the client must work with no route off the tailnet, and the service
     # worker caches the shell for exactly that case.
@@ -1168,6 +1177,29 @@ def alternate_screens(cfg: Config) -> set[int]:
     return out
 
 
+def _window_working(window: dict) -> bool:
+    """Whether the session in `window` says it is busy or blocked on the operator.
+
+    Read from its own descriptor through `attach_blocked`; a window whose status is out
+    of reach is not called working, so a line never says "working" on no evidence.
+    """
+    row = dict(window)
+    try:
+        attach_blocked([row])
+    except Exception:  # noqa: BLE001 - a status read must never fail the read view
+        return False
+    dispatch = dispatch_module()
+    busy = dispatch.BUSY_STATUS if dispatch is not None else None
+    return bool(row.get("blocked")) or (busy is not None and row.get("activity") == busy)
+
+
+def capture_styled(cfg: Config, idx: int) -> str:
+    """One window's viewport with its SGR attributes kept (`-e`), for reading what
+    only styling distinguishes on screen."""
+    r = tmux("capture-pane", "-p", "-e", "-t", f"{cfg.session}:{idx}")
+    return r.stdout if r.returncode == 0 else ""
+
+
 def capture(cfg: Config, idx: int, scrollback: bool = False) -> str:
     """One window's screen, as text.
 
@@ -1193,6 +1225,79 @@ def capture(cfg: Config, idx: int, scrollback: bool = False) -> str:
         args += ["-S", "-1000"]
     r = tmux(*args, "-t", f"{cfg.session}:{idx}")
     return r.stdout if r.returncode == 0 else ""
+
+
+_SGR = re.compile(r"\x1b\[([0-9;:]*)m")
+_ESCAPE = re.compile(r"\x1b\[[0-9;:?]*[A-Za-z]")
+PROMPT_GLYPH = "\u276f"   # ❯, Claude Code's input prompt
+
+
+def _dim_runs(raw: str) -> tuple[str, bool]:
+    """The text of `raw` with its escapes removed, and whether every non-blank
+    character in it was drawn dim (SGR 2). Extended colour parameters (38/48/58 with
+    5 or 2) are skipped so their numbers are not read as attributes."""
+    dim, out, all_dim, pos = False, [], True, 0
+    for m in _ESCAPE.finditer(raw):
+        chunk = raw[pos:m.start()]
+        out.append(chunk)
+        if chunk.strip() and not dim:
+            all_dim = False
+        pos = m.end()
+        sgr = _SGR.fullmatch(m.group(0))
+        if not sgr:
+            continue
+        params = [p for p in sgr.group(1).replace(":", ";").split(";")] or [""]
+        k = 0
+        while k < len(params):
+            p = params[k]
+            if p in ("", "0"):
+                dim = False
+            elif p == "2":
+                dim = True
+            elif p == "22":
+                dim = False
+            elif p in ("38", "48", "58"):
+                k += 2 if k + 1 < len(params) and params[k + 1] == "5" else 4
+            k += 1
+    chunk = raw[pos:]
+    out.append(chunk)
+    if chunk.strip() and not dim:
+        all_dim = False
+    return "".join(out), all_dim
+
+
+def prompt_suggestion(screen: str) -> str:
+    """The suggested next prompt a Claude Code pane shows in its empty input, or "".
+
+    Claude Code draws it greyed out after the `❯` prompt (A0279, cites-as-live), and
+    neither the transcript nor the session descriptor carried it on this box, so it is
+    read off the screen, and read strictly: everything after the glyph must be dim. Text the operator has
+    typed is drawn at normal intensity, and one such character means the input holds
+    a draft, not a suggestion. A suggestion too long for one row continues on the
+    rows below in the same dim; those are joined until a row that is not wholly dim.
+    `screen` is a capture taken with `-e`, so the attributes survive.
+    """
+    lines = screen.split("\n")
+    at = None
+    for i in range(len(lines) - 1, -1, -1):
+        text, _ = _dim_runs(lines[i])
+        if text.lstrip().startswith(PROMPT_GLYPH):
+            at = i
+            break
+    if at is None:
+        return ""
+    raw = lines[at]
+    cut = raw.index(PROMPT_GLYPH) + len(PROMPT_GLYPH)
+    text, all_dim = _dim_runs(raw[cut:])
+    if not all_dim or not text.strip():
+        return ""
+    parts = [text]
+    for raw in lines[at + 1:]:
+        more, more_dim = _dim_runs(raw)
+        if not more.strip() or not more_dim or set(more.strip()) <= set("─━-"):
+            break
+        parts.append(more)
+    return " ".join(" ".join(parts).replace("\u00a0", " ").split())
 
 
 def screen_rev(text: str) -> str:
@@ -2674,11 +2779,31 @@ class Handler(BaseHTTPRequestHandler):
             with READ_LOCK:
                 items = (feed.from_item(start) if start
                          else feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0))
+                # The work lines for every run these items belong to, and always the
+                # trailing one: whether it is still working can change with no item
+                # changing, when the session goes idle between polls.
+                rids = {it["run"] for it in items if it.get("run")}
+                trailing = feed._last_run()
+                if trailing:
+                    rids.add(trailing)
+                working = _window_working(window)
+                runs = []
+                for rid in sorted(rids):
+                    line = feed.run_line(rid)
+                    if line is None:
+                        continue
+                    # Working is the session's own word for itself, never a guess from
+                    # a quiet transcript: the trailing run is live while a call is open
+                    # or the session reports itself busy or blocked.
+                    line["live"] = bool(line.pop("trailing") and
+                                        (line["open"] is not None or working))
+                    runs.append(line)
                 return self._send(200, {
                     "available": True,
                     "session_id": feed.session_id,
                     "seq": feed.seq,
                     "items": tr.wire(items),
+                    "runs": runs,
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,
@@ -2689,6 +2814,15 @@ class Handler(BaseHTTPRequestHandler):
                     "permission_mode": feed.permission_mode,
                     "permission_mode_read": "ok",
                     "agent": feed.agent,
+                    # The suggested next prompt the pane shows greyed out, for the
+                    # composer's placeholder; "" when there is none or a draft is in
+                    # the input. Claude Code only: no other harness draws one. Not
+                    # before the first turn either: a fresh session's input shows an
+                    # example command (`Try "…"`) in the same dim, which is not a
+                    # next prompt and must not be offered as one.
+                    "suggestion": (prompt_suggestion(capture_styled(self.cfg, index))
+                                   if (window.get("harness") or "claude") == "claude"
+                                   and feed.turn else ""),
                 })
         if path == "/api/read/body":
             # A tool result, fetched only when the reader expands that call.
@@ -2702,9 +2836,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": reason or "unresolved"})
             with READ_LOCK:
                 body = feed.body(item)
+                given = feed.call_input(item)
             if body is None:
                 return self._send(404, {"error": "no such item"})
-            return self._send(200, {"body": body})
+            # The call's full input rides along for the call's details; the label says
+            # what it is (`command` for a shell command).
+            label, text = given or ("input", "")
+            return self._send(200, {"body": body, "input": text, "input_label": label})
         if path == "/api/media":
             return self._media_list(parse_qs(query))
         if path in ("/api/media/file", "/api/media/thumb", "/api/media/page"):

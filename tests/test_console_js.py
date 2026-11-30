@@ -61,3 +61,16 @@ def test_console_js(script: Path):
     )
     if proc.returncode != 0:
         pytest.fail(f"{script.name} failed\n\n{proc.stdout}\n{proc.stderr}")
+
+
+STATIC_JS = sorted((Path(__file__).parent.parent / "packages" / "thalamus-console" / "src"
+                    / "thalamus_console" / "static").glob("*.js"))
+
+
+@pytest.mark.skipif(NODE is None, reason="node not installed")
+@pytest.mark.parametrize("script", STATIC_JS, ids=lambda p: p.name)
+def test_shipped_script_parses(script):
+    """The suites above lift functions out by name, so a syntax error elsewhere in a
+    shipped file passes all of them and blanks the console on the phone."""
+    r = subprocess.run([NODE, "--check", str(script)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

@@ -550,22 +550,21 @@ document.addEventListener("selectionchange", () => {
 // columns, and a forty-line diff that reads as `Edit src/foo.py`.
 //
 // It is a second view, never a replacement. A pending permission prompt is never
-// written to the transcript at all, so a tool call with no result is either running
-// or blocked on you and the feed cannot tell which. That is what the wait banner is
-// for, and why the terminal stays one tap away.
+// written to the transcript at all, so the feed alone cannot tell a running tool call
+// from one held at a prompt. The window's `blocked` can: it is the session's own
+// status, reduced on the server. The wait banner says only what one of the two knows,
+// and the terminal stays one tap away for answering.
 
 let readMode = localStorage.getItem("plane-read-mode") === "1";
 let readShownIdx = null;
 const readState = new Map();
-// How long a tool call may sit unresolved before we say so. Long enough that
-// ordinary calls (a test run, a build) never trip it.
-const PENDING_HINT_MS = 8000;
 
 function readStateFor(idx) {
   let st = readState.get(idx);
   if (!st) {
     st = { seq: 0, sid: null, items: new Map(), nodes: new Map(), order: [],
-           pendingSince: 0, reason: null };
+           pendingAsk: false, reason: null,
+           runs: new Map(), runNodes: new Map(), openRuns: new Set() };
     readState.set(idx, st);
   }
   return st;
@@ -581,6 +580,7 @@ function applyView() {
   // fresher content by a later `selectionchange`.
   if (!readMode) { els.readWait.hidden = true; renderedText = null; pendingScreen = null; }
   else { readShownIdx = null; }   // force a re-attach of this window's nodes
+  refreshPlaceholder();
 }
 
 function setReadMode(on) {
@@ -592,6 +592,26 @@ function setReadMode(on) {
 
 els.viewToggle.addEventListener("click", () => setReadMode(!readMode));
 
+// A name cut to fit is cut in the middle, keeping its last `tail` characters, so names
+// that share a beginning stay told apart: `career-ev…dence` and `career-pr…sence`, not
+// `career…` twice. A name that fits is drawn whole.
+function fillName(el, text, tail) {
+  el.textContent = "";
+  if (text.length <= tail + 4) { el.textContent = text; return; }
+  // Inline pieces, not flex items: the name stays one run of text, so it reads,
+  // selects, copies and finds as one word whether or not it is cut.
+  el.classList.add("split-name");
+  el.style.setProperty("--tail", `${tail}ch`);
+  el.title = text;
+  const head = document.createElement("span");
+  head.className = "nm-head";
+  head.textContent = text.slice(0, -tail);
+  const end = document.createElement("span");
+  end.className = "nm-tail";
+  end.textContent = text.slice(-tail);
+  el.append(head, end);
+}
+
 function readItemNode(idx, it) {
   const el = document.createElement("div");
   el.className = "rd rd-" + it.kind + (it.sidechain ? " rd-side" : "");
@@ -600,7 +620,11 @@ function readItemNode(idx, it) {
       `<div class="rd-head"><span class="rd-name"></span><span class="rd-sum"></span>` +
       `<span class="rd-dot"></span></div><div class="rd-ask" hidden></div>` +
       `<div class="rd-body" hidden></div>`;
-    el.querySelector(".rd-head").addEventListener("click", () => toggleBody(idx, it.id, el));
+    // Inside a work line a call opens its details; on its own it expands in place.
+    el.querySelector(".rd-head").addEventListener("click", () => {
+      if (typeof inWorkLine === "function" && inWorkLine(el)) openCallDetails(idx, it.id);
+      else toggleBody(idx, it.id, el);
+    });
   } else if (it.kind === "thinking") {
     el.innerHTML = `<div class="rd-head"><span class="rd-name">thinking</span>` +
                    `<span class="rd-sum"></span></div><div class="rd-body" hidden></div>`;
@@ -697,6 +721,12 @@ function renderRead(idx) {
   const st = readStateFor(idx);
   const sc = scroller();
   const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60;
+  // Set before any early return, so the banner is always about the window shown: a
+  // blocked window whose transcript is out of reach still says so, and a shell
+  // opened after a blocked window does not inherit its banner.
+  const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
+  els.readWait.hidden = !wait;
+  els.readWait.textContent = wait;
 
   if (st.reason) {
     els.read.className = "read read-note";
@@ -720,49 +750,73 @@ function renderRead(idx) {
     // Only what has already been built: on a cold open the ids are known a beat
     // before their nodes exist, and the build loop below appends the rest in the
     // same ascending order.
+    // A call in a run is re-attached by way of its work line, once per line.
+    const attached = new Set();
     for (const id of st.order) {
       const built = st.nodes.get(id);
-      if (built) els.read.appendChild(built);
+      if (!built) continue;
+      const it = st.items.get(id);
+      const wl = it && it.run && st.runNodes.get(it.run);
+      const top = wl ? wl.el : built;
+      if (!attached.has(top)) { els.read.appendChild(top); attached.add(top); }
     }
     readShownIdx = idx;
   }
   // Placed after the previous item's node, not appended: the media list's "jump to
   // turn" can load a turn older than everything held, and its items have to land above
   // the ones already drawn.
+  // A call or thinking item the server filed under a run goes into that run's work
+  // line, which takes the item's place in the feed; everything else is placed itself.
   let prev = null;
+  const lines = new Set();
   for (const id of st.order) {
     const it = st.items.get(id);
     let node = st.nodes.get(id);
-    if (!node) {
+    const made = !node;
+    if (made) {
       node = readItemNode(idx, it);
       st.nodes.set(id, node);
-      if (prev) prev.after(node);
-      else els.read.prepend(node);
     }
+    const wl = it.run && !it.sidechain && typeof workLineFor === "function"
+      ? workLineFor(idx, st, it.run) : null;
+    const top = wl ? wl.el : node;
+    if (!top.isConnected) {
+      if (prev) prev.after(top);
+      else els.read.prepend(top);
+    }
+    if (wl && node.parentNode !== wl.list) wl.list.appendChild(node);
     if (node.dataset.seq !== String(it.seq)) {
       updateReadNode(node, it);
+      if (wl && it.kind === "tool") renderCallTime(node, it);
       // Media the server placed on this item: tiles, chips, a render still running.
       if (typeof renderItemMedia === "function") renderItemMedia(node, idx, it);
       node.dataset.seq = String(it.seq);
     }
-    prev = node;
+    if (wl) lines.add(wl);
+    prev = top;
+  }
+  for (const wl of lines) {
+    const line = st.runs.get(wl.rid);
+    const stamp = line ? JSON.stringify(line) : "";
+    if (wl.stamp !== stamp || line && line.live) { renderWorkLine(st, wl); wl.stamp = stamp; }
   }
   if (!st.order.length) {
     els.read.className = "read read-note";
     els.read.textContent = "Nothing in this session's transcript yet.";
   }
-  // A question is known to be blocked on the reader the moment it is asked, so it
-  // says so immediately; an ordinary tool call has to wait out the hint delay,
-  // since a slow one is normal and a banner over every test run is noise.
-  const waiting = st.pendingSince &&
-    (st.pendingAsk || Date.now() - st.pendingSince > PENDING_HINT_MS);
-  els.readWait.hidden = !waiting;
-  if (waiting) {
-    els.readWait.textContent = st.pendingAsk
-      ? "this session is waiting on your answer — open term and pick with ↑ ↓ then ⏎"
-      : "a tool call is still open — if it's waiting for your approval, that prompt is in the terminal view";
-  }
   if (atBottom) { const after = scroller(); after.scrollTop = after.scrollHeight; }
+}
+
+// The read view's wait banner, or "" for none. Said only when it is known, never
+// inferred from how long a call has run. A question open on the main thread is waiting
+// on the reader by what it is; any other wait is known only from the window's
+// `blocked`, which the server reads from the session's own status (A0278, cites-as-live). A call that is
+// merely slow says nothing (its row's dot marks it open), and an unobserved window
+// (`blocked` null) claims nothing.
+function waitWords(pendingAsk, win) {
+  if (pendingAsk) return "this session is waiting on your answer — open term and pick with ↑ ↓ then ⏎";
+  if (win && win.blocked) return "this session is waiting on you — answer its prompt in term";
+  return "";
 }
 
 async function pollRead(idx) {
@@ -783,10 +837,16 @@ async function pollRead(idx) {
   st.sid = d.session_id;
   st.mediaCount = d.media_count || 0;
   if (idx === activeIdx && typeof updateMediaButton === "function") updateMediaButton();
+  if (st.suggestion !== (d.suggestion || "")) {
+    st.suggestion = d.suggestion || "";
+    if (idx === activeIdx) refreshPlaceholder();
+  }
   for (const it of d.items || []) {
     if (!st.items.has(it.id)) st.order.push(it.id);
     st.items.set(it.id, it);
   }
+  // What each run's work line says, composed on the server.
+  for (const r of d.runs || []) st.runs.set(r.id, r);
   st.order.sort((a, b) => a - b);
   st.seq = Math.max(st.seq, d.seq || 0);
   // The newest item on the *main* thread, not simply the newest item. A subagent
@@ -798,16 +858,46 @@ async function pollRead(idx) {
     const it = st.items.get(st.order[i]);
     if (it && !it.sidechain) { latest = it; break; }
   }
-  if (latest && latest.kind === "tool" && latest.status === "pending") {
-    if (!st.pendingSince) st.pendingSince = Date.now();
-    st.pendingAsk = !!(latest.ask && latest.ask.length);
-  } else {
-    st.pendingSince = 0;
-    st.pendingAsk = false;
-  }
+  st.pendingAsk = !!(latest && latest.kind === "tool" && latest.status === "pending" &&
+                     latest.ask && latest.ask.length);
   renderRead(idx);
 }
 
+
+// The header's scale (style.css, ---- Header ----). Its reference is the widest row
+// it can ever hold at full size: the logo button with its chevron and box, "no
+// signal", board, jobs, "media 139", ＋ and ⚙. That row is measured once in an
+// off-screen copy, in session view whatever view is showing, so the scale depends on
+// the device width alone and the bar never shrinks or jumps when a word appears.
+// Never above 1: a wide screen keeps the full size.
+let headerRef = 0;
+function fitHeader(remeasure) {
+  const head = document.querySelector("header");
+  if (!head) return;
+  if (!headerRef || remeasure) {
+    const probe = head.cloneNode(true);
+    for (const el of probe.querySelectorAll("[id]")) el.removeAttribute("id");
+    for (const el of probe.querySelectorAll("[hidden]")) el.hidden = false;
+    const conn = probe.querySelector(".conn");
+    if (conn) { conn.className = "conn stale"; conn.lastElementChild.textContent = "no signal"; }
+    const n = probe.querySelector(".media-n");
+    if (n) n.textContent = "139";
+    probe.style.cssText =
+      "position:absolute;left:-10000px;top:0;visibility:hidden;width:max-content;--hs:1";
+    const view = document.body.dataset.view;
+    document.body.dataset.view = "session";
+    document.body.appendChild(probe);
+    headerRef = probe.getBoundingClientRect().width;
+    probe.remove();
+    if (view === undefined) delete document.body.dataset.view;
+    else document.body.dataset.view = view;
+  }
+  const s = headerRef ? Math.min(1, document.documentElement.clientWidth / headerRef) : 1;
+  document.documentElement.style.setProperty("--hs", s.toFixed(4));
+}
+fitHeader();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeader(true));
+window.addEventListener("resize", () => fitHeader());
 
 function setConn(state) {
   els.conn.className = "conn " + state;
@@ -908,12 +998,32 @@ function sendMessage() {
   // and Enter in the field must not get round it.
   if (typeof trayBusy === "function" && trayBusy()) return;
   const text = els.msg.value;
+  // An empty composer takes the session's suggested prompt into the field, the way
+  // Tab does in Claude Code. Only a second SEND sends it, so it can be read or edited
+  // first, as Claude Code's own Enter does not send a suggestion that was not taken.
+  if (!text.trim() && !(typeof tray !== "undefined" && tray.length)) {
+    const sug = currentSuggestion();
+    if (sug) { els.msg.value = sug; autosize(); updateHints(); }
+    return;
+  }
   const attach = typeof takeTray === "function" ? takeTray() : [];
   if (!text.trim() && !attach.length) return;
   post("api/send", attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text });
   els.msg.value = "";
   autosize();
   updateHints();
+}
+
+// The suggested next prompt the active session shows greyed out, read on the server
+// off its pane; "" outside the read view, since the terminal view shows it itself.
+function currentSuggestion() {
+  if (!readMode || activeIdx === null) return "";
+  const st = readState.get(activeIdx);
+  return (st && st.suggestion) || "";
+}
+
+function refreshPlaceholder() {
+  if (typeof composerPlaceholder === "function") els.msg.placeholder = composerPlaceholder();
 }
 
 function autosize() {
@@ -1452,7 +1562,7 @@ function sessionRow(r, now, graceS) {
   line1.className = "srow-1";
   const nm = document.createElement("span");
   nm.className = "srow-name";
-  nm.textContent = src.name || src.scope || "?";
+  fillName(nm, src.name || src.scope || "?", 5);
   line1.appendChild(nm);
 
   if (st.pill) {
@@ -1461,22 +1571,28 @@ function sessionRow(r, now, graceS) {
     pill.textContent = st.pill;
     line1.appendChild(pill);
   }
+  // On a row with the pill, the slot's words (how long it has been stopped) go to
+  // line 2 rather than line 1: the name is what the operator acts on and the pill is
+  // the signal, so at a phone's width they keep line 1 and the duration gives way.
+  // At every width, so a blocked row looks the same wherever it is drawn.
+  let slotEl = null;
   if (!st.band) {
-    const slot = document.createElement("span");
+    slotEl = document.createElement("span");
     // The typeface is the claim: a state that was read is monospace, and the console
     // saying it cannot see is not. The distinction survives greyscale. The tone is a
     // second and weaker channel laid over it — the word is what carries the state,
     // and every one of these reads complete with the colour removed.
-    slot.className = "srow-slot" + (st.mono ? "" : " unseen")
+    slotEl.className = "srow-slot" + (st.mono ? "" : " unseen")
       + (st.tone ? ` t-${st.tone}` : "");
-    slot.textContent = st.text;
-    line1.appendChild(slot);
+    slotEl.textContent = st.text;
+    if (!st.pill) line1.appendChild(slotEl);
   }
   row.appendChild(line1);
 
   const line2 = document.createElement("div");
   line2.className = "srow-2";
-  // Everything true of a row that is not its state.
+  // Everything true of a row that is not its state, with one exception: on a row with
+  // the pill, how long it has been stopped leads this line (see the slot above).
   const bits = [];
   // Only a window knows when it opened. A record's `updated` is when its
   // distillation last moved, which is not the same fact and must not borrow the
@@ -1501,7 +1617,12 @@ function sessionRow(r, now, graceS) {
   if (r.showCwd && src.cwd_label) bits.push(src.cwd_label);
   if (r.showIndex) bits.push(`#${w.index}`);
   if (w && w.room) bits.push(`◈ ${w.room}`);
-  line2.textContent = bits.join(" · ");
+  line2.textContent = "";
+  if (st.pill && slotEl && st.text) {
+    line2.appendChild(slotEl);
+    if (bits.length) line2.appendChild(document.createTextNode(" · "));
+  }
+  line2.appendChild(document.createTextNode(bits.join(" · ")));
   row.appendChild(line2);
 
   if (st.band) row.appendChild(terminalBand(r, st));
@@ -1858,6 +1979,10 @@ function openSession(idx) {
 
 function setView(v) {
   document.body.dataset.view = v;
+  // On the roster the logo is the mark alone, not a control: nothing to go back to.
+  const home = document.getElementById("roster-btn");
+  home.tabIndex = v === "roster" ? -1 : 0;
+  home.setAttribute("aria-hidden", v === "roster" ? "true" : "false");
   els.smark.hidden = v !== "session";
   if (v === "session") { scheduleFit(); renderMarker(); }
 }
