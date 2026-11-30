@@ -117,44 +117,62 @@ function filterCounts(items) {
   return out;
 }
 
-// Rows for the list: newest first, grouped by turn, and a run of four or more pictures
-// from one turn's one item folded to a single row — thirty-one frames are one thing
-// the session made, and listing them one by one buries the deck beside them.
-// A picture's place in a numbered sequence: its name with its last run of digits
-// taken out (frame-001.png and frame-031.png are both "frame-#.png"), or "" when the
-// name has no digits to number it by.
+// Rows for the list: newest first, grouped by turn, and a numbered sequence of pictures
+// folded to a single row (designer, media list Read me, 2026-11-29). Thirty-one frames
+// are one thing the session made, and listing them one by one buries the deck beside
+// them; six unrelated pictures one call named are six things, and folding them read as
+// five missing.
+
+// A picture's sequence pattern: its name with its last run of digits replaced
+// (frame-001.png and frame-031.png are both "frame-#.png"), or "" when the name has
+// no digits to number it by.
 function seqKey(name) {
   const s = String(name || "");
   const m = s.match(/^(.*\D|)(\d+)(\D*)$/);
   return m ? `${m[1]}#${m[3]}` : "";
 }
 
-// Only a numbered sequence folds (designer, media list Read me, 2026-11-29): four or
-// more pictures from one item whose names differ only in a run of digits, a render's
-// frames. Any other pictures an item names are a row each, however many there are.
-function inSequence(a, b) {
-  return a.type === "picture" && a.state === "ok" && b.type === "picture" && b.state === "ok" &&
-    a.item === b.item && seqKey(a.name) !== "" && seqKey(a.name) === seqKey(b.name);
+// Its number in that sequence: the run of digits seqKey replaces.
+function seqNum(name) {
+  const m = String(name || "").match(/(\d+)(\D*)$/);
+  return m ? parseInt(m[1], 10) : 0;
 }
 
+// A sequence is every picture in one item with the same pattern, wherever it sits in
+// the item; four or more fold. The folded row sits where its newest member would, and
+// holds its pictures by number, ascending, so its name reads lowest … highest. A gap in
+// the numbering does not split it: the count says how many there are.
+const FOLD_AT = 4;
+
 function groupMedia(items) {
+  const seqOf = (e) => (e.type === "picture" && e.state === "ok" && seqKey(e.name)
+    ? `${e.item}\u0000${seqKey(e.name)}` : "");
+  const size = new Map();
+  for (const e of items) {
+    const k = seqOf(e);
+    if (k) size.set(k, (size.get(k) || 0) + 1);
+  }
   const groups = [];
   for (const e of items) {
     let g = groups[groups.length - 1];
-    if (!g || g.turn !== e.turn) { g = { turn: e.turn, ts: e.ts, jump: e.jump, item: e.item, rows: [] }; groups.push(g); }
+    if (!g || g.turn !== e.turn) {
+      g = { turn: e.turn, ts: e.ts, jump: e.jump, item: e.item, rows: [], folds: new Map() };
+      groups.push(g);
+    }
     if (e.item < g.item) g.item = e.item;
     g.jump = g.jump && e.jump;
-    const last = g.rows[g.rows.length - 1];
-    if (last && last.run && inSequence(last.run[0], e)) {
-      last.run.push(e);
-    } else if (last && !last.run && inSequence(last.entry, e)) {
-      g.rows[g.rows.length - 1] = { run: [last.entry, e] };
+    const k = seqOf(e);
+    if (k && size.get(k) >= FOLD_AT) {
+      let row = g.folds.get(k);
+      if (!row) { row = { run: [] }; g.folds.set(k, row); g.rows.push(row); }
+      row.run.push(e);
     } else {
       g.rows.push({ entry: e });
     }
   }
   for (const g of groups) {
-    g.rows = g.rows.flatMap((r) => (r.run && r.run.length < 4 ? r.run.map((e) => ({ entry: e })) : [r]));
+    for (const r of g.rows) if (r.run) r.run.sort((a, b) => seqNum(a.name) - seqNum(b.name));
+    delete g.folds;
   }
   return groups;
 }
@@ -568,7 +586,7 @@ function listRow(idx, e) {
 }
 
 function runRow(idx, run) {
-  const first = run[run.length - 1], last = run[0];   // newest first, so reversed
+  const first = run[0], last = run[run.length - 1];   // by number, ascending
   const row = document.createElement("button");
   row.type = "button";
   row.className = "md-row";
