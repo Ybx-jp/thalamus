@@ -116,7 +116,10 @@ header {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: nowrap;
-  align-items: baseline;
+  /* One centre line for the row, as the mockup draws it. Not baseline: on a phone the
+     logo group holds no text, so its baseline is synthesized from its bottom edge and
+     the mark rode 5.6 px above the words. */
+  align-items: center;
   gap: calc(9.6 * var(--hu));
   padding: calc(11.2 * var(--hu)) calc(14.4 * var(--hu)) calc(8.8 * var(--hu));
   border-bottom: 1px solid var(--hair);
@@ -770,6 +773,19 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
   cursor: pointer;
 }
 .admin-btn:active { color: var(--chan); }
+/* The glyph controls. A glyph alone is about 22 px wide, which the header's scale takes
+   to 18 at 320 px, under the brief's 24 px target. The box is 26 units wide and 44
+   tall, and a pseudo-element widens the hit area 3 units each side without moving the
+   layout: 32 units, 25.5 px at the 0.797 a 320 px screen scales to. The header gap is
+   9.6 units, so the two extensions between ＋ and ⚙ (6 units) never overlap. */
+.glyph-btn {
+  position: relative;
+  min-width: calc(26 * var(--hu)); min-height: calc(44 * var(--hu));
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.glyph-btn::after {
+  content: ""; position: absolute; inset: 0 calc(-3 * var(--hu));
+}
 /* The jobs and board links: words in the header's control slot. 44 px tall so the
    word is a thumb target, not just its glyph box. */
 .navlink {

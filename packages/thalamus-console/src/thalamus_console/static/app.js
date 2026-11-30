@@ -876,6 +876,8 @@ function fitHeader(remeasure) {
   if (!head) return;
   if (!headerRef || remeasure) {
     const probe = head.cloneNode(true);
+    // The probe drops ids, so a rule that sizes anything in the header must select it
+    // by class; an #id rule sizes the live row but not this measurement of it.
     for (const el of probe.querySelectorAll("[id]")) el.removeAttribute("id");
     for (const el of probe.querySelectorAll("[hidden]")) el.hidden = false;
     const conn = probe.querySelector(".conn");
