@@ -755,7 +755,7 @@ the pages print the word. The paths and shapes a source answers with are in
 
 The **board** link opens a page of widgets over the same source: a number with a
 comparison, a series, a table, the newest raw events, findings to rate, a switch or
-a run button, a note, or an app. Each widget ends with where its numbers come from, in
+a run button, a note, an app, or a pair to judge. Each widget ends with where its numbers come from, in
 words, linking the job that writes them; in edit mode that line names the table and
 columns instead.<!-- (A0273, cites-as-live) -->
 The range chip sets the window a series and the findings inbox cover. The scope chip
@@ -765,6 +765,14 @@ says so and offers **edit**.
 desktop-width window, edit mode is a four-column grid: drag a widget by its handle,
 and resize it from its corner. **Done** saves the layout to the source. If someone
 else saved first, the board reloads and says so.
+
+A pair widget shows two runs of one job on the same input as **First run** and
+**Second run**, in an order the source picks, and never says which setup wrote which.
+Each run shows the headlines only it found, and one line for what both found. Tapping
+a run opens both in a sheet, one at a time, behind a switch you can also swipe. **First
+run**, **About the same** or **Second run**, on the card or at the foot of the sheet,
+saves the pick at once and offers an optional note. A judged pair stays on the card on
+that device, even after a reload, until you tap **Next pair**.
 
 An app widget is a small page a person or a job built, such as a trainer that runs a
 chess engine in the page. The board runs it in a frame sandboxed to scripts alone,

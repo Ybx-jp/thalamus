@@ -8,7 +8,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import {
-  extractFunction, evaluate, stripComments,
+  extractFunction, extractRegion, evaluate, stripComments,
   suite, check, lacksMatch, done,
 } from "./harness.mjs";
 
@@ -19,9 +19,10 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
-  "httpsUrl", "routeAppMessage"];
+  "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
-const F = evaluate([...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
+const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
+  ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };
@@ -220,12 +221,92 @@ check("compare 6 weeks", F.compareLabel(6, "week") === "previous 6 weeks, summed
 check("compare 1 month is singular", F.compareLabel(1, "month") === "previous 1 month, summed");
 check("no compare", F.compareLabel(null, "week") === "nothing");
 
+suite("board — the pair widget (N9)");
+{
+  const fnd = (id, headline, why = null) => ({ id, headline, why });
+  const raw = {
+    pair: { id: "p_0123456789abcdef", job: "qe-dive", job_label: "qe dive", input: "master at 4d6103b",
+      runs: [
+        { key: "raaaaaa", findings: [fnd("f1", "A1", "why a1"), fnd("f2", "A2"), fnd("f3", "A3"), fnd("f4", "A4"),
+                                    fnd("f5", "A5"), fnd("f6", "A6")], digest: null },
+        { key: "rbbbbbb", findings: [fnd("f1", "B1"), fnd("f2", "B2"), fnd("f3", "B3")], digest: null }],
+      same: [["raaaaaa:f5", "rbbbbbb:f2"], ["rbbbbbb:f3", "raaaaaa:f6"]], pick: null },
+    waiting: 1, widget: "pair-v1",
+  };
+  const m = F.evalModel("pair", raw);
+  check("the job's words go after the card title, the way a period does", m.suffix === "qe dive"
+    && F.cardTitle("Which run did better?", m.suffix, "Pair") === "Which run did better? · qe dive");
+  check("the widget version is the edit-mode footer", m.foot === "pair-v1");
+  check("waiting is a count", m.waiting === 1);
+  const a = F.pairSide(m.pair, 0), b = F.pairSide(m.pair, 1);
+  check("a block is labelled by its place and its count", a.label === "First run · 6 findings"
+    && b.label === "Second run · 3 findings" && a.tab === "First run · 6");
+  check("only-here headlines, three at most, in the run's order", JSON.stringify(a.headlines) === '["A1","A2","A3"]');
+  check("the rest of the only-here findings are counted", a.more === "+ 1 more");
+  check("shared findings fold into one line naming the other run", a.shared === "+ 2 the second run also found"
+    && b.shared === "+ 2 the first run also found");
+  check("a match is read whichever side it names first", JSON.stringify(b.headlines) === '["B1"]');
+  check("the sheet says which findings the other run found too",
+    a.findings[4].meta === "the second run found this too" && a.findings[0].meta === "only in this run");
+  check("the sheet shows every finding, why included", a.findings.length === 6 && a.findings[0].why === "why a1");
+
+  const noSame = F.evalModel("pair", Object.assign({}, raw, { pair: Object.assign({}, raw.pair, { same: undefined }) }));
+  const n0 = F.pairSide(noSame.pair, 0);
+  check("with no same list the block lists its headlines and draws no shared line",
+    JSON.stringify(n0.headlines) === '["A1","A2","A3"]' && n0.more === "+ 3 more" && n0.shared === null);
+  check("with no same list the sheet claims nothing about the other run", n0.findings.every((f) => f.meta === null));
+  const bogus = F.evalModel("pair", Object.assign({}, raw, { pair: Object.assign({}, raw.pair,
+    { same: [["raaaaaa:f1", "raaaaaa:f2"], ["rzzzzzz:f1", "rbbbbbb:f1"]] }) }));
+  check("a match that does not name one finding on each side folds nothing", F.pairSide(bogus.pair, 0).shared === null
+    && F.pairSide(bogus.pair, 1).shared === null);
+
+  const dg = F.evalModel("pair", Object.assign({}, raw, { pair: Object.assign({}, raw.pair, { input: null, same: [], runs: [
+    { key: "raaaaaa", findings: [], digest: { title: "memory arms", markdown: "## Answer\n\n- **First point**\n  more\n- third\n- fourth" } },
+    raw.pair.runs[1]] }) }));
+  const d0 = F.pairSide(dg.pair, 0);
+  check("a null input draws no input line", dg.pair.input === null);
+  check("a digest run shows its title and its first three lines as text",
+    d0.digest.title === "memory arms" && JSON.stringify(d0.digest.lines) === '["Answer","First point","more"]');
+  check("a digest run's label and tab carry no finding count", d0.label === "First run" && d0.tab === "First run");
+  check("the sheet gets the digest's Markdown whole", d0.markdown.startsWith("## Answer") && d0.findings.length === 0);
+  check("digest lines skip rules and fences and unwrap links",
+    JSON.stringify(F.digestLines("---\n```\ncode line\n```\n[a link](https://x.y) here", 3)) === '["code line","a link here"]');
+
+  const empty = F.evalModel("pair", { pair: null, waiting: 0, widget: "pair-v1" });
+  check("no pair: no job after the title, nothing to judge", empty.pair === null && empty.suffix === null
+    && F.cardTitle("Which run did better?", empty.suffix, "Pair") === "Which run did better?");
+  check("a pair without two runs is an error, not a one-sided card",
+    !!F.evalModel("pair", { pair: Object.assign({}, raw.pair, { runs: [raw.pair.runs[0]] }), waiting: 0 }).error);
+  const picked = F.evalModel("pair", Object.assign({}, raw, { pair: Object.assign({}, raw.pair, { pick: { pick: "same", note: "x" } }) }));
+  check("a served pick comes back for J3", picked.pair.pick.pick === "same" && picked.pair.pick.note === "x");
+
+  const body = F.pickBody(m.pair, "rbbbbbb", { note: null, ms: 41200.4, opened: { raaaaaa: 9300.7 }, from: "card",
+    changedFrom: null, width: 412.2 });
+  check("a pick sends the keys in drawing order", JSON.stringify(body.shown) === '["raaaaaa","rbbbbbb"]');
+  check("a pick sends whole milliseconds, a zero for a run never opened", body.ms_to_pick === 41200
+    && body.opened.raaaaaa === 9301 && body.opened.rbbbbbb === 0);
+  check("a pick names its widget version and the viewport", body.widget === "pair-v1" && body.width === 412
+    && body.from === "card" && body.changed_from === null && body.note === null);
+  const note = F.pickBody(m.pair, "same", { note: "  kept  ", ms: undefined, opened: null, from: undefined, changedFrom: null });
+  check("a note with no measurements sends nulls, not zeros", note.ms_to_pick === null && note.opened === null
+    && note.from === null && note.width === null && note.note === "  kept  ");
+  const keys = Object.keys(body).sort().join(",");
+  check("a pick body carries exactly the fields N9 §9 names",
+    keys === "changed_from,from,ms_to_pick,note,opened,pick,shown,widget,width");
+  check("no word on the card or sheet names an arm", !/arm|memory|baseline|candidate|control/i.test(
+    JSON.stringify([a, b].map((s) => [s.label, s.tab, s.more, s.shared, s.findings.map((f) => f.meta)]))));
+}
+
 suite("board — the sandbox and the page policy");
 {
   const code = stripComments(src);
   check("app frames are sandboxed to allow-scripts alone", /sandbox:\s*"allow-scripts"/.test(code));
   lacksMatch("nothing grants allow-same-origin", code, /allow-same-origin/);
-  lacksMatch("nothing writes markup from a string", code, /\.(inner|outer)HTML\s*=|insertAdjacentHTML/);
+  // The one markup written from a string is markdown.js's, which escapes every character
+  // of its input before it writes a tag of its own (tests/js/markdown.test.mjs).
+  const writes = code.match(/\.(inner|outer)HTML\s*=[^;]*|insertAdjacentHTML/g) || [];
+  check("nothing writes markup from a string but the markdown renderer",
+    writes.length === 1 && /^\.innerHTML\s*=\s*renderMarkdown\(/.test(writes[0]), JSON.stringify(writes));
   check("app frames send no referrer", /referrerpolicy:\s*"no-referrer"/.test(code));
   check("the page carries the CSP with frame-src 'self'",
     /http-equiv="Content-Security-Policy"[\s\S]*?frame-src 'self'/.test(html) && /script-src 'self';/.test(html));

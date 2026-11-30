@@ -2461,6 +2461,191 @@
      }
     }
    }
+  },
+  "/pairs/{pair}/pick": {
+   "post": {
+    "operationId": "pickPair",
+    "summary": "Judge a pair",
+    "parameters": [
+     {
+      "name": "pair",
+      "in": "path",
+      "required": true,
+      "description": "A pair id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^p_[0-9a-f]{16}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "pick": {
+           "$ref": "#/components/schemas/PairPick"
+          }
+         },
+         "required": [
+          "ok",
+          "pick"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "pick": {
+          "pick": "r08be5f",
+          "note": null
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "pick": {
+          "type": "string",
+          "description": "One of the pair's run keys, or \"same\"."
+         },
+         "note": {
+          "anyOf": [
+           {
+            "type": "string",
+            "maxLength": 1000
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "shown": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+           "type": "string",
+           "pattern": "^r[0-9a-f]{6}$",
+           "description": "A run's key, random per pair. Names neither the arm nor the order, and is never printed."
+          },
+          "description": "The two keys in drawing order."
+         },
+         "ms_to_pick": {
+          "anyOf": [
+           {
+            "type": "integer",
+            "minimum": 0
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "From the card first being half on screen to the tap."
+         },
+         "opened": {
+          "anyOf": [
+           {
+            "type": "object",
+            "additionalProperties": {
+             "type": "integer",
+             "minimum": 0
+            }
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "Milliseconds each run was open in the sheet, by key; 0 = never opened."
+         },
+         "from": {
+          "anyOf": [
+           {
+            "enum": [
+             "card",
+             "sheet"
+            ]
+           },
+           {
+            "type": "null"
+           }
+          ]
+         },
+         "changed_from": {
+          "anyOf": [
+           {
+            "type": "string"
+           },
+           {
+            "type": "null"
+           }
+          ],
+          "description": "The pick this one replaces, or null. A note added after the pick repeats the pick with changed_from null and the first pick's ms_to_pick, from and opened."
+         },
+         "widget": {
+          "type": "string",
+          "maxLength": 40
+         },
+         "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999,
+          "description": "The viewport width in CSS px."
+         }
+        },
+        "required": [
+         "pick",
+         "shown"
+        ],
+        "description": "Each POST is a new row and the newest is the pair's pick. The reply never names an arm."
+       },
+       "example": {
+        "pick": "r08be5f",
+        "note": null,
+        "shown": [
+         "r3c91a0",
+         "r08be5f"
+        ],
+        "ms_to_pick": 41200,
+        "opened": {
+         "r3c91a0": 9300,
+         "r08be5f": 0
+        },
+        "from": "card",
+        "changed_from": null,
+        "widget": "pair-v1",
+        "width": 412
+       }
+      }
+     }
+    },
+    "x-side-effect": true
+   }
   }
  },
  "components": {
@@ -5334,6 +5519,11 @@
      "app": {
       "type": "string",
       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+     },
+     "pair": {
+      "type": "string",
+      "pattern": "^p_[0-9a-f]{16}$",
+      "description": "pair: serve this pair again, with its pick filled, rather than the next unjudged one. Sent on evaluation only (the board shows a judged pair until its Next is tapped); never saved."
      }
     },
     "required": [],
@@ -5358,7 +5548,8 @@
        "inbox",
        "control",
        "note",
-       "app"
+       "app",
+       "pair"
       ]
      },
      "title": {
@@ -6083,6 +6274,9 @@
        "tile"
       ],
       "description": "app"
+     },
+     {
+      "$ref": "#/components/schemas/PairEval"
      },
      {
       "type": "object",
@@ -7312,6 +7506,272 @@
       }
      }
     ]
+   },
+   "PairFinding": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^f[0-9]+$",
+      "description": "Re-keyed per pair: f1, f2, ... in the run's order."
+     },
+     "headline": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "why": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "headline",
+     "why"
+    ],
+    "description": "A finding inside a pair: its headline and why and nothing else. Meta, evidence, source and code could carry a run link or a time, which would tell the runs apart (N9 §1)."
+   },
+   "PairRun": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "key": {
+      "type": "string",
+      "pattern": "^r[0-9a-f]{6}$",
+      "description": "A run's key, random per pair. Names neither the arm nor the order, and is never printed."
+     },
+     "findings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PairFinding"
+      }
+     },
+     "digest": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "title": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         },
+         "markdown": {
+          "type": "string",
+          "description": "The run's answer as Markdown. The card shows its first three lines as plain text; the sheet renders it."
+         }
+        },
+        "required": [
+         "title",
+         "markdown"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A run that answered rather than found: findings is [] and this is its answer."
+     }
+    },
+    "required": [
+     "key",
+     "findings",
+     "digest"
+    ]
+   },
+   "Pair": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^p_[0-9a-f]{16}$",
+      "description": "A pair id: opaque, encoding neither arm nor order."
+     },
+     "job": {
+      "type": "string"
+     },
+     "job_label": {
+      "type": "string",
+      "description": "The job in words; the card title prints it after its own. Display text the source composed for this place. Printed as text."
+     },
+     "input": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "What both runs read, in the job's words. Never a date. Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "runs": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+       "$ref": "#/components/schemas/PairRun"
+      },
+      "description": "Drawing order: the first is First run, drawn on top. The source picks the order at random."
+     },
+     "same": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "minItems": 2,
+       "maxItems": 2,
+       "items": {
+        "type": "string",
+        "pattern": "^r[0-9a-f]{6}:f[0-9]+$"
+       }
+      },
+      "description": "Findings the two runs share, as \"<key>:<finding id>\" pairs; the card folds them."
+     },
+     "pick": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PairPick"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "job",
+     "job_label",
+     "input",
+     "runs",
+     "same",
+     "pick"
+    ]
+   },
+   "PairPick": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pick": {
+      "type": "string",
+      "description": "A run key, or \"same\"."
+     },
+     "note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 1000
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "pick",
+     "note"
+    ]
+   },
+   "PairEval": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "pair": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Pair"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The pair to judge, or null when nothing is left to judge."
+     },
+     "waiting": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unjudged pairs after this one."
+     },
+     "widget": {
+      "type": "string",
+      "description": "The widget version the page sends back with every pick."
+     }
+    },
+    "required": [
+     "pair",
+     "waiting",
+     "widget"
+    ],
+    "description": "pair: two runs of one job on one input, judged blind (N9 §10)",
+    "examples": [
+     {
+      "pair": {
+       "id": "p_7f3a09c2d41e8b65",
+       "job": "qe-dive",
+       "job_label": "qe dive",
+       "input": "master at 4d6103b",
+       "runs": [
+        {
+         "key": "r3c91a0",
+         "findings": [
+          {
+           "id": "f1",
+           "headline": "Two install checks skip on a box without node, so they pass without running",
+           "why": "Checks 14 and 15 call node to read the console bundle. Without node they report a skip, and the install matrix counts a skip as a pass."
+          },
+          {
+           "id": "f2",
+           "headline": "Renumbering ledger ids leaves one citation in CONTRIBUTING.md pointing nowhere",
+           "why": "The renumber changed the entry in ledger/ but not the marker in CONTRIBUTING.md."
+          },
+          {
+           "id": "f3",
+           "headline": "The console's JS tests time out on 3 of 20 runs when the suite starts 16 workers",
+           "why": null
+          }
+         ],
+         "digest": null
+        },
+        {
+         "key": "r08be5f",
+         "findings": [
+          {
+           "id": "f1",
+           "headline": "The console's JS tests time out on 3 of 20 runs with 16 workers",
+           "why": "Each worker starts its own node process."
+          },
+          {
+           "id": "f2",
+           "headline": "Two branches that both minted ledger ids merge with duplicate entries until renumber runs",
+           "why": "Nothing checks for a duplicate id at merge time."
+          }
+         ],
+         "digest": null
+        }
+       ],
+       "same": [
+        [
+         "r3c91a0:f3",
+         "r08be5f:f1"
+        ]
+       ],
+       "pick": null
+      },
+      "waiting": 2,
+      "widget": "pair-v1"
+     }
+    ]
    }
   },
   "responses": {
@@ -7342,7 +7802,7 @@
     }
    },
    "NotFound": {
-    "description": "No such job, run, commit, change, app or file.",
+    "description": "No such job, run, commit, change, app, file or pair.",
     "content": {
      "application/json": {
       "schema": {

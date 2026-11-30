@@ -45,6 +45,8 @@ const KINDS = [
   { kind: "control", label: "Control", phone: "a switch or a run button", desk: "a switch or a run button for a job" },
   { kind: "note", label: "Note", phone: "a question or a pin", desk: "a question or a pin, in words" },
   { kind: "app", label: "App", phone: "a small page, sandboxed", desk: "a small page you or a job built, sandboxed" },
+  // N9 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
+  { kind: "pair", label: "Pair", phone: "two runs of one job, to judge", desk: "two runs of one job, judged side by side" },
 ];
 
 // A new widget's size, in desktop cells. Chosen so each kind's comp content fits
@@ -52,7 +54,7 @@ const KINDS = [
 // table, inbox and controls at h3, and the app tile needs C1's ~260 px.
 const DEFAULT_SIZE = {
   number: [1, 2], series: [2, 2], table: [2, 3], tail: [1, 3],
-  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3],
+  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3],
 };
 
 // B3 designs the Number editor only. Every other kind gets the same form pattern —
@@ -69,6 +71,8 @@ const KIND_FIELDS = {
   control: ["title", "mute", "run"],
   note: ["title", "text"],
   app: ["title", "app"],
+  // A pair widget binds nothing: the source serves the next pair of the chosen scope.
+  pair: ["title"],
 };
 // Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20).
 const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20] };
@@ -79,9 +83,17 @@ const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
 const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // A new widget's title where the designer named one (N5: the inbox is "Rate what jobs
 // found"); every other kind starts untitled and prints its kind until he names it.
-const DEFAULT_TITLE = { inbox: "Rate what jobs found" };
+const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?" };
 // How many findings an inbox shows once "N more to rate ›" is tapped: the source's cap.
 const INBOX_OPEN_LIMIT = 20;
+// The pair card's version, sent with every pick (N9 §9). A change to what the card shows
+// or how it measures takes a new one, so picks made on different cards are told apart.
+const PAIR_WIDGET = "pair-v1";
+// The two runs, in drawing order. Neither name says anything about an arm (N9 §1).
+const RUN_NAMES = ["First run", "Second run"];
+// How many headlines a run block shows before "+ N more", and how many lines of a digest.
+const PAIR_HEADLINES = 3;
+const DIGEST_LINES = 3;
 
 // ---------------------------------------------------------------- layout (pure)
 
@@ -313,9 +325,140 @@ function evalModel(kind, r) {
         app: str(res.app),
         suffix: tile.suffix != null && tile.suffix !== "" ? str(tile.suffix) : null,
       });
+    case "pair":
+      return Object.assign(base, pairModel(res));
     default:
       return Object.assign(base, { unknown: true });
   }
+}
+
+/**
+ * A pair result (N9 §10) as the card reads it. The job's words go after the card's title
+ * the way a Number's period does ("Which run did better? · qe dive"); with no pair there is
+ * no job, so the title stands alone. The widget version is the edit-mode footer (N9 §8).
+ * A pair without exactly two runs cannot be drawn as two sides, and is an error rather
+ * than a card that shows one run as if it had been compared.
+ */
+function pairModel(res) {
+  const str = (v) => (v == null ? "" : String(v));
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const waiting = Math.max(0, Math.floor(Number(res.waiting)) || 0);
+  const out = { waiting, foot: res.widget ? str(res.widget) : null, suffix: null, pair: null };
+  const p = res.pair;
+  if (!p || typeof p !== "object") return out;
+  const runs = arr(p.runs).filter((r) => r && typeof r === "object" && r.key);
+  if (runs.length !== 2 || runs[0].key === runs[1].key) {
+    return Object.assign(out, { error: "the source sent a pair without two runs" });
+  }
+  const pick = p.pick && typeof p.pick === "object" && p.pick.pick
+    ? { pick: str(p.pick.pick), note: p.pick.note ? str(p.pick.note) : null } : null;
+  out.suffix = p.job_label ? str(p.job_label) : null;
+  out.pair = {
+    id: str(p.id),
+    jobLabel: str(p.job_label),
+    input: p.input != null && p.input !== "" ? str(p.input) : null,
+    runs: runs.map((r) => ({
+      key: str(r.key),
+      findings: arr(r.findings).filter((f) => f && f.id != null && f.headline)
+        .map((f) => ({ id: str(f.id), headline: str(f.headline), why: f.why ? str(f.why) : null })),
+      digest: r.digest && typeof r.digest === "object" && r.digest.markdown != null
+        ? { title: str(r.digest.title), markdown: str(r.digest.markdown) } : null,
+    })),
+    // null when the source sent no list: the card then cannot say what the runs share,
+    // and says nothing about it either way (N9 §2 b).
+    same: Array.isArray(p.same) ? p.same.filter((x) => Array.isArray(x) && x.length === 2).map((x) => x.map(str)) : null,
+    pick,
+  };
+  return out;
+}
+
+/**
+ * One side of a pair as its block and its sheet pane draw it. Findings the two runs share
+ * fold into one line ("+ 2 the second run also found"); the rest show their headlines in
+ * the run's order, at most PAIR_HEADLINES, then "+ N more". In the sheet every finding
+ * shows, and its meta says whether the other run found it too — or nothing, when the
+ * source sent no `same` list and so the page does not know.
+ */
+function pairSide(pair, i) {
+  const run = pair.runs[i];
+  const other = pair.runs[1 - i];
+  const otherName = ["first", "second"][1 - i];
+  let shared = null;
+  if (pair.same) {
+    shared = new Set();
+    for (const [a, b] of pair.same) {
+      // A match names one finding on each side; one that does not is not a match.
+      const mine = [a, b].find((x) => x.startsWith(run.key + ":"));
+      const theirs = [a, b].find((x) => x.startsWith(other.key + ":"));
+      if (mine && theirs) shared.add(mine.slice(run.key.length + 1));
+    }
+  }
+  const n = run.findings.length;
+  const only = run.findings.filter((f) => !shared || !shared.has(f.id));
+  const both = n - only.length;
+  const headlines = only.slice(0, PAIR_HEADLINES).map((f) => f.headline);
+  const digest = !n && run.digest ? { title: run.digest.title, lines: digestLines(run.digest.markdown, DIGEST_LINES) } : null;
+  return {
+    key: run.key,
+    name: RUN_NAMES[i],
+    label: digest ? RUN_NAMES[i] : `${RUN_NAMES[i]} · ${n} finding${n === 1 ? "" : "s"}`,
+    tab: digest ? RUN_NAMES[i] : `${RUN_NAMES[i]} · ${n}`,
+    headlines,
+    more: only.length > headlines.length ? `+ ${only.length - headlines.length} more` : null,
+    shared: both ? `+ ${both} the ${otherName} run also found` : null,
+    digest,
+    markdown: !n && run.digest ? run.digest.markdown : null,
+    digestTitle: !n && run.digest ? run.digest.title : null,
+    findings: run.findings.map((f) => ({
+      headline: f.headline, why: f.why,
+      meta: !shared ? null : shared.has(f.id) ? `the ${otherName} run found this too` : "only in this run",
+    })),
+  };
+}
+
+/**
+ * The first `n` lines of a digest as plain text, for the card: the sheet renders the
+ * Markdown, and a card that showed `## ` and `**` would be showing syntax, not the answer.
+ */
+function digestLines(markdown, n) {
+  const out = [];
+  let fenced = false;
+  for (const raw of String(markdown || "").split("\n")) {
+    if (/^ {0,3}```/.test(raw)) { fenced = !fenced; continue; }
+    let s = fenced ? raw : raw.replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, "")
+      .replace(/\*\*|__|`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+    s = s.trim();
+    if (!s || /^([-*_])(\s*\1){2,}$/.test(s)) continue;
+    out.push(s);
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+/**
+ * The body of a pick POST (N9 §9). `o.changedFrom` is the pick this one replaces, null on
+ * a first pick and on a note added afterwards, which repeats the pick and the first
+ * pick's measurements (`ms`, `from`, `opened`) so every row of a pair agrees.
+ */
+function pickBody(pair, pick, o) {
+  const int = (v) => (Number.isFinite(v) ? Math.max(0, Math.round(v)) : null);
+  let opened = null;
+  if (o.opened) {
+    opened = {};
+    for (const r of pair.runs) opened[r.key] = int(o.opened[r.key]) || 0;
+  }
+  const width = int(o.width);
+  return {
+    pick,
+    note: o.note ? String(o.note) : null,
+    shown: pair.runs.map((r) => r.key),
+    ms_to_pick: int(o.ms),
+    opened,
+    from: o.from === "card" || o.from === "sheet" ? o.from : null,
+    changed_from: o.changedFrom || null,
+    widget: PAIR_WIDGET,
+    width: width && width < 10000 ? width : null,
+  };
 }
 
 /** The title a card prints: the widget's own, then the period its value covers. */
@@ -473,13 +616,18 @@ async function evalWidget(w) {
   const g = (S.gen.get(w.id) || 0) + 1;
   S.gen.set(w.id, g);
   let model;
+  // A pair judged on this device stays on its card until Next is tapped, reload or not
+  // (J3): the source serves it again, pick filled, when the binding names it.
+  const held = w.kind === "pair" ? heldPair(w.id) : null;
   try {
     // An opened inbox asks for more rows; the saved widget keeps its own limit.
-    const asked = S.opened.has(w.id)
-      ? Object.assign({}, w, { binding: Object.assign({}, w.binding, { limit: INBOX_OPEN_LIMIT }) }) : w;
+    const extra = S.opened.has(w.id) ? { limit: INBOX_OPEN_LIMIT } : held ? { pair: held } : null;
+    const asked = extra ? Object.assign({}, w, { binding: Object.assign({}, w.binding, extra) }) : w;
     const r = await apiPost("board/eval", { widget: asked, range: S.range, scope: S.scope });
     model = evalModel(w.kind, r);
   } catch (e) {
+    // The held pair is gone, or outside the scope now chosen: show the next one instead.
+    if (held && e.status === 404 && S.gen.get(w.id) === g) { holdPair(w.id, null); return evalWidget(w); }
     model = { kind: w.kind, error: e.message || String(e) };
   }
   if (S.gen.get(w.id) !== g) return;
@@ -745,6 +893,7 @@ function cardBody(w, m) {
     case "control": return controlBody(w, m);
     case "note": return noteBody(m);
     case "app": return appTile(w, m);
+    case "pair": return pairBody(w, m);
     default: return null;
   }
 }
@@ -861,6 +1010,290 @@ function controlBody(w, m) {
 
 function noteBody(m) {
   return [h("div.b-note", m.text)];
+}
+
+// ------------------------------------------------------------ pair widget (N9)
+//
+// Two runs of one job on one input, judged blind: J1 the card, J2 the sheet that reads
+// one run in full, J3 the card after a pick. The page never learns which run is which
+// and so cannot say; it measures what N9 §9 asks for and sends it with each pick.
+//
+// Decisions N9 leaves to the page, taken here:
+// - Before a pick, "N more pairs waiting" is a count, not a link. The source serves
+//   pairs in a fixed order and has no skip, so a link there would lead back to this
+//   same pair. After a pick it becomes J3's "Next pair · N waiting ›".
+// - A pick made in the sheet keeps the sheet open, its button filled, and opens the note
+//   flyout on the card underneath, where it is when the sheet closes. The sheet stays a
+//   place to read.
+// - A changed pick carries the note already saved, since the newest row is the pair's
+//   pick and a change should not drop what was written about it.
+// - "Time to pick" starts when half the card is on screen, or half the viewport is the
+//   card, for a card taller than two screens; without IntersectionObserver it starts
+//   when the card is drawn.
+
+const PAIR_STATE = new Map();   // pair id -> what this page measured and holds for it
+let pairSheet = null;           // {id, repaint} while a pair's sheet is open
+
+function pairState(id) {
+  let st = PAIR_STATE.get(id);
+  if (!st) {
+    st = { drawnAt: performance.now(), seenAt: null, opened: {}, openKey: null, openSince: 0,
+           pick: undefined, note: undefined, first: null, noteOpen: false, draft: null, busy: false };
+    PAIR_STATE.set(id, st);
+  }
+  return st;
+}
+
+// The pair a widget is holding on this device after a pick. Per-viewer state in
+// localStorage, which may be absent or throw; without it J3 lasts until the next
+// evaluation rather than the next reload.
+function heldPair(widgetId) {
+  try { return localStorage.getItem("board.pair." + widgetId) || null; } catch (_) { return null; }
+}
+function holdPair(widgetId, pairId) {
+  try {
+    if (pairId) localStorage.setItem("board.pair." + widgetId, pairId);
+    else localStorage.removeItem("board.pair." + widgetId);
+  } catch (_) { /* storage unavailable */ }
+}
+
+function pickOf(p, st) { return st.pick !== undefined ? st.pick : p.pick ? p.pick.pick : null; }
+function noteOf(p, st) { return st.note !== undefined ? st.note : p.pick ? p.pick.note : null; }
+
+// Milliseconds each run has been open in the sheet, counting the one open now.
+function openedNow(p, st, now) {
+  const out = {};
+  for (const r of p.runs) {
+    out[r.key] = (st.opened[r.key] || 0) + (st.openKey === r.key ? now - st.openSince : 0);
+  }
+  return out;
+}
+
+const pairSeen = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const st = PAIR_STATE.get(e.target.dataset.pair);
+    if (!st || st.seenAt != null) { pairSeen.unobserve(e.target); continue; }
+    const half = e.intersectionRatio >= 0.5
+      || (e.rootBounds && e.intersectionRect.height >= e.rootBounds.height / 2);
+    if (half) { st.seenAt = performance.now(); pairSeen.unobserve(e.target); }
+  }
+}, { threshold: [0, 0.25, 0.5, 0.75, 1] }) : null;
+
+/** The live widget for an id, and a repaint of its card and of its pair's open sheet. */
+function repaintPair(widgetId) {
+  const w = live().find((x) => x.id === widgetId);
+  const card = S.cards.get(widgetId);
+  const m = S.results.get(widgetId);
+  if (w && card && m) fillCard(card, w, m);
+  if (pairSheet && m && m.pair && pairSheet.id === m.pair.id) pairSheet.repaint();
+}
+
+async function sendPick(widgetId, p, key, from) {
+  const st = pairState(p.id);
+  const prev = pickOf(p, st);
+  if (key === prev) { st.noteOpen = true; repaintPair(widgetId); return; }
+  if (st.busy) return;
+  const now = performance.now();
+  const ms = now - (st.seenAt != null ? st.seenAt : st.drawnAt);
+  const opened = openedNow(p, st, now);
+  const body = pickBody(p, key, { note: noteOf(p, st), ms, opened, from, changedFrom: prev, width: window.innerWidth });
+  const before = { pick: st.pick, first: st.first, noteOpen: st.noteOpen };
+  // Saved at once, as R1's verdicts are: the button fills on the tap, and goes back with
+  // the reason if the source refuses it.
+  st.pick = key;
+  if (!st.first) st.first = { ms, from, opened };
+  if (!st.noteOpen) st.draft = noteOf(p, st) || "";
+  st.noteOpen = true;
+  st.busy = true;
+  repaintPair(widgetId);
+  try {
+    await apiPost("pairs/" + encodeURIComponent(p.id) + "/pick", body);
+    holdPair(widgetId, p.id);
+  } catch (e) {
+    Object.assign(st, before);
+    toast(e.message);
+  } finally {
+    st.busy = false;
+    repaintPair(widgetId);
+  }
+}
+
+async function sendNote(widgetId, p, text) {
+  const st = pairState(p.id);
+  const pick = pickOf(p, st);
+  if (!pick || st.busy) return;
+  const note = String(text || "").trim() || null;
+  const f = st.first || {};
+  const body = pickBody(p, pick, { note, ms: f.ms, opened: f.opened, from: f.from, changedFrom: null,
+                                   width: window.innerWidth });
+  st.busy = true;
+  repaintPair(widgetId);
+  try {
+    await apiPost("pairs/" + encodeURIComponent(p.id) + "/pick", body);
+    st.note = note;
+    st.noteOpen = false;
+    st.draft = null;
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    st.busy = false;
+    repaintPair(widgetId);
+  }
+}
+
+// The three answers, in R1's grid. The picked one fills, and says so to a screen reader.
+function pickButtons(widgetId, p, from) {
+  const st = pairState(p.id);
+  const picked = pickOf(p, st);
+  const answers = [[p.runs[0].key, RUN_NAMES[0]], ["same", "About the same"], [p.runs[1].key, RUN_NAMES[1]]];
+  return h("div.f-rate.b-picks", { role: "group", "aria-label": "Which would you rather have got?" },
+    answers.map(([key, label]) => h("button.f-rate-btn.b-pick" + (picked === key ? ".on" : ""), {
+      type: "button", "aria-pressed": String(picked === key), disabled: st.busy,
+      onclick: (e) => { e.stopPropagation(); sendPick(widgetId, p, key, from); },
+    }, label)));
+}
+
+function pairBody(w, m) {
+  if (!m.pair) return h("div.muted.b-none", "nothing left to judge");
+  const p = m.pair;
+  const st = pairState(p.id);
+  const picked = pickOf(p, st);
+  const note = noteOf(p, st);
+  const isLive = !editing() && S.cards.has(w.id);
+  const blocks = [0, 1].map((i) => {
+    const s = pairSide(p, i);
+    return h("button.b-run-blk", { type: "button", onclick: () => openPairSheet(w.id, p, i) },
+      h("span.b-run-b",
+        h("span.b-run-l.mono", s.label),
+        s.headlines.map((t) => h("span.b-run-h", t)),
+        s.digest ? [h("span.b-run-h", s.digest.title), s.digest.lines.map((t) => h("span.b-run-d", t))] : null,
+        s.more ? h("span.b-run-s", s.more) : null,
+        s.shared ? h("span.b-run-s", s.shared) : null),
+      h("span.b-run-chev", { "aria-hidden": "true" }, "›"));
+  });
+  let flyout = null;
+  if (picked && st.noteOpen) {
+    const field = h("textarea.f-note", { rows: 3, maxlength: 1000, "aria-label": "Note",
+                                         placeholder: "What made it better, or why you couldn't tell" });
+    field.value = st.draft != null ? st.draft : note || "";
+    field.addEventListener("input", () => { st.draft = field.value; });
+    flyout = h("div.f-panel.b-pair-note",
+      h("p.f-ask", "Anything to add? Optional."),
+      field,
+      h("div.f-panel-foot",
+        h("button.f-skip", { type: "button", onclick: () => { st.noteOpen = false; st.draft = null; repaintPair(w.id); } },
+          "Skip"),
+        h("button.f-done", { type: "button", disabled: st.busy, onclick: () => sendNote(w.id, p, field.value) }, "Done")));
+  }
+  const said = picked && !st.noteOpen && note
+    ? h("div.f-said", h("p.f-said-t", note),
+      h("button.f-edit", { type: "button", onclick: () => { st.noteOpen = true; st.draft = note; repaintPair(w.id); } },
+        "Edit"))
+    : null;
+  const waits = m.waiting === 1 ? "1 more pair waiting" : `${m.waiting} more pairs waiting`;
+  const tail = !picked
+    ? (m.waiting ? h("p.b-pair-wait", waits) : null)
+    : (m.waiting ? h("div.b-pair-next", h("button.s-link", { type: "button",
+        onclick: () => { holdPair(w.id, null); evalWidget(w); } }, `Next pair · ${m.waiting} waiting ›`)) : null);
+  // While the board is being edited the card is a picture of itself: no pick, no sheet.
+  const body = h("div.b-pair", { "data-pair": p.id, inert: editing() },
+    h("p.b-pair-cap", "The same job ran twice on the same input, set up two ways. Tap a run to read all of it."),
+    p.input ? h("p.b-pair-in", "Input · " + p.input) : null,
+    h("div.b-runs", blocks),
+    h("p.b-pair-ask", "Which would you rather have got?"),
+    pickButtons(w.id, p, "card"),
+    flyout,
+    picked && st.noteOpen ? h("p.f-saved", "Your pick saved when you tapped it. A note is extra.") : null,
+    said,
+    tail);
+  if (isLive && pairSeen && st.seenAt == null) pairSeen.observe(body);
+  return body;
+}
+
+// J2: one run in full, the other a tap or a swipe away, the answers pinned to the foot.
+function openPairSheet(widgetId, p, start) {
+  if (pairSheet) return;
+  const st = pairState(p.id);
+  const sides = [pairSide(p, 0), pairSide(p, 1)];
+  const before = document.activeElement;
+  let cur = -1;
+  const panes = sides.map((s) => {
+    const pane = h("div.b-pane", { role: "tabpanel", "aria-label": s.name, tabindex: "-1", hidden: true });
+    if (s.findings.length) {
+      appendKids(pane, s.findings.map((f) => h("div.b-pf",
+        f.meta ? h("p.f-meta", f.meta) : null,
+        h("h3.b-pf-h", f.headline),
+        f.why ? h("p.b-pf-why", f.why) : null)));
+    } else if (s.markdown != null) {
+      const md = h("div.rd-prose.b-digest");
+      // markdown.js escapes every character of the source before writing its own tags.
+      if (typeof renderMarkdown === "function") md.innerHTML = renderMarkdown(s.markdown);
+      else md.textContent = s.markdown;
+      appendKids(pane, [s.digestTitle ? h("h2.f-sheet-h.b-digest-t", s.digestTitle) : null, md]);
+    } else {
+      appendKids(pane, h("p.muted.b-none", "This run found nothing."));
+    }
+    return pane;
+  });
+  const tabs = sides.map((s, j) => h("button.b-switch-t", { type: "button", role: "tab", onclick: () => show(j) }, s.tab));
+  const settle = () => {
+    if (st.openKey) st.opened[st.openKey] = (st.opened[st.openKey] || 0) + performance.now() - st.openSince;
+    st.openKey = null;
+  };
+  // Each pane scrolls on its own, so each run keeps its place while the other is read.
+  const show = (j) => {
+    if (j === cur) return;
+    settle();
+    cur = j;
+    st.openKey = p.runs[j].key;
+    st.openSince = performance.now();
+    tabs.forEach((t, k) => { t.setAttribute("aria-selected", String(k === j)); t.tabIndex = k === j ? 0 : -1; });
+    panes.forEach((x, k) => { x.hidden = k !== j; });
+  };
+  const tablist = h("div.b-switch", { role: "tablist", "aria-label": "Runs" }, tabs);
+  tablist.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { show(e.key === "ArrowLeft" ? 0 : 1); tabs[cur].focus(); }
+  });
+  const panesEl = h("div.b-panes", panes);
+  let touch = null;
+  panesEl.addEventListener("touchstart", (e) => {
+    const t = e.touches[0];
+    touch = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  panesEl.addEventListener("touchend", (e) => {
+    if (!touch) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) show(dx < 0 ? 1 : 0);
+  }, { passive: true });
+  const foot = h("div.b-psheet-foot");
+  const repaint = () => foot.replaceChildren(h("p.b-pair-ask", "Which would you rather have got?"),
+    pickButtons(widgetId, p, "sheet"));
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    settle();
+    root.remove();
+    pairSheet = null;
+    document.body.classList.remove("f-sheet-open");
+    document.removeEventListener("keydown", onKey);
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
+  const top = p.jobLabel + (p.input ? " · input " + p.input : "");
+  const root = h("div.f-sheet-root",
+    h("div.f-scrim", { onclick: close }),
+    h("section.f-sheet.b-psheet", { role: "dialog", "aria-modal": "true", "aria-label": "Which run did better?" },
+      h("div.f-grab", { "aria-hidden": "true" }),
+      h("div.b-psheet-top", h("span.f-meta", top), closeBtn),
+      tablist, panesEl, foot));
+  repaint();
+  show(start);
+  pairSheet = { id: p.id, repaint };
+  document.body.appendChild(root);
+  document.body.classList.add("f-sheet-open");
+  document.addEventListener("keydown", onKey);
+  closeBtn.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------ app widget host
