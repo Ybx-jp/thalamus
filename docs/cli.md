@@ -102,7 +102,10 @@ package alone does not have it.
 attended, or autonomous when no operator was present (see
 [concepts](concepts.md#autonomous-sessions)). `--session-type attended|autonomous`
 overrides the ledger; a session already in the graph keeps the type it was written under,
-and re-writing it as the other is refused.
+and re-writing it as the other is refused. `--project <name>` names the project for a
+session its launcher ran outside any checkout of that project (a scheduled job); the
+Session records it with evidence `declared`, and the files the session touched keep the
+project their paths prove.
 
 `--harness` and `--extract-with` are two questions, not one. `--harness` says who
 *wrote* the transcripts, which decides how the digest is rendered and where sessions are
@@ -350,6 +353,17 @@ to with three variables:
 | `THALAMUS_PREFLIGHT_REQUIRES` | Comma-separated MCP server names or tool names the job needs, beyond its scope's own servers |
 | `THALAMUS_BUDGET_PRESET` | The budget preset the job promises to run under; the caps in force must equal it |
 | `THALAMUS_SETTING_SOURCES` | The settings sources the run loads (`user,project,local`), when `--setting-sources` narrowed them |
+
+A job's start-of-run brief is assembled before its launch and printed as JSON (its
+text, the vertex ids it served, and how many items each term found):
+
+```bash
+thalamus brief --scope <s> --task "<what the run does>" --about <term> [--about <term>...] \
+  [--project <p>]
+```
+
+The launcher stores the JSON with the run and passes the text's path in
+`THALAMUS_JOB_BRIEF`, which the session-start hook serves as the job's whole context.
 
 ## The eval loop
 

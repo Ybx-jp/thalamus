@@ -516,8 +516,15 @@ def to_session_graph(
     scope: str = MAIN_SCOPE,
     room: str = "",
     forked_from: str = "",
+    declared_project: str = "",
 ) -> SessionGraph:
     """Build the deterministic half of a session's memory. No model involved.
+
+    `declared_project` is the project a launcher names for a session that ran outside
+    any checkout of the repository its work is about (a scheduled job). It becomes the
+    Session's project with evidence `declared`, a recall key; the Artifacts keep the
+    project their own paths prove, since that value anchors paths and this one does not.
+    (A0282, cites-as-live)
 
     Produces: the Source (its own transcript), the Session, every Artifact it touched, and
     the anchored TOUCHES edges between them. Claims and Threads are left empty — those need
@@ -541,11 +548,12 @@ def to_session_graph(
         timestamp=timestamp,
         tool=Tool.CLAUDE_CODE,
         scope=scope,
-        project=facts.project or None,
+        project=declared_project or facts.project or None,
         # Set from the same expression that produced the value, so the two cannot drift.
         # A second derivation elsewhere would be a claim about this one rather than a
         # record of it.
-        project_evidence=ProjectEvidence.CWD if facts.project else None,
+        project_evidence=(ProjectEvidence.DECLARED if declared_project
+                          else ProjectEvidence.CWD if facts.project else None),
         cwd=facts.cwd,
         repo_root=facts.repo_root,
         room=room,

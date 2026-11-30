@@ -116,6 +116,12 @@ def test_tool_calls_recover_touched_files_and_their_message_anchors(tmp_path):
     assert built.project_evidence is ProjectEvidence.CWD
     assert facts.git_branch == "main"
     assert facts.user_turns == 1
+    # A launcher's declared project names the Session and is recorded as declared; the
+    # Artifacts keep the project their paths prove, the one that anchors them.
+    declared = transcripts.to_session_graph(facts, content_hash="h", uri="u", byte_size=1,
+                                            declared_project="thalamus")
+    assert (declared.project, declared.project_evidence) == ("thalamus", ProjectEvidence.DECLARED)
+    assert {a.project for a in declared.artifacts} == {"chartgen"}
 
 
 def test_a_session_outside_any_checkout_has_no_project(tmp_path):

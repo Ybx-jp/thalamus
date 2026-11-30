@@ -47,7 +47,8 @@ from gremlin_python.process.traversal import P, T
 from thalamus.substrate.schema import ProjectEvidence
 
 # The evidence kinds an anchor may rest on. Absent evidence means unknown, never proven,
-# so it is not a member — see `schema.ProjectEvidence`.
+# so it is not a member, and neither is a declared project, which names what a session
+# was about rather than where its files sat — see `schema.ProjectEvidence`.
 PROVEN = frozenset({ProjectEvidence.CWD.value, ProjectEvidence.TOUCH.value})
 
 # How a Claim or Thread reaches the Session that produced it. Those are the vertices
