@@ -21,11 +21,14 @@ no preview, never to an error the feed has to explain.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import mimetypes
 import os
 import re
 import shutil
+import struct
 import subprocess
 import threading
 from pathlib import Path
@@ -317,6 +320,65 @@ def thumbnail(path: Path, kind: str) -> Path | None:
     if kind == "pdf":
         return pdf_page(path, 1, width=480)
     return None
+
+
+def image_dims(head: bytes) -> tuple[int, int] | None:
+    """A picture's width and height from the first bytes of its file: PNG, GIF, JPEG
+    and WebP, or None for anything else or a header cut short."""
+    try:
+        if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
+            w, h = struct.unpack(">II", head[16:24])
+            return w, h
+        if head[:6] in (b"GIF87a", b"GIF89a"):
+            w, h = struct.unpack("<HH", head[6:10])
+            return w, h
+        if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            chunk = head[12:16]
+            if chunk == b"VP8X":
+                return (1 + int.from_bytes(head[24:27], "little"),
+                        1 + int.from_bytes(head[27:30], "little"))
+            if chunk == b"VP8 ":
+                return (int.from_bytes(head[26:28], "little") & 0x3FFF,
+                        int.from_bytes(head[28:30], "little") & 0x3FFF)
+            if chunk == b"VP8L":
+                bits = int.from_bytes(head[21:25], "little")
+                return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+            return None
+        if head[:2] == b"\xff\xd8":
+            i = 2
+            while i + 9 <= len(head):
+                if head[i] != 0xFF:
+                    return None
+                marker = head[i + 1]
+                if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                    h, w = struct.unpack(">HH", head[i + 5:i + 9])
+                    return w, h
+                i += 2 + struct.unpack(">H", head[i + 2:i + 4])[0]
+    except struct.error:
+        return None
+    return None
+
+
+# How much of an inline picture is decoded to find its dimensions: a JPEG's frame
+# header can sit behind tens of kilobytes of metadata.
+INLINE_HEAD_B64 = 96 * 1024
+
+
+def inline_facts(entry: dict, block: object) -> None:
+    """Size and dimensions of a picture held inline as base64, from its own bytes."""
+    source = block.get("source") if isinstance(block, dict) else None
+    data = source.get("data") if isinstance(source, dict) else None
+    if not isinstance(data, str) or not data:
+        return
+    entry["size"] = len(data) * 3 // 4 - data[-2:].count("=")
+    head_b64 = data[:INLINE_HEAD_B64 - INLINE_HEAD_B64 % 4]
+    try:
+        head = base64.b64decode(head_b64)
+    except (ValueError, binascii.Error):
+        return
+    dims = image_dims(head)
+    if dims and all(dims):
+        entry["width"], entry["height"] = dims
 
 
 def pdf_page(path: Path, page: int, width: int = 1400) -> Path | None:
