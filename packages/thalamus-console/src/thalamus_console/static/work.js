@@ -67,7 +67,7 @@ function workLineFor(idx, st, rid) {
     `<button type="button" class="wl-head"><span class="wl-chev" aria-hidden="true">›</span>` +
     `<span class="wl-words"></span><span class="wl-time"></span><span class="rd-dot"></span></button>` +
     `<div class="wl-now" hidden><span class="rd-text"><span class="rd-name"></span> ` +
-    `<span class="rd-sum"></span></span><span class="wl-open"></span></div>` +
+    `<span class="rd-phrase"></span></span><span class="wl-open"></span></div>` +
     `<div class="wl-list"></div>`;
   const head = el.querySelector(".wl-head");
   head.addEventListener("click", () => {
@@ -120,9 +120,7 @@ function renderWorkLine(st, wl) {
   const open = line.live && line.open != null ? st.items.get(line.open) : null;
   now.hidden = !open;
   if (open) {
-    now.querySelector(".rd-name").textContent = open.name;
-    now.querySelector(".rd-sum").textContent =
-      open.summary.startsWith(open.name) ? open.summary.slice(open.name.length).trim() : open.summary;
+    setCallWords(now, open);
     now.querySelector(".wl-open").dataset.start = open.start != null ? String(open.start) : "";
   }
   tickWorkTimes(wl.el);
@@ -227,7 +225,8 @@ async function showCall() {
   for (const r of document.querySelectorAll(".rd.picked")) r.classList.remove("picked");
   const row = st.nodes.get(id);
   if (row) row.classList.add("picked");
-  sheet.querySelector(".cd-name").textContent = it.name;
+  sheet.querySelector(".cd-name").textContent = `${it.label || it.name}:`;
+  sheet.querySelector(".cd-phrase").textContent = it.phrase || it.summary || "";
   const status = sheet.querySelector(".cd-status");
   status.textContent = callStatusWord(it);
   status.className = "cd-status" + (it.status === "error" ? " failed" : it.status === "pending" ? " running" : "");
@@ -268,7 +267,8 @@ function callsSheet() {
   sheet.setAttribute("aria-label", "Call details");
   sheet.innerHTML =
     `<div class="cd-top"><div class="cd-titles"><div class="cd-title"><span class="cd-name"></span> ` +
-    `<span class="cd-status"></span><span class="cd-facts"></span></div><div class="cd-run"></div></div>` +
+    `<span class="cd-phrase"></span></div><div class="cd-meta"><span class="cd-status"></span>` +
+    `<span class="cd-facts"></span></div><div class="cd-run"></div></div>` +
     `<button type="button" class="cd-x" aria-label="Close the call">✕</button></div>` +
     `<div class="cd-body"><div class="cd-label cd-input-label">input</div><pre class="cd-pre cd-input"></pre>` +
     `<div class="cd-label">output</div><pre class="cd-pre cd-output"></pre></div>` +

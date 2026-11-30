@@ -291,12 +291,24 @@ time and a second row naming the call open now, which adds `open 1m 12s` once th
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
 for its full input and result, a sheet on a phone that swipes to the run's next call,
-the docked side panel on a desktop (↑ ↓, Esc). Nothing in a line is cut short: a
-call row shows its whole input, with newlines folded to spaces, wrapping under the
-call's name while its time and dot hold the first line's right end. The line's own
-words wrap between counts, never inside one. A thinking row shows the whole thought
-with its line breaks. A word wider than the row, such as a path or a URL, breaks
-inside itself. A question is never folded, and media a
+the docked side panel on a desktop (↑ ↓, Esc).
+
+**A call row is in plain words.** Every call row in the read view says the tool's name
+and what the call does, `bash: running upload tests`, and the input itself is in the
+call's details. The phrase is written by Haiku from the call's input (`phrase.py`):
+it starts with an -ing verb, runs to at most 28 characters, carries no code, and does
+not repeat the tool's name. A phrase that breaks a rule is asked for again once with
+the reason and then shown anyway. Until it arrives the row says what its kind of call
+does (`bash: running a command`), and that stays if the model cannot be reached. Only
+the calls a read view serves are phrased, in batches with one request in flight; each
+phrase is cached by the call's line in `~/.thalamus/console/phrases.jsonl`.
+`THALAMUS_CONSOLE_PHRASES=off` keeps every row on its kind phrase.
+
+Nothing in a line is cut short. A phrase too long for the row wraps under the tool's
+name while the time and dot hold the first line's right end. The line's own words wrap
+between counts, never inside one. A thinking row shows the whole thought with its line
+breaks. A word wider than the row, such as a path or a URL, breaks inside itself. A
+question is never folded, and media a
 run made stays under its line folded or not. The server groups the runs and composes
 every word of the line; the client prints it. A subagent's calls are not in the
 session's transcript (each subagent writes its own file), so the Agent call is one

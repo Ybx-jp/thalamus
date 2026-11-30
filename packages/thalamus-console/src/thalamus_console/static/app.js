@@ -616,11 +616,12 @@ function readItemNode(idx, it) {
   const el = document.createElement("div");
   el.className = "rd rd-" + it.kind + (it.sidechain ? " rd-side" : "");
   if (it.kind === "tool") {
-    // Name and input are one wrapping text (`.rd-text`): a long input's next lines
-    // start under the name, and the time and dot hold the first line's right end.
+    // The tool's name and what the call does, in plain words (`.rd-text`, one
+    // wrapping text: a long phrase wraps under the name, and the time and dot hold
+    // the first line's right end). The input itself is in the call's details.
     el.innerHTML =
       `<div class="rd-head"><span class="rd-text"><span class="rd-name"></span> ` +
-      `<span class="rd-sum"></span></span><span class="rd-dot"></span></div>` +
+      `<span class="rd-phrase"></span></span><span class="rd-dot"></span></div>` +
       `<div class="rd-ask" hidden></div>` +
       `<div class="rd-body" hidden></div>`;
     // Inside a work line a call opens its details; on its own it expands in place.
@@ -637,11 +638,15 @@ function readItemNode(idx, it) {
   return el;
 }
 
+// A call's row words, as the server composed them: "bash:" and the phrase.
+function setCallWords(el, it) {
+  el.querySelector(".rd-name").textContent = `${it.label || it.name}:`;
+  el.querySelector(".rd-phrase").textContent = it.phrase || it.summary || "";
+}
+
 function updateReadNode(el, it) {
   if (it.kind === "tool") {
-    el.querySelector(".rd-name").textContent = it.name;
-    el.querySelector(".rd-sum").textContent =
-      it.summary.startsWith(it.name) ? it.summary.slice(it.name.length).trim() : it.summary;
+    setCallWords(el, it);
     el.querySelector(".rd-dot").className = "rd-dot " + (it.status || "pending");
     renderAsk(el.querySelector(".rd-ask"), it);
   } else if (it.kind === "thinking") {
@@ -821,7 +826,8 @@ function waitWords(pendingAsk, win) {
 
 async function pollRead(idx) {
   const st = readStateFor(idx);
-  const r = await req(`api/read?index=${idx}&since=${st.seq}`, { cache: "no-store" });
+  const r = await req(`api/read?index=${idx}&since=${st.seq}&pv=${st.pv || 0}`,
+                      { cache: "no-store" });
   if (!r.ok) throw new Error(r.status);
   const d = await r.json();
   if (!d.available) { st.reason = d.reason || "unresolved"; renderRead(idx); return; }
@@ -845,6 +851,16 @@ async function pollRead(idx) {
     if (!st.items.has(it.id)) st.order.push(it.id);
     st.items.set(it.id, it);
   }
+  // Phrases that arrived for calls already held: set in place, so the row's media
+  // and everything else on it stay as they are.
+  for (const [id, phrase] of Object.entries(d.phrases || {})) {
+    const it = st.items.get(Number(id));
+    if (!it) continue;
+    it.phrase = phrase;
+    const node = st.nodes && st.nodes.get(it.id);
+    if (node && node.querySelector(".rd-phrase")) setCallWords(node, it);
+  }
+  st.pv = Math.max(st.pv || 0, d.phrase_version || 0);
   // What each run's work line says, composed on the server.
   for (const r of d.runs || []) st.runs.set(r.id, r);
   st.order.sort((a, b) => a - b);

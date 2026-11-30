@@ -452,11 +452,11 @@ body[data-view="session"] .build-bar { display: none; }
   padding: .1rem 0 .1rem .6rem;
   color: var(--muted);
 }
-/* A tool call: its name and whole input, tappable, never a wall of diff. Nothing is
-   cut (mockup "Console activity — the work line", v2, LONG LINES): `.rd-text` holds
-   name and input as one wrapping text, so a long input's next lines start under the
-   name, and the time and dot are flex items aligned to its first line's baseline,
-   holding the right end while the text wraps in the space left of them. */
+/* A tool call: the tool's name, then what the call does in plain words (mockup
+   "Console activity — the work line", v4). Nothing is cut: `.rd-text` holds both as
+   one wrapping text, so a long phrase's next lines start under the name, and the time
+   and dot are flex items aligned to its first line's baseline, holding the right end
+   while the text wraps in the space left of them. */
 .rd-tool .rd-head, .rd-thinking .rd-head {
   display: flex;
   align-items: baseline;
@@ -478,6 +478,8 @@ body[data-view="session"] .build-bar { display: none; }
    compounded .72 x .7 x .85 and painted the word `thinking` at 2.15:1. */
 .rd-name { color: var(--chan); }
 .rd-sum { color: var(--muted); }
+/* The phrase is words, not code: the UI sans at 13 px of the default 15. */
+.rd-phrase { font-family: var(--ui); font-size: calc(var(--read-size) - 2px); color: var(--muted); }
 .rd-dot {
   flex: 0 0 auto;
   width: 6px; height: 6px;
@@ -1834,7 +1836,9 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .wl.live .wl-time { color: var(--pending); }
 /* The call open now, under a live line, and how long it has been open. */
 .wl-now {
-  display: flex; align-items: baseline; gap: .4rem; padding: 0 0 .3rem 1.05rem;
+  /* The right padding is the head's dot and gap, so "open 1m 12s" ends where the
+     line's time does. */
+  display: flex; align-items: baseline; gap: .4rem; padding: 0 calc(6px + .45rem) .3rem 1.05rem;
   font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
 }
 .wl-now[hidden] { display: none; }
@@ -1860,8 +1864,9 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .calls[hidden] { display: none; }
 .cd-top { display: flex; align-items: flex-start; gap: .6rem; border-bottom: 1px solid var(--hair); padding-bottom: .55rem; }
 .cd-titles { flex: 1 1 auto; min-width: 0; }
-.cd-title { font-family: var(--ui); font-size: .95rem; color: var(--muted); }
-.cd-name { font-family: var(--mono); color: var(--chan); font-size: 1.05rem; }
+.cd-title { font-family: var(--ui); font-size: 15px; color: var(--ink); }
+.cd-name { font-family: var(--mono); color: var(--chan); font-size: 15px; }
+.cd-meta { font-family: var(--mono); font-size: .8rem; color: var(--muted); margin-top: .15rem; }
 .cd-status.failed { color: var(--danger-text); }
 .cd-status.running { color: var(--pending); }
 .cd-run { font-family: var(--ui); font-size: .72rem; color: var(--faint); margin-top: .2rem; }
