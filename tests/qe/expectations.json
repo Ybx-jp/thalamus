@@ -130,13 +130,6 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
-    },
-    {
-      "case": "browser-console-media-list-folds-a-sequence-wherever-it-sits",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "split: ['frame-011.png \u2026 frame-020.png / 10 pictures",
-      "triaged_at_rev": "4052ba7",
-      "note": "Issue #467, the designer's ruling on interleaved and split sequences. groupMedia folds only an unbroken run of same-pattern pictures in an item's order, so a sequence split by another picture is two folded rows, an interleaved pair of sequences is a row per picture, and an unordered sequence is named by its first and last positions (take-7.png \u2026 take-11.png), not its lowest and highest numbers. The pin is the split sequence's second half folded on its own; a fix that gathers a pattern across its item makes it one 20-picture row."
     }
   ]
 }

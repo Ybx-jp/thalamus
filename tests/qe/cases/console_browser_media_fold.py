@@ -343,6 +343,7 @@ CASE_ANYWHERE = Case(
             "one row named lowest to highest, at the newest member's place; never across items",
     run=run_anywhere,
     issue=467,
+    fixed=True,
 )
 
 CASES = (CASE, CASE_ANYWHERE)
