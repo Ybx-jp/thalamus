@@ -2646,6 +2646,928 @@
     },
     "x-side-effect": true
    }
+  },
+  "/candidates": {
+   "get": {
+    "operationId": "listCandidates",
+    "summary": "The changes retros proposed, newest first",
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "description": "One scope's; without it, or with all, every scope's.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "candidates": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Candidate"
+           }
+          }
+         },
+         "required": [
+          "candidates"
+         ]
+        },
+        "example": {
+         "candidates": [
+          {
+           "id": "c_3fa09c2d41e8",
+           "job_label": "qe dive",
+           "headline": "Check each finding against the latest master before reporting it",
+           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+           "cites": [
+            {
+             "kind": "note",
+             "text": "I don't know what I was supposed to learn from reading this",
+             "url": null,
+             "times": 2,
+             "finding": "f_7c2a"
+            },
+            {
+             "kind": "number",
+             "text": "Findings you rated precise: 0 of 3",
+             "job_label": "qe dive"
+            }
+           ],
+           "edit": {
+            "parts": [
+             {
+              "out": "Report each failure you reproduce, with the command that shows it.",
+              "in": "First fetch origin/master and drop any failure it no longer shows."
+             }
+            ]
+           },
+           "tally": {
+            "judged": 9,
+            "change": 5,
+            "current": 2,
+            "same": 2,
+            "as_of": "2026-11-30"
+           },
+           "bar": {
+            "fraction": 0.55,
+            "words": "About halfway"
+           },
+           "auto_apply": true,
+           "steady": "You picked the same run again on 3 of 4 repeats.",
+           "status": "testing",
+           "shipped_by": null,
+           "acted": true,
+           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+           "auto_apply_note": null,
+           "route": "test",
+           "held": null,
+           "closed": null
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/candidates/{candidate}": {
+   "get": {
+    "operationId": "getCandidate",
+    "summary": "One change a retro proposed",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Candidate"
+        },
+        "example": {
+         "id": "c_3fa09c2d41e8",
+         "job_label": "qe dive",
+         "headline": "Check each finding against the latest master before reporting it",
+         "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+         "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+         "cites": [
+          {
+           "kind": "note",
+           "text": "I don't know what I was supposed to learn from reading this",
+           "url": null,
+           "times": 2,
+           "finding": "f_7c2a"
+          },
+          {
+           "kind": "number",
+           "text": "Findings you rated precise: 0 of 3",
+           "job_label": "qe dive"
+          }
+         ],
+         "edit": {
+          "parts": [
+           {
+            "out": "Report each failure you reproduce, with the command that shows it.",
+            "in": "First fetch origin/master and drop any failure it no longer shows."
+           }
+          ]
+         },
+         "tally": {
+          "judged": 9,
+          "change": 5,
+          "current": 2,
+          "same": 2,
+          "as_of": "2026-11-30"
+         },
+         "bar": {
+          "fraction": 0.55,
+          "words": "About halfway"
+         },
+         "auto_apply": true,
+         "steady": "You picked the same run again on 3 of 4 repeats.",
+         "status": "testing",
+         "shipped_by": null,
+         "acted": true,
+         "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+         "auto_apply_note": null,
+         "route": "test",
+         "held": null,
+         "closed": null
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/candidates/{candidate}/ship": {
+   "post": {
+    "operationId": "shipCandidate",
+    "summary": "Ship a change now",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
+           }
+          ],
+          "edit": {
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "shipped",
+          "shipped_by": "you",
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Shipped"
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/drop": {
+   "post": {
+    "operationId": "dropCandidate",
+    "summary": "Drop a change",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
+           }
+          ],
+          "edit": {
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "dropped",
+          "shipped_by": null,
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Dropped"
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/undo": {
+   "post": {
+    "operationId": "undoCandidate",
+    "summary": "Put the old setup back after a ship",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
+           }
+          ],
+          "edit": {
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "undone",
+          "shipped_by": null,
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Undone"
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/keep": {
+   "post": {
+    "operationId": "keepCandidate",
+    "summary": "Keep a change that shipped by itself",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "kind": "note",
+            "text": "I don't know what I was supposed to learn from reading this",
+            "url": null,
+            "times": 2,
+            "finding": "f_7c2a"
+           },
+           {
+            "kind": "number",
+            "text": "Findings you rated precise: 0 of 3",
+            "job_label": "qe dive"
+           }
+          ],
+          "edit": {
+           "parts": [
+            {
+             "out": "Report each failure you reproduce, with the command that shows it.",
+             "in": "First fetch origin/master and drop any failure it no longer shows."
+            }
+           ]
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "shipped",
+          "shipped_by": "itself",
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null,
+          "route": "test",
+          "held": null,
+          "closed": {
+           "on": "2026-11-30",
+           "words": "Shipped by itself"
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/findings/{finding}": {
+   "get": {
+    "operationId": "getFinding",
+    "summary": "One finding, whole, with the rating set it takes",
+    "parameters": [
+     {
+      "name": "finding",
+      "in": "path",
+      "required": true,
+      "description": "A finding id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "finding": {
+           "$ref": "#/components/schemas/Finding"
+          },
+          "ratings": {
+           "$ref": "#/components/schemas/Ratings"
+          }
+         },
+         "required": [
+          "finding",
+          "ratings"
+         ]
+        },
+        "example": {
+         "finding": {
+          "id": "f7",
+          "kind": "finding",
+          "meta": "Career discovery · role that fits · supported · found Thu 22:18",
+          "headline": "Eval-engineering roles mostly ask for 1 to 5 years of software and testing, not ML research",
+          "why": "The job checked whether roles that test AI agents want ML research years.",
+          "code": {
+           "title": "Agent-eval roles weight software years over ML years",
+           "observation": "4 of 6 quoted requirements name software or testing years.",
+           "line": null,
+           "label": "The job's full assessment"
+          },
+          "source": null,
+          "rating": null,
+          "doubt": null,
+          "evidence": {
+           "kind": "quotes",
+           "label": "What it read · 6 quotes from 5 postings",
+           "summary": "6 quotes from 5 postings · 4 support it, 2 cut against",
+           "lead": {
+            "text": "“1–5 years in industry level software engineering”",
+            "tone": "ok"
+           },
+           "groups": [
+            {
+             "label": "Supports it · 2",
+             "tone": "ok",
+             "style": "list",
+             "items": [
+              {
+               "text": "“1–5 years in industry level software engineering”",
+               "source": "Mercor · Member of Technical Staff, Enterprise Evals",
+               "url": "https://example.com/mercor"
+              },
+              {
+               "text": "“Written Python code to run tests across models or APIs”",
+               "source": "Built In NYC · Eval Engineer",
+               "url": "https://example.com/builtin"
+              }
+             ]
+            },
+            {
+             "label": "Cuts against it · 1",
+             "tone": "warn",
+             "style": "list",
+             "items": [
+              {
+               "text": "“3+ years of industry experience in ML engineering”",
+               "source": "Scale AI · AI Research Engineer",
+               "url": "https://example.com/scale"
+              }
+             ]
+            }
+           ],
+           "series": null,
+           "against": null,
+           "note": "Each quote was found word for word on its page when the job ran.",
+           "settle": "Count the share of agent-eval postings with no ML-years clause.",
+           "unresolved": null
+          }
+         },
+         "ratings": {
+          "finding": {
+           "verdicts": [
+            {
+             "id": "useful",
+             "words": "Useful",
+             "ask": "What made it useful? Pick any.",
+             "reasons": [
+              {
+               "id": "new_to_me",
+               "words": "New to me",
+               "kind": "fit"
+              },
+              {
+               "id": "will_act",
+               "words": "I'll act on it",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "not_useful",
+             "words": "Not worth it",
+             "ask": "Why isn't it worth it? Pick any.",
+             "reasons": [
+              {
+               "id": "too_minor",
+               "words": "Too minor",
+               "kind": "fit"
+              }
+             ]
+            },
+            {
+             "id": "wrong",
+             "words": "Incorrect",
+             "ask": "What's wrong with it? Pick any.",
+             "reasons": [
+              {
+               "id": "facts_wrong",
+               "words": "Facts are wrong",
+               "kind": "fit"
+              }
+             ]
+            }
+           ],
+           "writing": {
+            "words": "About the writing",
+            "reasons": [
+             {
+              "id": "didnt_understand",
+              "words": "Didn't understand it",
+              "kind": "writing"
+             }
+            ]
+           },
+           "note": {
+            "placeholder": "Anything else? Say it in your own words (optional)",
+            "max": 1000
+           },
+           "saved": "The rating saved when you tapped it. Reasons and notes are extra."
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
   }
  },
  "components": {
@@ -5524,6 +6446,11 @@
       "type": "string",
       "pattern": "^p_[0-9a-f]{16}$",
       "description": "pair: serve this pair again, with its pick filled, rather than the next unjudged one. Sent on evaluation only (the board shows a judged pair until its Next is tapped); never saved."
+     },
+     "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "changes: the scope whose changes it lists; never all."
      }
     },
     "required": [],
@@ -5549,7 +6476,8 @@
        "control",
        "note",
        "app",
-       "pair"
+       "pair",
+       "changes"
       ]
      },
      "title": {
@@ -6277,6 +7205,27 @@
      },
      {
       "$ref": "#/components/schemas/PairEval"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "candidates": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/Candidate"
+        }
+       },
+       "widget": {
+        "type": "string",
+        "description": "The widget version, shown in edit mode."
+       }
+      },
+      "required": [
+       "candidates",
+       "widget"
+      ],
+      "description": "changes: the binding scope's candidates, every open one and the newest closed ones, newest first"
      },
      {
       "type": "object",
@@ -7772,6 +8721,391 @@
       "widget": "pair-v1"
      }
     ]
+   },
+   "Candidate": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A change a scope's retro proposed (N9 §6, §10). Here the arms have names.",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^c_[0-9a-f]{12}$"
+     },
+     "job_label": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "headline": {
+      "type": "string",
+      "description": "The change in plain words. Display text the source composed for this place. Printed as text."
+     },
+     "meta": {
+      "type": "string",
+      "description": "\"<job> · <kind> the <scope> retro proposed on <date>\". Display text the source composed for this place. Printed as text."
+     },
+     "what": {
+      "type": "string",
+      "description": "What changes, in words. Display text the source composed for this place. Printed as text."
+     },
+     "why": {
+      "type": "string",
+      "description": "Why the retro proposed it. Display text the source composed for this place. Printed as text."
+     },
+     "cites": {
+      "type": "array",
+      "items": {
+       "oneOf": [
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "note"
+          },
+          "text": {
+           "type": "string",
+           "description": "His words, unquoted. Display text the source composed for this place. Printed as text."
+          },
+          "url": {
+           "type": "null"
+          },
+          "times": {
+           "type": "integer",
+           "minimum": 1
+          },
+          "finding": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "The finding the newest of these notes was left on; null for a note on a pair."
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "times",
+          "finding"
+         ]
+        },
+        {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "number"
+          },
+          "text": {
+           "type": "string",
+           "description": "One plain sentence. Display text the source composed for this place. Printed as text."
+          },
+          "job_label": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "text",
+          "job_label"
+         ]
+        }
+       ]
+      }
+     },
+     "edit": {
+      "oneOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "out": {
+             "type": "string"
+            },
+            "in": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "out",
+            "in"
+           ]
+          }
+         }
+        },
+        "required": [
+         "parts"
+        ],
+        "description": "A prompt edit, in prompt order: each part one whole changed paragraph or list item; out \"\" for one that is new, in \"\" for one that goes. A change with no test sends one part with out \"\" and its description as in."
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "knob": {
+          "type": "string"
+         },
+         "from": {},
+         "to": {}
+        },
+        "required": [
+         "knob",
+         "from",
+         "to"
+        ],
+        "description": "A knob: its name, the value now and the value proposed."
+       }
+      ]
+     },
+     "tally": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "judged": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "change": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "current": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "same": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "as_of": {
+          "type": "string",
+          "format": "date"
+         }
+        },
+        "required": [
+         "judged",
+         "change",
+         "current",
+         "same",
+         "as_of"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pairs judged as of the start of the day; null for a change nothing tests."
+     },
+     "bar": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "words": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         }
+        },
+        "required": [
+         "fraction",
+         "words"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How far the test has got toward shipping by itself, and where it stands in words."
+     },
+     "auto_apply": {
+      "type": "boolean",
+      "description": "Whether it can ship by itself now: the job's auto-apply is on and shipping is not paused."
+     },
+     "auto_apply_note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Why it cannot ship by itself, in one sentence. Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null when it can ship by itself, and for a change no longer under test."
+     },
+     "steady": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       "testing",
+       "shipped",
+       "dropped",
+       "undone"
+      ]
+     },
+     "shipped_by": {
+      "anyOf": [
+       {
+        "enum": [
+         "itself",
+         "you"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "acted": {
+      "type": "boolean",
+      "description": "False only for a change that shipped by itself and that he has neither kept nor undone: the board owes it a J5 card."
+     },
+     "route": {
+      "enum": [
+       "test",
+       "approval"
+      ],
+      "description": "test: judged on pairs; approval: no test, tally, bar and steady null."
+     },
+     "held": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Why a test whose bar is full has not shipped; replaces the auto-apply line."
+     },
+     "closed": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "on": {
+          "type": "string",
+          "format": "date"
+         },
+         "words": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         }
+        },
+        "required": [
+         "on",
+         "words"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When it closed and how, in the designer's words; null while open."
+     }
+    },
+    "required": [
+     "id",
+     "job_label",
+     "headline",
+     "what",
+     "why",
+     "cites",
+     "edit",
+     "tally",
+     "bar",
+     "auto_apply",
+     "steady",
+     "status",
+     "shipped_by",
+     "acted",
+     "meta",
+     "auto_apply_note",
+     "route",
+     "held",
+     "closed"
+    ],
+    "examples": [
+     {
+      "id": "c_3fa09c2d41e8",
+      "job_label": "qe dive",
+      "headline": "Check each finding against the latest master before reporting it",
+      "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+      "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+      "cites": [
+       {
+        "kind": "note",
+        "text": "I don't know what I was supposed to learn from reading this",
+        "url": null,
+        "times": 2,
+        "finding": "f_7c2a"
+       },
+       {
+        "kind": "number",
+        "text": "Findings you rated precise: 0 of 3",
+        "job_label": "qe dive"
+       }
+      ],
+      "edit": {
+       "parts": [
+        {
+         "out": "Report each failure you reproduce, with the command that shows it.",
+         "in": "First fetch origin/master and drop any failure it no longer shows."
+        }
+       ]
+      },
+      "tally": {
+       "judged": 9,
+       "change": 5,
+       "current": 2,
+       "same": 2,
+       "as_of": "2026-11-30"
+      },
+      "bar": {
+       "fraction": 0.55,
+       "words": "About halfway"
+      },
+      "auto_apply": true,
+      "steady": "You picked the same run again on 3 of 4 repeats.",
+      "status": "testing",
+      "shipped_by": null,
+      "acted": true,
+      "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+      "auto_apply_note": null,
+      "route": "test",
+      "held": null,
+      "closed": null
+     }
+    ]
    }
   },
   "responses": {
@@ -7802,7 +9136,7 @@
     }
    },
    "NotFound": {
-    "description": "No such job, run, commit, change, app, file or pair.",
+    "description": "No such job, run, commit, change, app, file, pair or candidate.",
     "content": {
      "application/json": {
       "schema": {

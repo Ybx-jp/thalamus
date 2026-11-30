@@ -71,6 +71,11 @@ reply.<!-- (A0266, cites-as-live) -->
   `pairs/<id>/pick` is a new row: a changed pick names the pick it replaces in
   `changed_from`, and a note added afterwards repeats the pick with `changed_from` null
   and the first pick's `ms_to_pick`, `from` and `opened`.<!-- (A0283, cites-as-live) -->
+- **A change that shipped by itself is owed a card.** `candidates?scope=` lists the
+  changes retros proposed, and the board draws a card for each one whose `acted` is
+  false, until a POST to its `keep` or `undo` makes it true. The source decides `acted`;
+  the board does not work it out from the status. A change's counts and bar are as of
+  the start of the day, so a pick made today does not move them.<!-- (A0285, cites-as-live) -->
 - **A tone is a design decision.** The spec's tone list is closed and each run word has
   one tone. A new tone goes to the designer before it goes into the spec.
 - **An error is one sentence** in `{"error": …}`; the page prints it.

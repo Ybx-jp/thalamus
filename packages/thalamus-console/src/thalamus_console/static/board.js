@@ -47,6 +47,7 @@ const KINDS = [
   { kind: "app", label: "App", phone: "a small page, sandboxed", desk: "a small page you or a job built, sandboxed" },
   // N9 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
   { kind: "pair", label: "Pair", phone: "two runs of one job, to judge", desk: "two runs of one job, judged side by side" },
+  { kind: "changes", label: "Changes", phone: "a scope's changes being tested", desk: "the changes a scope's retro proposed, being tested" },
 ];
 
 // A new widget's size, in desktop cells. Chosen so each kind's comp content fits
@@ -54,7 +55,7 @@ const KINDS = [
 // table, inbox and controls at h3, and the app tile needs C1's ~260 px.
 const DEFAULT_SIZE = {
   number: [1, 2], series: [2, 2], table: [2, 3], tail: [1, 3],
-  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3],
+  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3],
 };
 
 // B3 designs the Number editor only. Every other kind gets the same form pattern —
@@ -73,6 +74,8 @@ const KIND_FIELDS = {
   app: ["title", "app"],
   // A pair widget binds nothing: the source serves the next pair of the chosen scope.
   pair: ["title"],
+  // A changes widget lists one scope's (N10 §1); the source refuses one without a scope.
+  changes: ["title", "scope"],
 };
 // Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20).
 const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20] };
@@ -83,7 +86,7 @@ const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
 const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // A new widget's title where the designer named one (N5: the inbox is "Rate what jobs
 // found"); every other kind starts untitled and prints its kind until he names it.
-const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?" };
+const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested" };
 // How many findings an inbox shows once "N more to rate ›" is tapped: the source's cap.
 const INBOX_OPEN_LIMIT = 20;
 // The pair card's version, sent with every pick (N9 §9). A change to what the card shows
@@ -327,6 +330,9 @@ function evalModel(kind, r) {
       });
     case "pair":
       return Object.assign(base, pairModel(res));
+    case "changes":
+      return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
+        candidates: arr(res.candidates).map(candModel).filter(Boolean) });
     default:
       return Object.assign(base, { unknown: true });
   }
@@ -573,6 +579,10 @@ const S = {
   dockHidden: false,    // desktop edit: the dock folded away by its ✕
   loaded: false,
   error: null,
+  cands: [],            // GET candidates for the chosen scope: what J5 and J4 draw
+  candErr: null,
+  undoneHere: new Set(), // candidate ids undone from a J5 card on this page: drawn as J5b
+  closedOpen: new Set(), // changes widget ids whose "+ N closed ›" is open (view only, not saved)
 };
 const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
 const lastWrite = new Map();  // app id -> ms of its last accepted write
@@ -608,6 +618,24 @@ async function load() {
   S.results.clear();
   render();
   evalAll();
+  loadCandidates();
+}
+
+// The changes retros proposed, for the chosen scope (every scope under "all"). A source
+// that serves no candidates answers 404, which is the same as none.
+async function loadCandidates() {
+  const scope = S.scope;
+  try {
+    const d = await api("candidates" + (scope !== "all" ? "?scope=" + encodeURIComponent(scope) : ""));
+    if (scope !== S.scope) return;
+    S.cands = (Array.isArray(d.candidates) ? d.candidates : []).map(candModel).filter(Boolean);
+    S.candErr = null;
+  } catch (e) {
+    if (scope !== S.scope) return;
+    S.cands = [];
+    S.candErr = e.status === 404 ? null : e;
+  }
+  renderNotices();
 }
 
 function evalAll() { for (const w of live()) evalWidget(w); }
@@ -678,7 +706,7 @@ function renderChips() {
   const scopes = [{ id: "all", label: "all" }].concat((S.scopes || []).map((s) => ({ id: s, label: s })));
   chipsEl.replaceChildren(
     chip("range", S.range, RANGES, (v) => { S.range = v; evalAll(); }),
-    chip("scope", S.scope, scopes, (v) => { S.scope = v; evalAll(); }));
+    chip("scope", S.scope, scopes, (v) => { S.scope = v; evalAll(); loadCandidates(); }));
 }
 
 // ---------------------------------------------------------------- board
@@ -823,7 +851,9 @@ function cardSlots(card, id) {
 function fillCard(card, w, model) {
   const s = cardSlots(card, card.dataset.id);
   card.dataset.kind = w.kind;
-  const titleText = cardTitle(w.title, model && (model.period || model.suffix), kindInfo(w.kind).label);
+  // A changes widget's title names the scope it lists (N10: "Changes being tested · career").
+  const suffix = w.kind === "changes" ? (w.binding && w.binding.scope) || null : model && (model.period || model.suffix);
+  const titleText = cardTitle(w.title, suffix, kindInfo(w.kind).label);
   s.title.textContent = titleText;
   s.handle.setAttribute("aria-label", "Move " + titleText);
   const frame = s.body.querySelector(":scope > iframe.b-app-frame");
@@ -894,6 +924,7 @@ function cardBody(w, m) {
     case "note": return noteBody(m);
     case "app": return appTile(w, m);
     case "pair": return pairBody(w, m);
+    case "changes": return changesBody(w, m);
     default: return null;
   }
 }
@@ -1397,6 +1428,427 @@ window.addEventListener("message", async (ev) => {
   }
 });
 
+// ------------------------------- changes retros proposed (N9 J4, J5; N10 J4a, J4c, J7)
+//
+// A candidate is a change a scope's retro proposed, tested live with pairs (route
+// "test") or waiting for his yes or no (route "approval"). Here the arms have names: this
+// is where he decides. J7 is the scope's "changes" widget listing them; J5 is the card a
+// change that shipped by itself puts at the top of its scope's board until he keeps or
+// undoes it; J5b is that card after Undo; J4 (J4a for an approval) is the change in full.
+//
+// Decisions N9 and N10 leave to the page, taken here:
+// - `what`, the change in words, follows the source's meta line as a paragraph.
+// - Under the bar: `held` when the source sends one (N10 §6), else the source's
+//   `auto_apply_note`, else "Auto-apply is on"; then the as-of sentence. A closed change
+//   draws none of these: its counts are as they stood when it closed.
+// - J4 for a closed change keeps Keep it beside Undo while J5 is still owed, so either
+//   card answers it.
+// - A source that sends no `route` is read by its tally (null: approval), and no
+//   `closed` by its status.
+
+/** A candidate as the views read it, or null. Unknown fields are dropped here. */
+function candModel(c) {
+  if (!c || typeof c !== "object" || !c.id) return null;
+  const str = (v) => (v == null ? "" : String(v));
+  const int = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+  const e = c.edit && typeof c.edit === "object" ? c.edit : {};
+  const t = c.tally && typeof c.tally === "object" ? c.tally : null;
+  const b = c.bar && typeof c.bar === "object" ? c.bar : null;
+  return {
+    id: str(c.id), jobLabel: str(c.job_label), headline: str(c.headline), what: str(c.what), why: str(c.why),
+    cites: (Array.isArray(c.cites) ? c.cites : []).filter((x) => x && x.text).map((x) => {
+      if (x.kind === "note") {
+        return { kind: "note", text: str(x.text), times: Math.max(1, Math.floor(Number(x.times)) || 1),
+                 finding: x.finding ? str(x.finding) : null };
+      }
+      if (x.kind === "number") return { kind: "number", text: str(x.text), jobLabel: str(x.job_label) };
+      return { kind: "link", text: str(x.text), url: httpsUrl(x.url) };
+    }),
+    // A prompt edit is parts in prompt order (N10b §10); a source on the older shape sent
+    // one {out, in}, which is one part.
+    edit: e.knob != null ? { knob: str(e.knob), from: str(e.from), to: str(e.to) }
+      : { parts: (Array.isArray(e.parts) ? e.parts : [e]).filter((p) => p && (p.out || p.in))
+          .map((p) => ({ out: str(p.out), in: str(p.in) })) },
+    tally: t ? { judged: int(t.judged), change: int(t.change), current: int(t.current), same: int(t.same),
+                 asOf: str(t.as_of) } : null,
+    bar: b ? { fraction: Math.min(1, Math.max(0, Number(b.fraction) || 0)), words: str(b.words) } : null,
+    meta: c.meta ? str(c.meta) : str(c.job_label),
+    autoApply: c.auto_apply === true,
+    autoNote: c.auto_apply_note ? str(c.auto_apply_note) : null,
+    held: c.held ? str(c.held) : null,
+    steady: c.steady ? str(c.steady) : null,
+    status: ["testing", "shipped", "dropped", "undone"].includes(c.status) ? c.status : "dropped",
+    route: c.route === "test" || c.route === "approval" ? c.route : t ? "test" : "approval",
+    closed: c.closed && typeof c.closed === "object" && c.closed.words
+      ? { on: str(c.closed.on), words: str(c.closed.words) } : null,
+    shippedBy: c.shipped_by === "itself" || c.shipped_by === "you" ? c.shipped_by : null,
+    acted: c.acted !== false,
+  };
+}
+
+/** Is a change still open: under test, or waiting for his yes or no. */
+function isOpen(c) {
+  return c.status === "testing" && !c.closed;
+}
+
+/** "2026-11-28" as "Nov 28"; anything else as sent. */
+function dayWords(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  if (!m || +m[2] < 1 || +m[2] > 12) return iso || "";
+  return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][+m[2] - 1] + " " + +m[3];
+}
+
+/**
+ * J7's rows (N10 §2, §3): the open changes as served (newest first), and the closed ones
+ * newest closed first. Each row's muted line is the job and where it stands.
+ */
+function changeRows(cands) {
+  const open = cands.filter(isOpen).map((c) => ({ c, closed: false,
+    line: c.jobLabel + " · " + (c.route === "approval" ? "Needs your yes or no, not tested" : c.bar ? c.bar.words : "") }));
+  const shut = cands.filter((c) => !isOpen(c))
+    .map((c, i) => ({ c, i, on: c.closed ? c.closed.on : "" }))
+    .sort((a, b) => (a.on === b.on ? a.i - b.i : a.on < b.on ? 1 : -1))
+    .map(({ c }) => ({ c, closed: true, line: c.jobLabel + " · " + closedWords(c) }));
+  return { open, closed: shut };
+}
+
+/** "<closed.words>, <Nov 28>", or the status in words for a source that sends no `closed`. */
+function closedWords(c) {
+  if (c.closed) return c.closed.on ? `${c.closed.words}, ${dayWords(c.closed.on)}` : c.closed.words;
+  if (c.status === "shipped") return c.shippedBy === "itself" ? "Shipped by itself" : "Shipped";
+  return c.status === "undone" ? "Undone" : "Dropped";
+}
+
+/** Is J5 owed: a change that shipped by itself, not yet kept or undone. */
+function owesNotice(c) {
+  return c.status === "shipped" && c.shippedBy === "itself" && !c.acted;
+}
+
+/**
+ * J4's "How it's going": one sentence with the count, then three labelled rows whose
+ * bars share one colour and are scaled to the largest count (the labels say what each
+ * bar is). No statistic is printed (N9 §6).
+ */
+function tallyView(t) {
+  const plural = (n, one, many) => (n === 1 ? one : many);
+  const sentence = t.judged
+    ? `You judged ${t.judged} ${plural(t.judged, "pair", "pairs")}. The change did better in ${t.change}.`
+    : "You have not judged a pair from this test yet.";
+  const max = Math.max(t.change, t.current, t.same);
+  const row = (label, n) => ({ label, count: n, frac: max ? n / max : 0 });
+  return { sentence, rows: [row("The change better", t.change), row("The current setup better", t.current),
+                            row("About the same", t.same)] };
+}
+
+/** J5's body: the counts the change shipped on, in one sentence. */
+function shippedLine(t) {
+  if (!t) return null;
+  return `It cleared the bar after ${t.judged} of your judgements: the change did better in ${t.change}, `
+    + `the current setup in ${t.current}, about the same in ${t.same}.`;
+}
+
+/**
+ * The words around the evidence bar, and the line under it: why it has not shipped
+ * (`held`), else why it cannot ship by itself, else that auto-apply is on, then when the
+ * counts are from. A closed change gets no line: nothing about it is still moving.
+ */
+function barWords(c, today) {
+  const asOf = c.tally && c.tally.asOf && c.tally.asOf !== today ? `as of ${c.tally.asOf}` : "as of this morning";
+  // A source that sends no reason gets a line that claims none.
+  const why = c.held || c.autoNote || (c.autoApply ? `Auto-apply is on for ${c.jobLabel}.`
+    : `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`);
+  return {
+    heading: "How close it is to shipping by itself",
+    end: "ships by itself here",
+    auto: isOpen(c) ? `${why} These counts are ${asOf}; today's picks join them tomorrow.` : null,
+  };
+}
+
+/** What J4 says in place of its buttons once the change is closed (N10 §7). */
+function candStatusLine(c) {
+  return isOpen(c) ? null : closedWords(c) + ".";
+}
+
+function localDay() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Replace a candidate with the source's newer copy, and redraw what shows it. */
+function updateCand(raw) {
+  const c = candModel(raw);
+  if (!c) return null;
+  S.cands = S.cands.some((x) => x.id === c.id) ? S.cands.map((x) => (x.id === c.id ? c : x)) : S.cands.concat([c]);
+  renderNotices();
+  if (candView && candView.id === c.id) candView.paint(c);
+  return c;
+}
+
+async function decide(c, act, btns) {
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const r = await apiPost("candidates/" + encodeURIComponent(c.id) + "/" + act, {});
+    if (act === "undo") S.undoneHere.add(c.id);
+    updateCand(r.candidate);
+    // A changes widget lists it too: ask the source again rather than patch the list.
+    for (const w of live()) if (w.kind === "changes") evalWidget(w);
+  } catch (e) {
+    toast(e.message);
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// J5 cards for the changes that shipped by themselves, then J5b for the ones undone here.
+function renderNotices() {
+  const el = document.getElementById("notices");
+  if (!el) return;
+  const owed = S.cands.filter(owesNotice);
+  const undone = S.cands.filter((c) => S.undoneHere.has(c.id) && c.status === "undone");
+  const kids = [];
+  if (S.candErr) kids.push(h("div.b-wid-err.b-notice-err", "could not read the changes being tested · " + S.candErr.message));
+  for (const c of owed) kids.push(noticeCard(c));
+  for (const c of undone) kids.push(h("section.b-notice",
+    h("p.b-notice-t", "Undone · " + c.jobLabel),
+    h("h2.b-notice-h", `${c.jobLabel} is back to how it ran before`),
+    h("p.b-notice-b", "The change is dropped and counted as one that shipped too early. The pairs you judged stay on record.")));
+  el.replaceChildren(...kids);
+  el.hidden = !kids.length;
+}
+
+function noticeCard(c) {
+  const undo = h("button.s-btn.b-notice-btn", { type: "button" }, "Undo");
+  const keep = h("button.s-btn.b-notice-btn", { type: "button" }, "Keep it");
+  // Equal outline buttons: neither is suggested (N9 §7).
+  undo.addEventListener("click", () => decide(c, "undo", [undo, keep]));
+  keep.addEventListener("click", () => decide(c, "keep", [undo, keep]));
+  return h("section.b-notice",
+    h("p.b-notice-t", "Shipped by itself · " + c.jobLabel),
+    h("h2.b-notice-h", c.headline),
+    c.tally ? h("p.b-notice-b", shippedLine(c.tally)) : null,
+    h("div.b-notice-acts", undo, keep),
+    h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c) }, "See the change ›"),
+    h("p.b-notice-c", "Undo puts the old setup back from the next run. The test counts it as a change that shipped too early."));
+}
+
+// J4: the change in full, over the board, with the browser's back to close it.
+let candView = null;
+
+function openCandidate(c) {
+  if (!c || candView) return;
+  const id = c.id;
+  const before = document.activeElement;
+  const title = h("span.s-title");
+  const body = h("div.b-cand-b");
+  const back = h("button.s-back", { type: "button", "aria-label": "Back to the board" }, "‹");
+  const root = h("div.b-cand", { role: "dialog", "aria-modal": "true" },
+    h("div.s-head.b-cand-h", back, title), body);
+  const paint = (cur) => {
+    title.textContent = !isOpen(cur) ? "Change"
+      : cur.route === "approval" ? "Change to approve" : "Change being tested";
+    root.setAttribute("aria-label", title.textContent);
+    body.replaceChildren();
+    appendKids(body, candBody(cur));
+  };
+  // A sheet opened over J4 (a finding, the whole change) takes Escape first.
+  const onKey = (e) => { if (e.key === "Escape" && !document.querySelector(".f-sheet-root")) close(false); };
+  const close = (fromHistory) => {
+    if (!candView) return;
+    root.remove();
+    candView = null;
+    document.body.classList.remove("b-cand-open");
+    document.removeEventListener("keydown", onKey);
+    if (!fromHistory && history.state && history.state.boardCand) history.back();
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  back.addEventListener("click", () => close(false));
+  candView = { id, paint, close };
+  paint(c);
+  document.body.appendChild(root);
+  document.body.classList.add("b-cand-open");
+  document.addEventListener("keydown", onKey);
+  history.pushState({ boardCand: true }, "");
+  back.focus({ preventScroll: true });
+}
+window.addEventListener("popstate", () => { if (candView) candView.close(true); });
+
+/** One part of a prompt edit: Takes out above Puts in, each only when it has lines. */
+function editPart(p) {
+  return [
+    p.out ? [h("p.b-cand-k", "Takes out"), h("pre.b-cand-code.out.mono", p.out)] : null,
+    p.in ? [h("p.b-cand-k", "Puts in"), h("pre.b-cand-code.in.mono", p.in)] : null,
+  ];
+}
+
+/** "Your note", "You wrote this twice", "… three times", "… N times". */
+function noteSource(times) {
+  if (times <= 1) return "Your note";
+  return "You wrote this " + (times === 2 ? "twice" : times === 3 ? "three times" : `${times} times`);
+}
+
+/**
+ * What the retro went on (N10b §11), in rows: a note is its words in curly quotes and
+ * where it came from; consecutive numbers from one job share one "From <job>'s own
+ * numbers" line under them.
+ */
+function citeGroups(cites) {
+  const out = [];
+  for (const x of cites) {
+    const last = out[out.length - 1];
+    if (x.kind === "number" && last && last.kind === "numbers" && last.jobLabel === x.jobLabel) last.lines.push(x.text);
+    else if (x.kind === "number") out.push({ kind: "numbers", jobLabel: x.jobLabel, lines: [x.text] });
+    else if (x.kind === "note") out.push({ kind: "note", quote: `“${x.text}”`, source: noteSource(x.times), finding: x.finding });
+    else out.push(x);
+  }
+  return out;
+}
+
+function citeRows(cites) {
+  return h("div.b-cites", citeGroups(cites).map((g) => {
+    if (g.kind === "note") {
+      // "open ›" opens the finding the newest of these notes was left on (R2's sheet); a
+      // note left on a pair has none to open.
+      return h("div.b-cite", h("p.b-cite-q", g.quote), h("p.b-cite-s", g.source,
+        g.finding ? [" · ", h("button.b-cite-open", { type: "button", onclick: () => openFinding(g.finding) }, "open ›")] : null));
+    }
+    if (g.kind === "numbers") {
+      return h("div.b-cite", g.lines.map((t) => h("p.b-cite-q", t)),
+        g.jobLabel ? h("p.b-cite-s", `From ${g.jobLabel}'s own numbers`) : null);
+    }
+    return g.url
+      ? h("a.s-link.b-cand-cite", { href: g.url, target: "_blank", rel: "noopener noreferrer" }, g.text + " ›")
+      : h("p.b-cite-q", g.text);
+  }));
+}
+
+async function openFinding(id) {
+  try {
+    const r = await api("findings/" + encodeURIComponent(id));
+    findingSheet(findingShape(r.finding || {}), r.ratings || null, {}, null);
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+// J4d's sheet: every part of the change in prompt order, a hairline between parts.
+function openWholeChange(c) {
+  const before = document.activeElement;
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  const close = () => {
+    root.remove();
+    document.removeEventListener("keydown", onKey, true);
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
+  const title = "The whole change · " + c.jobLabel;
+  const root = h("div.f-sheet-root.b-whole",
+    h("div.f-scrim", { onclick: close }),
+    h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div.f-grab", { "aria-hidden": "true" }),
+      h("div.f-sheet-b",
+        h("div.f-sheet-top", h("h2.f-sheet-h.b-whole-t", title), closeBtn),
+        c.edit.parts.map((p) => h("div.b-whole-part", editPart(p))))));
+  document.body.appendChild(root);
+  // Capture, so Escape closes this sheet and not the change under it.
+  document.addEventListener("keydown", onKey, true);
+  closeBtn.focus({ preventScroll: true });
+}
+
+function candBody(c) {
+  const label = (t) => h("p.b-cand-l.mono", t);
+  const e = c.edit;
+  let edit;
+  if (e.knob != null) {
+    edit = h("div.b-cand-edit", h("p.b-cand-knob.mono", `${e.knob}: ${e.from} → ${e.to}`));
+  } else if (c.route === "approval") {
+    // J4a: words, not prompt text, so "Puts in" in sans --ink (N10 §5).
+    const p = e.parts[0];
+    edit = p && p.in ? h("div.b-cand-edit", h("p.b-cand-k", "Puts in"), h("p.b-cand-code.in.words", p.in)) : null;
+  } else if (e.parts.length) {
+    // J4d: the first part, the rest one tap away in the whole-change sheet.
+    const more = e.parts.length - 1;
+    edit = h("div.b-cand-edit", editPart(e.parts[0]),
+      more ? h("button.b-cand-more", { type: "button", onclick: () => openWholeChange(c) },
+        `+ ${more} more change${more === 1 ? "" : "s"} ›`) : null);
+  }
+  const parts = [
+    label("The change"),
+    h("h2.b-cand-head", c.headline),
+    h("p.b-cand-meta", c.meta),
+    c.what ? h("p.b-cand-what", c.what) : null,
+    edit,
+    label("Why the retro proposed it"),
+    h("p.b-cand-why", c.why),
+    c.cites.length ? [label("What the retro went on"), citeRows(c.cites)] : null,
+  ];
+  if (c.tally) {
+    const tv = tallyView(c.tally);
+    const words = barWords(c, localDay());
+    const pct = (c.bar ? c.bar.fraction : 0) * 100;
+    parts.push(label("How it's going"),
+      h("p.b-cand-sent", tv.sentence),
+      h("div.b-tally", tv.rows.map((r) => h("div.b-tally-r",
+        h("span.b-tally-l", r.label),
+        h("span.b-tally-t", { "aria-hidden": "true" },
+          h("span.b-tally-f", { style: { width: `max(${r.count ? 4 : 0}px, ${(r.frac * 100).toFixed(1)}%)` } })),
+        h("span.b-tally-n", String(r.count))))),
+      h("p.b-cand-evh", words.heading),
+      h("div.b-ev-track", { role: "img", "aria-label": c.bar ? c.bar.words : words.heading },
+        h("span.b-ev-fill", { style: { width: pct.toFixed(1) + "%" } })),
+      h("div.b-ev-foot", h("span", c.bar ? c.bar.words : ""), h("span", words.end)),
+      words.auto ? h("p.b-cand-note", words.auto) : null,
+      c.steady ? h("p.b-cand-note", c.steady) : null);
+  } else if (c.route === "approval") {
+    parts.push(label("How it ships"),
+      h("p.b-cand-why", "This kind of change can't be tested on pairs of runs. It ships only if you say so."));
+  }
+  if (isOpen(c)) {
+    const drop = h("button.s-btn.b-cand-btn", { type: "button" }, "Drop it");
+    const ship = h("button.s-btn.primary.b-cand-btn", { type: "button" }, "Ship it");
+    drop.addEventListener("click", () => decide(c, "drop", [drop, ship]));
+    ship.addEventListener("click", () => decide(c, "ship", [drop, ship]));
+    parts.push(h("div.b-cand-acts", drop, ship),
+      h("p.b-cand-cap", c.route === "approval" ? "Doing nothing leaves it waiting." : "Doing nothing keeps the test running."));
+  } else {
+    parts.push(h("p.b-cand-status", candStatusLine(c)));
+    if (c.status === "shipped") {
+      const undo = h("button.s-btn.b-cand-btn", { type: "button" }, "Undo");
+      const keep = owesNotice(c) ? h("button.s-btn.b-cand-btn", { type: "button" }, "Keep it") : null;
+      const btns = [undo, keep].filter(Boolean);
+      undo.addEventListener("click", () => decide(c, "undo", btns));
+      if (keep) keep.addEventListener("click", () => decide(c, "keep", btns));
+      parts.push(h("div.b-cand-acts", btns));
+    }
+  }
+  return parts;
+}
+
+// J7, the scope's changes: a caption saying once what the rows' words measure, the open
+// changes, then the closed ones behind one fold that opens in place (J7b).
+function changesBody(w, m) {
+  const { open, closed } = changeRows(m.candidates);
+  const shown = S.closedOpen.has(w.id);
+  const row = (r) => h("button.b-chg-row" + (r.closed ? ".closed" : ""), { type: "button", onclick: () => openCandidate(r.c) },
+    h("span.b-chg-b", h("span.b-chg-h", r.c.headline), h("span.b-chg-m", r.line)),
+    h("span.b-run-chev", { "aria-hidden": "true" }, "›"));
+  const fold = closed.length
+    ? h("button.b-chg-fold", { type: "button", "aria-expanded": String(shown),
+        onclick: () => { if (shown) S.closedOpen.delete(w.id); else S.closedOpen.add(w.id); repaintCard(w.id); } },
+      shown ? `Hide the ${closed.length} closed` : `+ ${closed.length} closed ›`)
+    : null;
+  return h("div.b-chg", { inert: editing() },
+    h("p.b-pair-cap", "How close each is to shipping by itself, as of this morning. Tap one to read it, ship it or drop it."),
+    open.length ? open.map(row) : h("p.muted.b-none.b-chg-none", "nothing being tested"),
+    fold,
+    shown ? closed.map(row) : null);
+}
+
+function repaintCard(widgetId) {
+  const w = live().find((x) => x.id === widgetId);
+  const card = S.cards.get(widgetId);
+  const m = S.results.get(widgetId);
+  if (w && card && m) fillCard(card, w, m);
+}
+
 // ---------------------------------------------------------------- editing
 
 function startEditing() {
@@ -1700,7 +2152,7 @@ async function openEditor(kind, existing, slot) {
   closeSheet();
   clearTimeout(previewTimer);
   const meta = await ensureSources();
-  if (KIND_FIELDS[kind].includes("mute") || KIND_FIELDS[kind].includes("run")) await ensureJobs();
+  if (["mute", "run", "scope"].some((f) => KIND_FIELDS[kind].includes(f))) await ensureJobs();
   if (kind === "app") await ensureApps();
   const sources = meta.sources || [];
   const draft = existing
@@ -1793,6 +2245,11 @@ async function openEditor(kind, existing, slot) {
         t.value = b.text || "";
         t.addEventListener("input", () => { b.text = t.value; refresh(); });
         rows.push(field("Text", t));
+      } else if (f === "scope") {
+        const opts = (S.scopes || []).map((s) => ({ id: s, label: s }));
+        if (b.scope == null && opts[0]) b.scope = opts[0].id;
+        rows.push(field("Scope", opts.length ? select(opts, b.scope, (v) => { b.scope = v; })
+          : h("div.muted.b-none", "no scopes listed")));
       } else if (f === "app") {
         const opts = (S.apps || []).map((a) => ({ id: a.id, label: a.title || a.id }));
         if (b.app == null && opts[0]) b.app = opts[0].id;
