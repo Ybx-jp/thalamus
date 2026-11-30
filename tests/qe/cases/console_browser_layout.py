@@ -20,11 +20,14 @@ The properties, one case each:
    This is the shipped header defect, where board, jobs and media made the header
    466 px on a 412 px screen and the phone panned and zoomed the whole page. *Control*:
    a 600 px element pushed into the header must be named.
-2. **The view controls are on screen without scrolling.** The key row scrolls
-   sideways with its scrollbar hidden and nothing marking that it does, so a control
-   past its right edge is one nobody can see is there. The case asserts that the
-   read/term toggle and ⌃C are inside the row's box at rest. *Denominator*: at 1280 px
-   both are.
+2. **The held keys are on screen without scrolling.** The key row scrolls sideways
+   with its scrollbar hidden and nothing marking that it does, so a control past its
+   right edge is one nobody can see is there. The row holds the read/term toggle, tab
+   and ⏎ at its right edge, and the case asserts each is inside the row's box at rest
+   and is the element drawn at its own centre. ⌃C is the last scrolling key, reached by
+   scrolling (the operator's placement: it is rarely wanted). With the row scrolled to
+   its end, ⌃C must be inside the box and not covered by the held group. *Denominator*:
+   at 1280 px nothing in the row is past its edge.
 3. **Distinct names stay distinct after truncation.** Two elements of the same kind
    whose full texts differ must not show the same visible text. The visible text of an
    ellipsized element is measured, not estimated: the longest prefix whose rendered
@@ -228,13 +231,32 @@ def _never_wider() -> Finding | None:
 
 # --- 2. view controls on screen ------------------------------------------------------
 
-_KEYS = """() => { const row = document.querySelector('.keyrow'); const b = row.getBoundingClientRect();
-  const at = (sel) => { const e = row.querySelector(sel); const r = e.getBoundingClientRect();
-    return {text: e.innerText.trim(), left: Math.round(r.left), right: Math.round(r.right)}; };
-  return {rowRight: Math.round(b.right), scrollW: row.scrollWidth, clientW: row.clientWidth,
-          toggle: at('#view-toggle'), ctrlC: at('[data-key="ctrl-c"]'),
-          off: [...row.children].filter((c) => c.innerText.trim() && c.getBoundingClientRect().right > b.right + 1)
-                 .map((c) => c.innerText.trim())}; }"""
+#: Held at the row's right edge, on screen at rest at every width.
+HELD = ('#view-toggle', '[data-key="tab"]', '[data-key="enter"]')
+#: The last scrolling key, reached by scrolling the row to its end.
+LAST = '[data-key="ctrl-c"]'
+
+#: Where each key is, at rest and with the row scrolled to its end. A key counts as
+#: shown when it is inside the row's box and is the element drawn at its own centre.
+_KEYS = """([held, last]) => { const row = document.querySelector('.keyrow');
+  const at = (sel) => { const b = row.getBoundingClientRect(); const e = row.querySelector(sel);
+    if (!e) return {sel, missing: true};
+    const r = e.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const top = document.elementFromPoint(cx, cy);
+    return {sel, text: e.innerText.trim(), left: Math.round(r.left), right: Math.round(r.right),
+            inside: r.left >= b.left - 1 && r.right <= b.right + 1,
+            drawn: !!top && (top === e || e.contains(top)),
+            over: top && top !== e && !e.contains(top) ? (top.innerText || top.className || top.tagName).trim().slice(0, 20) : null}; };
+  row.scrollLeft = 0;
+  const b = row.getBoundingClientRect();
+  const rest = {rowRight: Math.round(b.right), scrollW: row.scrollWidth, clientW: row.clientWidth,
+                held: held.map(at),
+                off: [...row.querySelectorAll('button')].filter((c) => c.innerText.trim() && c.getBoundingClientRect().right > b.right + 1)
+                       .map((c) => c.innerText.trim())};
+  row.scrollLeft = row.scrollWidth;
+  const end = at(last);
+  row.scrollLeft = 0;
+  return {...rest, last: end}; }"""
 
 
 def _view_controls() -> Finding | None:
@@ -245,25 +267,37 @@ def _view_controls() -> Finding | None:
             page.goto(page.url.split("#")[0], wait_until="load")
             page.wait_for_selector(".srow", timeout=8000)
             _open_row(page, "eval-methodology")
-            out[w] = page.evaluate(_KEYS)
+            out[w] = page.evaluate(_KEYS, [list(HELD), LAST])
         return out
 
     got = _with_page(412, 800, run)
     if isinstance(got, Finding):
         return got
     desk = got[1280]
+    missing = [k["sel"] for r in got.values() for k in (*r["held"], r["last"]) if k.get("missing")]
+    if missing:
+        return collapsed("a key the case measures is not in the key row",
+                         ", ".join(sorted(set(missing))))
     if desk["off"]:
         return collapsed("even at 1280 px the key row hides controls, so the row was not "
                          "measured as laid out", json.dumps(desk))
-    bad = [f"{w} px: {', '.join(r['off'])} past the row's right edge "
-           f"(toggle {r['toggle']['left']}-{r['toggle']['right']}, row ends {r['rowRight']}; "
-           f"row {r['scrollW']} px wide in a {r['clientW']} px box, scrollbar hidden)"
-           for w, r in got.items() if w != 1280
-           and (r["toggle"]["right"] > r["rowRight"] + 1 or r["ctrlC"]["right"] > r["rowRight"] + 1)]
+    bad = []
+    for w, r in got.items():
+        hidden = [f"{k['text']} at {k['left']}-{k['right']}"
+                  + (f" under {k['over']!r}" if k["inside"] and not k["drawn"] else "")
+                  for k in r["held"] if not (k["inside"] and k["drawn"])]
+        if hidden:
+            bad.append(f"{w} px at rest: {', '.join(hidden)} (row ends {r['rowRight']}; row "
+                       f"{r['scrollW']} px wide in a {r['clientW']} px box, scrollbar hidden)")
+        e = r["last"]
+        if not (e["inside"] and e["drawn"]):
+            bad.append(f"{w} px scrolled to the end: {e['text']} at {e['left']}-{e['right']}"
+                       + (f" under {e['over']!r}" if e["over"] else "")
+                       + f" (row ends {r['rowRight']})")
     if bad:
         return finding(FailureClass.INVARIANT_FALSIFIED,
-                       "the read/term toggle and ⌃C sit past the key row's right edge at "
-                       "phone widths, in a row whose scrollbar is hidden",
+                       "a held key (read/term, tab, ⏎) is off screen at rest, or ⌃C is not "
+                       "reachable by scrolling the key row to its end",
                        " | ".join(bad))
     return None
 
@@ -446,7 +480,8 @@ CASES = (
           "admin and spawn, with board, jobs and media 999 in the header: the page is no "
           "wider than the screen", _never_wider),
     _case("browser-console-view-controls-on-screen-at-phone-widths",
-          "at 360/390/412 px the key row's read/term toggle and ⌃C are inside the row at rest",
+          "at 360/390/412 px the key row's read/term toggle, tab and ⏎ are on screen at rest, "
+          "and ⌃C is on screen with the row scrolled to its end",
           _view_controls, issue=455, fixed=True),
     _case("browser-console-distinct-names-stay-distinct-when-truncated",
           "at 360/390/412 px no two different roster names (blocked rows) or media link "
