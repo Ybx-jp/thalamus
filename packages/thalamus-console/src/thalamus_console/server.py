@@ -1374,9 +1374,11 @@ def prompt_suggestion(screen: str) -> str:
     neither the transcript nor the session descriptor carried it on this box, so it is
     read off the screen, and read strictly: everything after the glyph must be dim. Text the operator has
     typed is drawn at normal intensity, and one such character means the input holds
-    a draft, not a suggestion. A suggestion too long for one row continues on the
-    rows below in the same dim; those are joined until a row that is not wholly dim.
-    `screen` is a capture taken with `-e`, so the attributes survive.
+    a draft, not a suggestion. A suggestion too long for its row is clipped there and
+    ends in "…" (A0287, cites-as-live), so what this returns can be cut short;
+    `take_suggestion` gets the whole text. Wholly dim rows below the glyph's row are joined on, though 2.1.332
+    drew none (2026-11-30). `screen` is a capture taken with `-e`, so the attributes
+    survive.
     """
     lines = screen.split("\n")
     at = None
@@ -1399,6 +1401,79 @@ def prompt_suggestion(screen: str) -> str:
             break
         parts.append(more)
     return " ".join(" ".join(parts).replace("\u00a0", " ").split())
+
+
+def prompt_input(screen: str) -> str:
+    """The text a Claude Code pane's input holds, or "" when it is empty or holds only
+    a suggestion.
+
+    Typed or placed text is drawn at normal intensity after the `\u276f` glyph and wraps
+    onto indented rows below it, down to the input's lower border; the rows are joined
+    with single spaces. `screen` is a capture taken with `-e`.
+    """
+    lines = screen.split("\n")
+    at = next((i for i in range(len(lines) - 1, -1, -1)
+               if _dim_runs(lines[i])[0].lstrip().startswith(PROMPT_GLYPH)), None)
+    if at is None:
+        return ""
+    raw = lines[at]
+    text, all_dim = _dim_runs(raw[raw.index(PROMPT_GLYPH) + len(PROMPT_GLYPH):])
+    if all_dim or not text.strip():
+        return ""
+    parts = [text]
+    for raw in lines[at + 1:]:
+        more, _ = _dim_runs(raw)
+        if not more.strip() or set(more.strip()) <= set("\u2500\u2501-"):
+            break
+        parts.append(more)
+    return " ".join(" ".join(parts).replace("\u00a0", " ").split())
+
+
+# How long the input gets to show what Tab placed, and to empty after the clear.
+# Tab filled it within 40 ms on 2.1.332 (2026-11-30); the margin is for a loaded box.
+TAKE_SETTLE_S = 1.0
+# Backspaces sent beyond the text's length, for whitespace the join above collapsed.
+# Extra ones on an empty input change nothing on screen (measured the same day).
+TAKE_CLEAR_SPARE = 8
+
+
+def take_suggestion(cfg: Config, idx: int, target: str,
+                    win: dict | None) -> tuple[int, dict]:
+    """The whole suggestion a Claude Code pane shows, with the pane's input left empty.
+
+    The text `prompt_suggestion` reads can be cut short: Claude Code clips a suggestion
+    to one row and ends it with "\u2026". Tab places the whole suggestion in the input
+    (A0287, cites-as-live), so this presses Tab, reads the input back with
+    `prompt_input`, and deletes it again with Backspace, which empties a wrapped input
+    where Ctrl-U clears only the row the cursor is on. The text goes back to the
+    operator's composer and is sent from there like anything typed; the clear is what
+    keeps it from arriving twice. Refused when the input shows no suggestion, since
+    Tab on anything else is not a take, and when the clear does not empty the input,
+    so the composer is never filled while the pane still holds the same text.
+    """
+    # The same test `/api/read` applies before it offers a suggestion at all.
+    if not win or (win.get("harness") or "claude") != "claude":
+        return 400, {"error": "only a Claude Code window shows a suggestion"}
+    if not prompt_suggestion(capture_styled(cfg, idx)):
+        return 409, {"error": "the session shows no suggestion"}
+    tmux("send-keys", "-t", target, "Tab")
+    text = _settled(lambda: prompt_input(capture_styled(cfg, idx)), bool)
+    if not text:
+        return 409, {"error": "Tab did not place the suggestion"}
+    tmux("send-keys", "-N", str(len(text) + TAKE_CLEAR_SPARE), "-t", target, "BSpace")
+    if _settled(lambda: prompt_input(capture_styled(cfg, idx)), lambda s: not s):
+        return 409, {"error": "the session's input did not clear"}
+    return 200, {"text": text}
+
+
+def _settled(read, done):
+    """`read()` polled until `done` holds of it or TAKE_SETTLE_S passes; the last read."""
+    deadline = time.monotonic() + TAKE_SETTLE_S
+    value = read()
+    while not done(value) and time.monotonic() < deadline:
+        time.sleep(0.05)
+        value = read()
+    return value
 
 
 def screen_rev(text: str) -> str:
@@ -3326,6 +3401,12 @@ class Handler(BaseHTTPRequestHandler):
                                  kwargs={"shell": bool(win and win["shell"])},
                                  daemon=True).start()
             return self._send(200, {"ok": True, "already": already})
+
+        if path == "/api/suggestion":
+            # SEND on an empty read-view composer: the session's suggestion, whole, for
+            # the composer, with the session's own input left empty.
+            win = next((w for w in windows if w["index"] == idx), None)
+            return self._send(*take_suggestion(self.cfg, idx, target, win))
 
         if path == "/api/send":
             # No `waiting` pre-flight here, and that is not an oversight — it is the

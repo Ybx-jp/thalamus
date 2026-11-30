@@ -2156,6 +2156,89 @@ def test_codex_composer_settles_before_enter(tmp_path, monkeypatch):
     assert sends[-1][-1] == "Enter"
 
 
+# The prompt rows Claude Code 2.1.332 drew in an 18-column pane, captured 2026-11-30
+# with `capture-pane -e`: the suggestion clipped to one row, then the input after Tab
+# placed the whole of it, then the input emptied again with the suggestion back.
+_BORDER = "\x1b[38;5;244m" + "─" * 18 + "\x1b[39m"
+SUGGESTED = f"⏺ Done.\n\n\x1b[39m❯\u00a0\x1b[2mStart building …\x1b[0m\n{_BORDER}\n"
+PLACED = (f"⏺ Done.\n\n\x1b[39m❯\u00a0Start building\n  step 1 of\n  plan.md\n"
+          f"{_BORDER}\n")
+
+
+class _Pane(_FakeTmux):
+    """A Claude Code pane that answers Tab by placing the suggestion and Backspace by
+    emptying the input, as the measured 2.1.332 did. `place`/`clear` are what the
+    screen becomes, so a test can make either step not take."""
+
+    def __init__(self, place: str = PLACED, clear: str = SUGGESTED):
+        super().__init__(WINDOW_FIELDS, {0: SUGGESTED})
+        self.place, self.clear = place, clear
+
+    def __call__(self, *args: str):
+        out = super().__call__(*args)
+        if args and args[0] == "send-keys":
+            if args[-1] == "Tab":
+                self.screens[0] = self.place
+            elif args[-1] == "BSpace":
+                self.screens[0] = self.clear
+        return out
+
+
+def _take(tmp_path, monkeypatch, pane: _Pane):
+    monkeypatch.setattr(server, "TAKE_SETTLE_S", 0.1)
+    cfg = Config(project_root=tmp_path, scan_roots=[tmp_path], session="s")
+    serving = _serving(cfg)
+    serving.fake = pane
+    with serving as post:
+        status, body = post("/api/suggestion", {"index": 0})
+    return status, body, [c for c in pane.calls if c[0] == "send-keys"]
+
+
+def test_prompt_input_joins_the_rows_a_placed_suggestion_wraps_onto():
+    assert server.prompt_input(PLACED) == "Start building step 1 of plan.md"
+    # An input showing only the dim suggestion holds nothing.
+    assert server.prompt_input(SUGGESTED) == ""
+
+
+def test_taking_a_suggestion_returns_it_whole_and_empties_the_input(tmp_path, monkeypatch):
+    """The pane shows "Start building …"; Tab places "Start building step 1 of plan.md"
+    across three rows. That whole text comes back for the composer, and the input is
+    cleared with enough Backspaces for it, so a later send does not arrive doubled."""
+    status, body, sends = _take(tmp_path, monkeypatch, _Pane())
+    assert status == 200 and body == {"text": "Start building step 1 of plan.md"}
+    text = "Start building step 1 of plan.md"
+    assert sends == [("send-keys", "-t", "s:0", "Tab"),
+                     ("send-keys", "-N", str(len(text) + server.TAKE_CLEAR_SPARE),
+                      "-t", "s:0", "BSpace")]
+
+
+def test_no_suggestion_showing_sends_no_keys(tmp_path, monkeypatch):
+    pane = _Pane()
+    pane.screens[0] = PLACED.replace("❯\u00a0Start", "❯\u00a0my own draft")
+    status, _, sends = _take(tmp_path, monkeypatch, pane)
+    assert status == 409 and sends == []
+
+
+def test_a_tab_that_places_nothing_is_not_cleared_after(tmp_path, monkeypatch):
+    status, _, sends = _take(tmp_path, monkeypatch, _Pane(place=SUGGESTED))
+    assert status == 409 and sends == [("send-keys", "-t", "s:0", "Tab")]
+
+
+def test_an_input_that_does_not_clear_fills_no_composer(tmp_path, monkeypatch):
+    """If the session still holds the text, filling the composer as well would set up
+    the same text twice; the take is refused instead."""
+    status, body, _ = _take(tmp_path, monkeypatch, _Pane(clear=PLACED))
+    assert status == 409 and "text" not in body
+
+
+def test_a_suggestion_on_a_codex_window_is_refused(tmp_path, monkeypatch):
+    pane = _Pane()
+    pane.windows = ("0\tmain\t1\tcodex\t60\t50\t0\t/home/op/code/thalamus\t"
+                    "env THALAMUS_SCOPE=main codex --profile thalamus-main")
+    status, _, sends = _take(tmp_path, monkeypatch, pane)
+    assert status == 400 and sends == []
+
+
 # ---- the read view's read-status field ----
 
 

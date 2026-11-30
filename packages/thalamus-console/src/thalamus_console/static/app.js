@@ -980,8 +980,7 @@ function sendMessage() {
   // Tab does in Claude Code. Only a second SEND sends it, so it can be read or edited
   // first, as Claude Code's own Enter does not send a suggestion that was not taken.
   if (!text.trim() && !(typeof tray !== "undefined" && tray.length)) {
-    const sug = currentSuggestion();
-    if (sug) { els.msg.value = sug; autosize(); updateHints(); }
+    if (currentSuggestion()) takeSuggestion(activeIdx);
     return;
   }
   const attach = typeof takeTray === "function" ? takeTray() : [];
@@ -1016,6 +1015,27 @@ async function sendEchoed(idx, body, text) {
     if (idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
   }
   if (idx === activeIdx) renderRead(idx);
+}
+
+// The suggestion as the session holds it, not as the placeholder shows it: the pane
+// draws it clipped to one row with "…", so the server presses Tab there, reads the
+// whole text back out of the session's input and empties that input again. The text
+// lands in the composer only if the composer is still empty and on the same window.
+async function takeSuggestion(idx) {
+  try {
+    const r = await req("api/suggestion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index: idx }),
+    });
+    if (!r.ok) return;
+    const { text } = await r.json();
+    if (text && idx === activeIdx && !els.msg.value.trim()) {
+      els.msg.value = text;
+      autosize();
+      updateHints();
+    }
+  } catch (e) { /* the placeholder still shows it; SEND again retries */ }
 }
 
 // The suggested next prompt the active session shows greyed out, read on the server
