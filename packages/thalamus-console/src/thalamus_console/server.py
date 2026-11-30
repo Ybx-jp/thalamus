@@ -216,6 +216,11 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
     """
     from .phrase import kind_phrase, label
     ph = phraser()
+    # Queued in feed order, oldest first, so the phraser's newest-first batches start
+    # at the bottom of the feed, where the reader is.
+    for it in recent:
+        if it.get("kind") == "tool" and ph.lookup(it.get("summary") or "")[0] is None:
+            ph.want(it["name"], it.get("summary") or "")
     sent = set()
     for it in wired:
         if it.get("kind") != "tool":
@@ -232,9 +237,7 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
         if it.get("kind") != "tool" or it["id"] in sent:
             continue
         phrase, version = ph.lookup(it.get("summary") or "")
-        if phrase is None:
-            ph.want(it["name"], it.get("summary") or "")
-        elif version > since_version:
+        if phrase is not None and version > since_version:
             later[it["id"]] = phrase
     return later
 

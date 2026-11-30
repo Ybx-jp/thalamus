@@ -39,6 +39,7 @@ def test_the_checks():
     assert "code" in ph.problem("reading upload.py", "read")
     assert "code" in ph.problem("running with --verbose", "bash")
     assert "repeats" in ph.problem("editing the upload code", "edit")
+    assert "repeats" in ph.problem("writing tests for phrasing", "write")
     assert ph.problem("cutting names on bytes", "edit") is None
 
 
@@ -52,8 +53,12 @@ def test_a_failed_phrase_is_asked_again_with_its_reason_then_shown_anyway():
         return '{"1": "changing upload_name"}'
 
     p = ph.Phraser(runner=model)
+    early = []
     out = p.phrase_batch([("Bash", "Bash $ pytest tests/test_upload.py"),
-                          ("Edit", "Edit upload.py")])
+                          ("Edit", "Edit upload.py")],
+                         passed=lambda found: early.append((len(prompts), found)))
+    # The phrase that held is handed over before the retry is asked.
+    assert early == [(1, {0: "running upload tests"})]
     assert len(prompts) == 2
     assert "repeats the tool's name, edit" in prompts[1]
     assert numbered(prompts[1].split(ph.RETRY)[1]) == [1]      # only the failed one

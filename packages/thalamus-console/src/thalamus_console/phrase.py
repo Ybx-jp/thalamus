@@ -94,8 +94,9 @@ def problem(phrase: str, tool_label: str) -> str | None:
         return f"it is {len(p)} characters, over {MAX_CHARS}"
     if _CODE.search(p):
         return "it carries code"
-    if len(tool_label) >= 3 and any(w.startswith(tool_label)
-                                    for w in re.findall(r"[a-z]+", p.lower())):
+    # A stem, so "writing" repeats "write" as "editing" repeats "edit".
+    stem = tool_label[:-1] if tool_label.endswith("e") else tool_label
+    if len(stem) >= 3 and any(w.startswith(stem) for w in re.findall(r"[a-z]+", p.lower())):
         return f"it repeats the tool's name, {tool_label}"
     return None
 
@@ -208,30 +209,44 @@ class Phraser:
                     if not self.wake.wait(timeout=60):
                         self.worker = None
                         return
-                batch = [(k, *v) for k, v in list(self.pending.items())[:BATCH]]
+                # Newest first: on a cold open the reader is at the bottom of the
+                # feed, and a long session's batches take minutes to work back.
+                batch = [(k, *v) for k, v in list(self.pending.items())[-BATCH:]]
+            keys = [k for k, _, _ in batch]
             try:
-                got = self.phrase_batch([(n, line) for _, n, line in batch])
+                got = self.phrase_batch([(n, line) for _, n, line in batch],
+                                        passed=lambda found: self._publish(keys, found))
             except Exception:
                 got = None
             with self.lock:
-                for k, _, _ in batch:
+                for k in keys:
                     self.pending.pop(k, None)
                 if got is None:
                     self.cool_until = time.monotonic() + COOLDOWN_S
                     continue
-                rows = []
-                for (k, _, _), phrase in zip(batch, got):
-                    if phrase:
-                        self.version += 1
-                        self.cache[k] = (phrase, self.version)
-                        rows.append((k, phrase))
-            self._save(rows)
+            self._publish(keys, dict(enumerate(got)))
 
-    def phrase_batch(self, calls: list[tuple[str, str]]) -> list[str | None]:
+    def _publish(self, keys: list[str], found: dict[int, str | None]) -> None:
+        """Cache the phrases found for these keys, by position, unless already cached."""
+        with self.lock:
+            rows = [(keys[i], p) for i, p in found.items() if p and keys[i] not in self.cache]
+        # Written before it is published, so a phrase a poll has seen is on disk.
+        self._save(rows)
+        with self.lock:
+            for k, phrase in rows:
+                if k not in self.cache:
+                    self.version += 1
+                    self.cache[k] = (phrase, self.version)
+
+    def phrase_batch(self, calls: list[tuple[str, str]],
+                     passed: Callable[[dict[int, str | None]], None] | None = None,
+                     ) -> list[str | None]:
         """A phrase for each (tool name, line), or None where the model gave none.
 
-        Raises when the model cannot be reached; a reply that is not the asked-for JSON
-        is a reply with no phrases in it.
+        `passed`, if given, gets the first answers that hold, by position, before the
+        others are asked for again: a retry round takes as long as the first, and the
+        phrases that passed need not wait for it. Raises when the model cannot be
+        reached; a reply that is not the asked-for JSON is a reply with no phrases in it.
         """
         body = "\n".join(f"{i}. {line[:LINE_CHARS]}" for i, (_, line) in enumerate(calls, 1))
         got = _parse(self.runner(PROMPT.format(max=MAX_CHARS) + "\n" + body))
@@ -239,6 +254,9 @@ class Phraser:
         again = [(i, out[i], problem(out[i] or "", label(calls[i][0])))
                  for i in range(len(calls))]
         again = [(i, p, why) for i, p, why in again if why]
+        if passed:
+            failed = {i for i, _, _ in again}
+            passed({i: p for i, p in enumerate(out) if i not in failed})
         if not again:
             return out
         retry = "\n".join(
