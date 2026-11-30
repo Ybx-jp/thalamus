@@ -616,9 +616,12 @@ function readItemNode(idx, it) {
   const el = document.createElement("div");
   el.className = "rd rd-" + it.kind + (it.sidechain ? " rd-side" : "");
   if (it.kind === "tool") {
+    // Name and input are one wrapping text (`.rd-text`): a long input's next lines
+    // start under the name, and the time and dot hold the first line's right end.
     el.innerHTML =
-      `<div class="rd-head"><span class="rd-name"></span><span class="rd-sum"></span>` +
-      `<span class="rd-dot"></span></div><div class="rd-ask" hidden></div>` +
+      `<div class="rd-head"><span class="rd-text"><span class="rd-name"></span> ` +
+      `<span class="rd-sum"></span></span><span class="rd-dot"></span></div>` +
+      `<div class="rd-ask" hidden></div>` +
       `<div class="rd-body" hidden></div>`;
     // Inside a work line a call opens its details; on its own it expands in place.
     el.querySelector(".rd-head").addEventListener("click", () => {
@@ -626,13 +629,10 @@ function readItemNode(idx, it) {
       else toggleBody(idx, it.id, el);
     });
   } else if (it.kind === "thinking") {
-    el.innerHTML = `<div class="rd-head"><span class="rd-name">thinking</span>` +
-                   `<span class="rd-sum"></span></div><div class="rd-body" hidden></div>`;
-    el.querySelector(".rd-head").addEventListener("click", () => {
-      const b = el.querySelector(".rd-body");
-      b.textContent = it.text;
-      b.hidden = !b.hidden;
-    });
+    // The whole thought, wrapped, with its own line breaks kept. It used to show 90
+    // characters and expand on a tap; with nothing cut there is nothing to expand.
+    el.innerHTML = `<div class="rd-head"><span class="rd-text"><span class="rd-name">` +
+                   `thinking</span> <span class="rd-sum"></span></span></div>`;
   }
   return el;
 }
@@ -645,7 +645,7 @@ function updateReadNode(el, it) {
     el.querySelector(".rd-dot").className = "rd-dot " + (it.status || "pending");
     renderAsk(el.querySelector(".rd-ask"), it);
   } else if (it.kind === "thinking") {
-    el.querySelector(".rd-sum").textContent = " ".concat(it.text).replace(/\s+/g, " ").slice(0, 90) + "…";
+    el.querySelector(".rd-sum").textContent = it.text.trim();
   } else {
     // Prose and operator turns are the point of this view: real wrapped text,
     // with the markdown it was written in actually rendered.

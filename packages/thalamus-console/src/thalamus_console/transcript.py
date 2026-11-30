@@ -43,7 +43,7 @@ from datetime import datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from thalamus.harness.extraction import asked_questions, tool_use_line
+from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
@@ -63,12 +63,6 @@ RESULT_LINE_CAP = 40
 
 # The one-line trace of a result that rides along with the feed itself.
 PREVIEW_CAP = 160
-
-# `extraction.tool_use_line` clips commands at 300 chars, which is right for the
-# extractor model reading a digest and far too wide for a phone: a heredoc commit
-# renders as a paragraph where the reader wanted a chip. Clipped for display only,
-# leaving the shared helper's own cap alone.
-SUMMARY_CAP = 140
 
 # Items delivered on a cold open. Everything older stays on the server.
 COLD_OPEN_ITEMS = 60
@@ -289,6 +283,35 @@ def resolve(pane_id: str, scope: str, cwd: str, pane_pid: int,
     session_id = row.get("session_id") or ""
     launch_cwd = row.get("cwd") or ""
     return session_id, transcript_path(session_id, launch_cwd), launch_cwd
+
+
+def _fold(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def call_line(block: dict) -> str:
+    """A tool call as the read view's row says it: the name and the whole input.
+
+    The same shape as `extraction.tool_use_line`, which clips at 300 characters for
+    the extractor's digest. The read view cuts nothing (mockup "Console activity — the
+    work line", v2: long lines wrap), so this keeps every character and folds only
+    whitespace, newlines included, to single spaces; the call's details sheet shows the
+    input as written.
+    """
+    name = block.get("name", "?")
+    tool_input = block.get("input") or {}
+    for key in ("file_path", "notebook_path", "path", "pattern", "url"):
+        if tool_input.get(key):
+            return f"{name} {_fold(tool_input[key])}"
+    if tool_input.get("command"):
+        return f"{name} $ {_fold(tool_input['command'])}"
+    if tool_input.get("description"):
+        return f"{name} — {_fold(tool_input['description'])}"
+    asked = asked_questions(tool_input)
+    if asked:
+        more = f" (+{len(asked) - 1} more)" if len(asked) > 1 else ""
+        return f"{name} — {_fold(asked[0]['question'])}{more}"
+    return f"{name} {_fold(json.dumps(tool_input, default=str))}"
 
 
 def shorten(summary: str, cwd: str) -> str:
@@ -626,7 +649,7 @@ class Feed:
                 item = self._emit({
                     "kind": "tool",
                     "name": block.get("name") or "?",
-                    "summary": shorten(tool_use_line(block), self.cwd),
+                    "summary": shorten(call_line(block), self.cwd),
                     "status": "pending",
                     "ask": ask,
                     "result": "",
@@ -1087,9 +1110,6 @@ def wire(items: list[dict]) -> list[dict]:
         result = item.get("result") or ""
         shown = dict(item)
         shown.pop("result", None)
-        summary = shown.get("summary") or ""
-        if len(summary) > SUMMARY_CAP:
-            shown["summary"] = summary[:SUMMARY_CAP] + " …"
         shown["preview"] = " ".join(result.split())[:PREVIEW_CAP]
         shown["has_body"] = bool(result)
         if not shown.get("ask"):

@@ -291,7 +291,12 @@ time and a second row naming the call open now, which adds `open 1m 12s` once th
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
 for its full input and result, a sheet on a phone that swipes to the run's next call,
-the docked side panel on a desktop (↑ ↓, Esc). A question is never folded, and media a
+the docked side panel on a desktop (↑ ↓, Esc). Nothing in a line is cut short: a
+call row shows its whole input, with newlines folded to spaces, wrapping under the
+call's name while its time and dot hold the first line's right end. The line's own
+words wrap between counts, never inside one. A thinking row shows the whole thought
+with its line breaks. A word wider than the row, such as a path or a URL, breaks
+inside itself. A question is never folded, and media a
 run made stays under its line folded or not. The server groups the runs and composes
 every word of the line; the client prints it. A subagent's calls are not in the
 session's transcript (each subagent writes its own file), so the Agent call is one

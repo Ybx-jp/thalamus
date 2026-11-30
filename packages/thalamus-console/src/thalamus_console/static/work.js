@@ -66,8 +66,9 @@ function workLineFor(idx, st, rid) {
   el.innerHTML =
     `<button type="button" class="wl-head"><span class="wl-chev" aria-hidden="true">›</span>` +
     `<span class="wl-words"></span><span class="wl-time"></span><span class="rd-dot"></span></button>` +
-    `<div class="wl-now" hidden><span class="rd-name"></span><span class="rd-sum"></span>` +
-    `<span class="wl-open"></span></div><div class="wl-list"></div>`;
+    `<div class="wl-now" hidden><span class="rd-text"><span class="rd-name"></span> ` +
+    `<span class="rd-sum"></span></span><span class="wl-open"></span></div>` +
+    `<div class="wl-list"></div>`;
   const head = el.querySelector(".wl-head");
   head.addEventListener("click", () => {
     if (!st.openRuns) st.openRuns = new Set();
@@ -89,11 +90,26 @@ function renderWorkLine(st, wl) {
   wl.el.classList.toggle("open", !!(st.openRuns && st.openRuns.has(wl.rid)));
   const words = wl.el.querySelector(".wl-words");
   words.textContent = "";
+  // The words wrap between counts and never inside one: each count ("3 reads",
+  // "1 failed") is a no-wrap group, and the separator's leading space is
+  // non-breaking so a wrapped line never starts with "·".
+  let group = null;
   for (const w of lineWords(line)) {
     const span = document.createElement("span");
     span.className = w.cls;
+    if (w.cls === "wl-sep") {
+      span.textContent = w.text.replace(/^ /, " ");
+      words.appendChild(span);
+      group = null;
+      continue;
+    }
     span.textContent = w.text;
-    words.appendChild(span);
+    if (!group) {
+      group = document.createElement("span");
+      group.className = "wl-part";
+      words.appendChild(group);
+    }
+    group.appendChild(span);
   }
   const time = wl.el.querySelector(".wl-time");
   time.dataset.start = line.start != null ? String(line.start) : "";

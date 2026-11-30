@@ -452,7 +452,11 @@ body[data-view="session"] .build-bar { display: none; }
   padding: .1rem 0 .1rem .6rem;
   color: var(--muted);
 }
-/* A tool call: one line, tappable, never a wall of diff. */
+/* A tool call: its name and whole input, tappable, never a wall of diff. Nothing is
+   cut (mockup "Console activity — the work line", v2, LONG LINES): `.rd-text` holds
+   name and input as one wrapping text, so a long input's next lines start under the
+   name, and the time and dot are flex items aligned to its first line's baseline,
+   holding the right end while the text wraps in the space left of them. */
 .rd-tool .rd-head, .rd-thinking .rd-head {
   display: flex;
   align-items: baseline;
@@ -463,18 +467,17 @@ body[data-view="session"] .build-bar { display: none; }
   cursor: pointer;
   padding: .12rem 0;
 }
+.rd-thinking .rd-head { cursor: default; }
+/* Breaks at spaces; a word wider than the line (a path, a URL) breaks inside itself. */
+.rd-text { flex: 1 1 auto; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+/* A thought keeps its own line breaks; a call's input has its newlines folded by the
+   server, and its details sheet shows it as written. */
+.rd-thinking .rd-sum { white-space: pre-line; }
 /* No `opacity`: this nests inside `.rd-thinking` and `.rd-side`, and opacity on a
    container multiplies with opacity on its descendants. A subagent thinking block
    compounded .72 x .7 x .85 and painted the word `thinking` at 2.15:1. */
-.rd-name { color: var(--chan); flex: 0 0 auto; }
-.rd-sum {
-  color: var(--muted);
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.rd-name { color: var(--chan); }
+.rd-sum { color: var(--muted); }
 .rd-dot {
   flex: 0 0 auto;
   width: 6px; height: 6px;
@@ -1811,13 +1814,18 @@ body.desktop .ds-panel { width: 26rem; border-radius: 14px; border: 1px solid va
 .wl.single > .wl-head, .wl.single > .wl-now { display: none; }
 .wl-head {
   appearance: none; background: none; border: 0; color: inherit; cursor: pointer;
-  width: 100%; display: flex; align-items: center; gap: .45rem; text-align: left;
-  min-height: 32px; padding: 0;
+  width: 100%; display: flex; align-items: baseline; gap: .45rem; text-align: left;
+  /* Baseline, so the time and dot stay on the first line when the words wrap; the
+     padding centres a one-line head in its 32 px at any reading size. */
+  min-height: 32px; padding: max(0px, calc((32px - 1lh) / 2)) 0; box-sizing: border-box;
   font-family: var(--mono); font-size: calc(var(--read-size) - 3px);
 }
 .wl-chev { color: var(--muted); flex: 0 0 auto; transition: transform .12s; display: inline-block; }
 .wl.open .wl-chev { transform: rotate(90deg); }
-.wl-words { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The words wrap, between counts only: each count is a no-wrap `.wl-part`, and the
+   time and dot hold the first line's right end. */
+.wl-words { flex: 1 1 auto; min-width: 0; }
+.wl-part { white-space: nowrap; }
 .wl-n { color: var(--ink); }
 .wl-w, .wl-sep { color: var(--muted); }
 .wl-failed { color: var(--danger-text); }

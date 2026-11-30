@@ -325,7 +325,7 @@ def test_truncation_preserves_lines_and_flags_itself():
     assert "\n" in body, "line structure must survive — this is a diff, not a summary"
 
 
-def test_wire_splits_bodies_off_and_caps_the_summary():
+def test_wire_splits_bodies_off_and_sends_the_summary_whole():
     long_cmd = "Bash $ " + "x" * 500
     items = [{"kind": "tool", "id": 1, "seq": 1, "name": "Bash", "summary": long_cmd,
               "result": "a\nb", "status": "done", "truncated": False, "sidechain": False},
@@ -334,8 +334,23 @@ def test_wire_splits_bodies_off_and_caps_the_summary():
     assert "result" not in out[0]
     assert out[0]["preview"] == "a b"          # single line, for the collapsed row
     assert out[0]["has_body"] is True
-    assert len(out[0]["summary"]) <= tr.SUMMARY_CAP + 2
+    assert out[0]["summary"] == long_cmd        # the row wraps; nothing is cut
     assert out[1] == items[1]                   # non-tool items pass through
+
+
+def test_a_call_line_keeps_the_whole_input_and_folds_its_newlines():
+    heredoc = "git commit -F - <<'EOF'\n" + "a long line of message\n" * 30 + "EOF"
+    line = tr.call_line({"name": "Bash", "input": {"command": heredoc}})
+    assert line == "Bash $ " + " ".join(heredoc.split())
+    assert len(line) > 300 and "…" not in line
+    long_path = "/".join(["deep"] * 80) + "/x.py"
+    assert tr.call_line({"name": "Read", "input": {"file_path": long_path}}) == f"Read {long_path}"
+    q = tr.call_line({"name": "AskUserQuestion", "input": {"questions": [
+        {"question": "Ship\nit?", "options": [{"label": "yes"}]},
+        {"question": "Now?", "options": [{"label": "yes"}]}]}})
+    assert q == "AskUserQuestion — Ship it? (+1 more)"
+    other = tr.call_line({"name": "mcp__penpot__get_file", "input": {"id": "x" * 400}})
+    assert other.endswith("x" * 400 + '"}')
 
 
 def test_cold_open_is_bounded_and_keeps_the_newest(tmp_path):
