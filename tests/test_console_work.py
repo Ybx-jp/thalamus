@@ -262,3 +262,21 @@ def test_a_trailing_run_stays_live_between_calls_while_busy(console, monkeypatch
     _, _, raw = console.request("GET", "/api/read?index=0&since=0")
     (run,) = json.loads(raw)["runs"]
     assert run["live"] is False
+
+
+def test_the_read_route_names_the_one_live_run(console, monkeypatch):  # noqa: F811
+    """A run the next items end is not resent, so the response names the run that may
+    say "working" and the page closes any other it holds (#474)."""
+    console.append([stamped(user("go"), "2026-11-29T10:00:00Z"),
+                    use("a", "Bash", command="ls"), result("a", "ok")])
+    _descriptor_says(monkeypatch, "busy")
+    _, _, raw = console.request("GET", "/api/read?index=0&since=0")
+    first = json.loads(raw)
+    (run,) = first["runs"]
+    assert first["live_run"] == run["id"]
+    console.append([say("Done with that."), use("b", "Bash", command="pwd"), result("b", "ok")])
+    _, _, raw = console.request("GET", f"/api/read?index=0&since={first['seq']}")
+    later = json.loads(raw)
+    assert later["live_run"] != run["id"]
+    assert run["id"] not in [r["id"] for r in later["runs"]]   # why the page needs it
+    assert later["epoch"] == first["epoch"]                   # one process, one numbering
