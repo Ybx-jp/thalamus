@@ -17,6 +17,7 @@ text in the content as the fallback a record without an origin still has.
 
 from __future__ import annotations
 
+import html
 import re
 
 _NOTICE = re.compile(r"<task-notification>(.*?)</task-notification>", re.S)
@@ -63,9 +64,11 @@ def notice(body: str) -> dict:
     " — exit N" only when N is not 0; a monitor's event reads "description: event". A
     summary that does not parse is shown as it is, never dropped.
     """
-    summary = _field(body, "summary")
+    # The notice's fields are XML-escaped (`2&gt;&amp;1`, measured 2026-11-30); they
+    # are read back to the text the task was given.
+    summary = html.unescape(_field(body, "summary"))
     status = _field(body, "status")
-    event = _field(body, "event")
+    event = html.unescape(_field(body, "event"))
     task_id = _field(body, "task-id")
     ms = re.search(r"<duration_ms>(\d+)</duration_ms>", body)
     if re.fullmatch(r'Agent "(.*)" \S+', summary, re.S):
@@ -92,7 +95,7 @@ def notice(body: str) -> dict:
     if exit_code:
         text += f" — exit {exit_code}"
     return {"word": word, "tone": tone, "text": text.strip(), "task_id": task_id,
-            "exit": exit_code, "output_file": _field(body, "output-file")}
+            "exit": exit_code, "output_file": html.unescape(_field(body, "output-file"))}
 
 
 def handback_text(raw: str) -> str:
