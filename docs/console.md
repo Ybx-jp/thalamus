@@ -236,10 +236,11 @@ needs me", and a filtered one would answer "what needs me in this project".
 **The composer** sends a line to the session you are in. `/` at the start opens the
 slash-command strip — the claude built-ins plus your user skills plus *that
 window's project* skills, since windows sit in different directories. The keycap
-row has what a phone keyboard lacks: `esc`, `mode` (Shift+Tab, the permission-mode
-cycle), arrows, page up/down, `tab`, `⏎`, `clr` (Ctrl-U) and `⌃C`. `A−`/`A+` nudge
-the font off the auto-fit size, which is computed so a full pane line fits your
-screen without horizontal scrolling.
+row has what a phone keyboard lacks: `esc`, arrows, page up/down, `A−`/`A+`, `clr`
+(Ctrl-U), `mode` (Shift+Tab, the permission-mode cycle) and `⌃C`, last since it is
+rarely wanted. These scroll on a phone. `read`/`term`, `tab` and `⏎` are held at the
+row's right edge. `A−`/`A+` nudge the font off the auto-fit size, which is computed so
+a full pane line fits your screen without horizontal scrolling.
 
 In the read view the composer's placeholder is the session's own suggested next
 prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
