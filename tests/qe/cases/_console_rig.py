@@ -303,6 +303,11 @@ def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
     """Stand up one console, yield it, and tear down everything it started."""
     if shutil.which("tmux") is None:
         raise RigFailed("tmux is not installed — declare Substrate.NEEDS_TMUX")
+    # A PYTHONPATH entry that does not exist is skipped without a word, so a mistyped
+    # or missing tree would quietly run the installed console and pass for it.
+    if os.environ.get("QE_CONSOLE_SRC") and not SERVER_PY.is_file():
+        raise RigFailed(f"QE_CONSOLE_SRC={os.environ['QE_CONSOLE_SRC']!r} has no "
+                        f"thalamus_console/server.py; the rig would serve the installed console")
     root = Path(tempfile.mkdtemp(prefix="qe-console-rig-"))
     sock = f"qe-rig-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     if sock == "thalamus":  # unreachable by construction; stated because it is the point
