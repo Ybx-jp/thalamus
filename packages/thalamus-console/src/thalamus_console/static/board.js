@@ -573,6 +573,9 @@ const S = {
   dockHidden: false,    // desktop edit: the dock folded away by its ✕
   loaded: false,
   error: null,
+  cands: [],            // GET candidates for the chosen scope: what J5 and J4 draw
+  candErr: null,
+  undoneHere: new Set(), // candidate ids undone from a J5 card on this page: drawn as J5b
 };
 const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
 const lastWrite = new Map();  // app id -> ms of its last accepted write
@@ -608,6 +611,24 @@ async function load() {
   S.results.clear();
   render();
   evalAll();
+  loadCandidates();
+}
+
+// The changes retros proposed, for the chosen scope (every scope under "all"). A source
+// that serves no candidates answers 404, which is the same as none.
+async function loadCandidates() {
+  const scope = S.scope;
+  try {
+    const d = await api("candidates" + (scope !== "all" ? "?scope=" + encodeURIComponent(scope) : ""));
+    if (scope !== S.scope) return;
+    S.cands = (Array.isArray(d.candidates) ? d.candidates : []).map(candModel).filter(Boolean);
+    S.candErr = null;
+  } catch (e) {
+    if (scope !== S.scope) return;
+    S.cands = [];
+    S.candErr = e.status === 404 ? null : e;
+  }
+  renderNotices();
 }
 
 function evalAll() { for (const w of live()) evalWidget(w); }
@@ -678,7 +699,7 @@ function renderChips() {
   const scopes = [{ id: "all", label: "all" }].concat((S.scopes || []).map((s) => ({ id: s, label: s })));
   chipsEl.replaceChildren(
     chip("range", S.range, RANGES, (v) => { S.range = v; evalAll(); }),
-    chip("scope", S.scope, scopes, (v) => { S.scope = v; evalAll(); }));
+    chip("scope", S.scope, scopes, (v) => { S.scope = v; evalAll(); loadCandidates(); }));
 }
 
 // ---------------------------------------------------------------- board
@@ -1396,6 +1417,263 @@ window.addEventListener("message", async (ev) => {
     }
   }
 });
+
+// ------------------------------------------- changes retros proposed (N9 J4, J5)
+//
+// A candidate is a change a scope's retro proposed, tested live with pairs (or, for a
+// change only he can approve, waiting for him). Here the arms have names: this is where
+// he decides. J5 is the card a change that shipped by itself puts at the top of its
+// scope's board until he keeps or undoes it; J5b is that card after Undo; J4 is the
+// change in full, from J5's "See the change ›".
+//
+// Decisions N9 leaves to the page, taken here:
+// - The meta line under the headline is the job's name: the source sends no kind, retro
+//   or date to compose "a prompt edit the qe retro proposed on Nov 23" from. `what`, the
+//   change in words, follows it as a paragraph.
+// - A change that needs his approval only (no test: tally null) draws its description
+//   in words where a tested change draws its edit, and no "How it's going".
+// - With auto-apply off, or shipping paused, the bar measures the same thing but says
+//   "clears the bar here", and the auto-apply line says only that it is not on now, so
+//   it ships only if he ships it: the payload does not say which of the two it is.
+// - J4 for a change no longer under test draws its status in words where the buttons
+//   were, with Undo (and Keep it, while J5 is owed) for one that shipped.
+
+/** A candidate as the views read it, or null. Unknown fields are dropped here. */
+function candModel(c) {
+  if (!c || typeof c !== "object" || !c.id) return null;
+  const str = (v) => (v == null ? "" : String(v));
+  const int = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+  const e = c.edit && typeof c.edit === "object" ? c.edit : {};
+  const t = c.tally && typeof c.tally === "object" ? c.tally : null;
+  const b = c.bar && typeof c.bar === "object" ? c.bar : null;
+  return {
+    id: str(c.id), jobLabel: str(c.job_label), headline: str(c.headline), what: str(c.what), why: str(c.why),
+    cites: (Array.isArray(c.cites) ? c.cites : []).filter((x) => x && x.text)
+      .map((x) => ({ text: str(x.text), url: httpsUrl(x.url) })),
+    edit: e.knob != null ? { knob: str(e.knob), from: str(e.from), to: str(e.to) }
+      : { out: str(e.out), in: str(e.in) },
+    tally: t ? { judged: int(t.judged), change: int(t.change), current: int(t.current), same: int(t.same),
+                 asOf: str(t.as_of) } : null,
+    bar: b ? { fraction: Math.min(1, Math.max(0, Number(b.fraction) || 0)), words: str(b.words) } : null,
+    autoApply: c.auto_apply === true,
+    steady: c.steady ? str(c.steady) : null,
+    status: ["testing", "shipped", "dropped", "undone"].includes(c.status) ? c.status : "dropped",
+    shippedBy: c.shipped_by === "itself" || c.shipped_by === "you" ? c.shipped_by : null,
+    acted: c.acted !== false,
+  };
+}
+
+/** Is J5 owed: a change that shipped by itself, not yet kept or undone. */
+function owesNotice(c) {
+  return c.status === "shipped" && c.shippedBy === "itself" && !c.acted;
+}
+
+/**
+ * J4's "How it's going": one sentence with the count, then three labelled rows whose
+ * bars share one colour and are scaled to the largest count (the labels say what each
+ * bar is). No statistic is printed (N9 §6).
+ */
+function tallyView(t) {
+  const plural = (n, one, many) => (n === 1 ? one : many);
+  const sentence = t.judged
+    ? `You judged ${t.judged} ${plural(t.judged, "pair", "pairs")}. The change did better in ${t.change}.`
+    : "You have not judged a pair from this test yet.";
+  const max = Math.max(t.change, t.current, t.same);
+  const row = (label, n) => ({ label, count: n, frac: max ? n / max : 0 });
+  return { sentence, rows: [row("The change better", t.change), row("The current setup better", t.current),
+                            row("About the same", t.same)] };
+}
+
+/** J5's body: the counts the change shipped on, in one sentence. */
+function shippedLine(t) {
+  if (!t) return null;
+  return `It cleared the bar after ${t.judged} of your judgements: the change did better in ${t.change}, `
+    + `the current setup in ${t.current}, about the same in ${t.same}.`;
+}
+
+/** The words around the evidence bar and under it, by whether it can ship by itself. */
+function barWords(c, today) {
+  const on = c.autoApply;
+  const asOf = c.tally && c.tally.asOf && c.tally.asOf !== today ? `as of ${c.tally.asOf}` : "as of this morning";
+  return {
+    heading: on ? "How close it is to shipping by itself" : "How close it is to clearing the bar",
+    end: on ? "ships by itself here" : "clears the bar here",
+    auto: (on ? `Auto-apply is on for ${c.jobLabel}.`
+      : `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`)
+      + ` These counts are ${asOf}; today's picks join them tomorrow.`,
+  };
+}
+
+/** What J4 says in place of its buttons once the change is no longer under test. */
+function candStatusLine(c) {
+  if (c.status === "shipped") return c.shippedBy === "itself" ? "Shipped by itself." : "Shipped.";
+  if (c.status === "undone") return `Undone: ${c.jobLabel} is back to how it ran before.`;
+  if (c.status === "dropped") return "Dropped.";
+  return null;
+}
+
+function localDay() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Replace a candidate with the source's newer copy, and redraw what shows it. */
+function updateCand(raw) {
+  const c = candModel(raw);
+  if (!c) return null;
+  S.cands = S.cands.some((x) => x.id === c.id) ? S.cands.map((x) => (x.id === c.id ? c : x)) : S.cands.concat([c]);
+  renderNotices();
+  if (candView && candView.id === c.id) candView.paint(c);
+  return c;
+}
+
+async function decide(c, act, btns) {
+  btns.forEach((b) => { b.disabled = true; });
+  try {
+    const r = await apiPost("candidates/" + encodeURIComponent(c.id) + "/" + act, {});
+    if (act === "undo") S.undoneHere.add(c.id);
+    updateCand(r.candidate);
+  } catch (e) {
+    toast(e.message);
+    btns.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// J5 cards for the changes that shipped by themselves, then J5b for the ones undone here.
+function renderNotices() {
+  const el = document.getElementById("notices");
+  if (!el) return;
+  const owed = S.cands.filter(owesNotice);
+  const undone = S.cands.filter((c) => S.undoneHere.has(c.id) && c.status === "undone");
+  const kids = [];
+  if (S.candErr) kids.push(h("div.b-wid-err.b-notice-err", "could not read the changes being tested · " + S.candErr.message));
+  for (const c of owed) kids.push(noticeCard(c));
+  for (const c of undone) kids.push(h("section.b-notice",
+    h("p.b-notice-t", "Undone · " + c.jobLabel),
+    h("h2.b-notice-h", `${c.jobLabel} is back to how it ran before`),
+    h("p.b-notice-b", "The change is dropped and counted as one that shipped too early. The pairs you judged stay on record.")));
+  el.replaceChildren(...kids);
+  el.hidden = !kids.length;
+}
+
+function noticeCard(c) {
+  const undo = h("button.s-btn.b-notice-btn", { type: "button" }, "Undo");
+  const keep = h("button.s-btn.b-notice-btn", { type: "button" }, "Keep it");
+  // Equal outline buttons: neither is suggested (N9 §7).
+  undo.addEventListener("click", () => decide(c, "undo", [undo, keep]));
+  keep.addEventListener("click", () => decide(c, "keep", [undo, keep]));
+  return h("section.b-notice",
+    h("p.b-notice-t", "Shipped by itself · " + c.jobLabel),
+    h("h2.b-notice-h", c.headline),
+    c.tally ? h("p.b-notice-b", shippedLine(c.tally)) : null,
+    h("div.b-notice-acts", undo, keep),
+    h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c.id) }, "See the change ›"),
+    h("p.b-notice-c", "Undo puts the old setup back from the next run. The test counts it as a change that shipped too early."));
+}
+
+// J4: the change in full, over the board, with the browser's back to close it.
+let candView = null;
+
+function openCandidate(id) {
+  const c = S.cands.find((x) => x.id === id);
+  if (!c || candView) return;
+  const before = document.activeElement;
+  const title = h("span.s-title");
+  const body = h("div.b-cand-b");
+  const back = h("button.s-back", { type: "button", "aria-label": "Back to the board" }, "‹");
+  const root = h("div.b-cand", { role: "dialog", "aria-modal": "true" },
+    h("div.s-head.b-cand-h", back, title), body);
+  const paint = (cur) => {
+    title.textContent = cur.status === "testing" ? "Change being tested" : "Change";
+    root.setAttribute("aria-label", title.textContent);
+    body.replaceChildren();
+    appendKids(body, candBody(cur));
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(false); };
+  const close = (fromHistory) => {
+    if (!candView) return;
+    root.remove();
+    candView = null;
+    document.body.classList.remove("b-cand-open");
+    document.removeEventListener("keydown", onKey);
+    if (!fromHistory && history.state && history.state.boardCand) history.back();
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  back.addEventListener("click", () => close(false));
+  candView = { id, paint, close };
+  paint(c);
+  document.body.appendChild(root);
+  document.body.classList.add("b-cand-open");
+  document.addEventListener("keydown", onKey);
+  history.pushState({ boardCand: true }, "");
+  back.focus({ preventScroll: true });
+}
+window.addEventListener("popstate", () => { if (candView) candView.close(true); });
+
+function candBody(c) {
+  const label = (t) => h("p.b-cand-l.mono", t);
+  const e = c.edit;
+  let edit;
+  if (e.knob != null) {
+    edit = h("div.b-cand-edit", h("p.b-cand-knob.mono", `${e.knob}: ${e.from} → ${e.to}`));
+  } else if (!c.tally) {
+    // Approval only: the source sends the change as a description, not as lines.
+    edit = e.in ? h("div.b-cand-edit", h("p.b-cand-desc", e.in)) : null;
+  } else {
+    edit = h("div.b-cand-edit",
+      e.out ? [h("p.b-cand-k", "Takes out"), h("pre.b-cand-code.out.mono", e.out)] : null,
+      e.in ? [h("p.b-cand-k", "Puts in"), h("pre.b-cand-code.in.mono", e.in)] : null);
+  }
+  const parts = [
+    label("The change"),
+    h("h2.b-cand-head", c.headline),
+    h("p.b-cand-meta", c.jobLabel),
+    c.what ? h("p.b-cand-what", c.what) : null,
+    edit,
+    label("Why the retro proposed it"),
+    h("p.b-cand-why", c.why),
+    c.cites.map((x) => (x.url
+      ? h("a.s-link.b-cand-cite", { href: x.url, target: "_blank", rel: "noopener noreferrer" }, x.text + " ›")
+      : h("p.b-cand-cite-t", x.text))),
+  ];
+  if (c.tally) {
+    const tv = tallyView(c.tally);
+    const words = barWords(c, localDay());
+    const pct = (c.bar ? c.bar.fraction : 0) * 100;
+    parts.push(label("How it's going"),
+      h("p.b-cand-sent", tv.sentence),
+      h("div.b-tally", tv.rows.map((r) => h("div.b-tally-r",
+        h("span.b-tally-l", r.label),
+        h("span.b-tally-t", { "aria-hidden": "true" },
+          h("span.b-tally-f", { style: { width: `max(${r.count ? 4 : 0}px, ${(r.frac * 100).toFixed(1)}%)` } })),
+        h("span.b-tally-n", String(r.count))))),
+      h("p.b-cand-evh", words.heading),
+      h("div.b-ev-track", { role: "img", "aria-label": c.bar ? c.bar.words : words.heading },
+        h("span.b-ev-fill", { style: { width: pct.toFixed(1) + "%" } })),
+      h("div.b-ev-foot", h("span", c.bar ? c.bar.words : ""), h("span", words.end)),
+      h("p.b-cand-note", words.auto),
+      c.steady ? h("p.b-cand-note", c.steady) : null);
+  }
+  if (c.status === "testing") {
+    const drop = h("button.s-btn.b-cand-btn", { type: "button" }, "Drop it");
+    const ship = h("button.s-btn.primary.b-cand-btn", { type: "button" }, "Ship it");
+    drop.addEventListener("click", () => decide(c, "drop", [drop, ship]));
+    ship.addEventListener("click", () => decide(c, "ship", [drop, ship]));
+    parts.push(h("div.b-cand-acts", drop, ship),
+      c.tally ? h("p.b-cand-cap", "Doing nothing keeps the test running.") : null);
+  } else {
+    parts.push(h("p.b-cand-status", candStatusLine(c)));
+    if (c.status === "shipped") {
+      const undo = h("button.s-btn.b-cand-btn", { type: "button" }, "Undo");
+      const keep = owesNotice(c) ? h("button.s-btn.b-cand-btn", { type: "button" }, "Keep it") : null;
+      const btns = [undo, keep].filter(Boolean);
+      undo.addEventListener("click", () => decide(c, "undo", btns));
+      if (keep) keep.addEventListener("click", () => decide(c, "keep", btns));
+      parts.push(h("div.b-cand-acts", btns));
+    }
+  }
+  return parts;
+}
 
 // ---------------------------------------------------------------- editing
 

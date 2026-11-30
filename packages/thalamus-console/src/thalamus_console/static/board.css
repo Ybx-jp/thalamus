@@ -193,6 +193,60 @@ a.b-src:hover { color: var(--ink); }
   padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
 .b-psheet-foot .b-pair-ask { margin-top: 0; }
 
+/* J5 and J5b: a change that shipped by itself, at the top of the board until he acts. */
+.b-notices { display: flex; flex-direction: column; gap: .75rem; padding: .75rem .75rem 0; }
+.b-notices[hidden] { display: none; }
+.b-notice { background: var(--panel); border: 1px solid var(--hair); border-radius: 12px; padding: 14px 14px 14px; }
+.b-notice-t { margin: 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.b-notice-h { margin: 6px 0 0; font: 600 16px/1.35 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.b-notice-b { margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.b-notice-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.b-notice-btn { min-height: 40px; font-size: 14px; font-weight: 400; }
+.b-notice-see { margin-top: 6px; min-height: 44px; font-size: 13px; }
+.b-notice-c { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+.b-notice-err { padding: 0 .1rem; }
+
+/* J4: the change in full, a screen over the board. */
+body.b-cand-open { overflow: hidden; }
+.b-cand { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: flex; flex-direction: column; }
+.b-cand-h { position: static; }
+.b-cand-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); max-width: 760px; width: 100%; margin: 0 auto;
+  box-sizing: border-box; }
+.b-cand-l { margin: 24px 0 0; font-size: 10px; line-height: 1.2; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+.b-cand-l:first-child { margin-top: 0; }
+.b-cand-head { margin: 6px 0 0; font: 600 17px/1.32 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.b-cand-meta { margin: 6px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-cand-what { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.b-cand-edit { margin-top: 12px; padding: 12px 14px 14px; background: var(--panel-hi); border: 1px solid var(--hair); border-radius: 10px; }
+.b-cand-k { margin: 12px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-cand-k:first-child { margin-top: 0; }
+/* The rule beside each block says which it is; the label above says it in words. */
+.b-cand-code { margin: 4px 0 0; padding: 0 0 0 9px; font-size: 12px; line-height: 1.45; white-space: pre-wrap;
+  overflow-wrap: anywhere; border-left: 3px solid var(--faint); color: var(--muted); }
+.b-cand-code.in { border-left-color: var(--accent); color: var(--ink); }
+.b-cand-knob { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.b-cand-desc { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.b-cand-why { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.b-cand-cite { margin-top: 2px; font-size: 13px; min-height: 36px; }
+.b-cand-cite-t { margin: 8px 0 0; font-size: 13px; line-height: 1.3; color: var(--muted); }
+.b-cand-sent { margin: 6px 0 0; font: 600 15px/1.3 var(--ui); color: var(--ink); }
+.b-tally { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.b-tally-r { display: grid; grid-template-columns: minmax(0, 164px) minmax(0, 1fr) 2.2em; align-items: center; gap: 8px;
+  font-size: 13px; line-height: 1.4; color: var(--ink); }
+.b-tally-t { display: block; height: 8px; }
+.b-tally-f { display: block; height: 8px; border-radius: 4px; background: var(--faint); }
+.b-cand-evh { margin: 20px 0 0; font-size: 13px; line-height: 1.3; color: var(--ink); }
+.b-ev-track { margin-top: 8px; height: 10px; border-radius: 5px; background: var(--hair); overflow: hidden; }
+.b-ev-fill { display: block; height: 100%; border-radius: 5px; background: var(--accent); }
+.b-ev-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-cand-note { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.b-cand-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+.b-cand-btn { min-height: 40px; font-size: 14px; font-weight: 400; }
+.b-cand-btn.primary { font-weight: 600; }
+.b-cand-cap { margin: 10px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-cand-status { margin: 20px 0 0; font: 600 14px/1.4 var(--ui); color: var(--ink); }
+
 .b-app-frame { display: block; width: 100%; height: 260px; border: 0; background: var(--panel); }
 .b-app-full { position: fixed; inset: 0; z-index: 60; background: var(--bg); }
 .b-app-full .b-app-frame { width: 100%; height: 100%; }
@@ -331,6 +385,7 @@ body.b-editing .b-card { cursor: pointer; }
     min-width: 120px; min-height: 36px; margin-right: 388px; text-transform: capitalize;
   }
 
+  .b-notices { padding: 1.25rem 1.5rem 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .b-wrap { display: flex; align-items: flex-start; }
   .b-main { flex: 1; min-width: 0; padding: 1.25rem 1.5rem 2rem; }
   .b-grid {

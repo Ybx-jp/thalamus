@@ -774,6 +774,12 @@ run**, **About the same** or **Second run**, on the card or at the foot of the s
 saves the pick at once and offers an optional note. A judged pair stays on the card on
 that device, even after a reload, until you tap **Next pair**.
 
+When a change a retro proposed ships by itself, a card at the top of its scope's board
+says so until you tap **Undo** or **Keep it**. After Undo it says the job is back to how
+it ran before. **See the change ›** opens the change in full: what it takes out and
+puts in, why the retro proposed it, how your judged pairs split, and how close the test
+is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
+
 An app widget is a small page a person or a job built, such as a trainer that runs a
 chess engine in the page. The board runs it in a frame sandboxed to scripts alone,
 so it has an opaque origin. The board acts on a message only when it comes from one of

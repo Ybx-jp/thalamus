@@ -19,7 +19,8 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
-  "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody"];
+  "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
+  "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
@@ -295,6 +296,48 @@ suite("board — the pair widget (N9)");
     keys === "changed_from,from,ms_to_pick,note,opened,pick,shown,widget,width");
   check("no word on the card or sheet names an arm", !/arm|memory|baseline|candidate|control/i.test(
     JSON.stringify([a, b].map((s) => [s.label, s.tab, s.more, s.shared, s.findings.map((f) => f.meta)]))));
+}
+
+suite("board — changes retros proposed (N9 J4, J5)");
+{
+  const base = { id: "c_3fa09c2d41e8", job_label: "qe dive", headline: "Check against master", what: "w", why: "y",
+    cites: [{ text: "Retro note", url: "https://example.com/n" }, { text: "Local", url: "jobs.html#/run/1" }, { url: "x" }],
+    edit: { out: "old", in: "new" }, tally: { judged: 9, change: 5, current: 2, same: 2, as_of: "2026-11-30" },
+    bar: { fraction: 1.7, words: "About halfway" }, auto_apply: true, steady: null, status: "testing",
+    shipped_by: null, acted: true };
+  const c = F.candModel(base);
+  check("a cite links only to https, keeps its words otherwise, and needs words",
+    c.cites.length === 2 && c.cites[0].url === "https://example.com/n" && c.cites[1].url === null);
+  check("the bar's fraction is held to 0–1", c.bar.fraction === 1);
+  check("a status the page does not know reads as dropped", F.candModel(Object.assign({}, base, { status: "undecided" })).status === "dropped");
+  check("a knob edit keeps its name and both values",
+    JSON.stringify(F.candModel(Object.assign({}, base, { edit: { knob: "max_findings", from: 5, to: 3 } })).edit)
+      === '{"knob":"max_findings","from":"5","to":"3"}');
+  check("J5 is owed only for a ship by itself not yet kept or undone",
+    F.owesNotice(F.candModel(Object.assign({}, base, { status: "shipped", shipped_by: "itself", acted: false })))
+    && !F.owesNotice(F.candModel(Object.assign({}, base, { status: "shipped", shipped_by: "itself", acted: true })))
+    && !F.owesNotice(F.candModel(Object.assign({}, base, { status: "shipped", shipped_by: "you", acted: false })))
+    && !F.owesNotice(c));
+  check("a candidate without acted owes nothing", F.candModel(Object.assign({}, base, { acted: undefined })).acted === true);
+  const tv = F.tallyView(c.tally);
+  check("the tally is one sentence with the count", tv.sentence === "You judged 9 pairs. The change did better in 5.");
+  check("the three rows are labelled and scaled to the largest", tv.rows.map((r) => r.label + ":" + r.count + ":" + r.frac.toFixed(2)).join("|")
+    === "The change better:5:1.00|The current setup better:2:0.40|About the same:2:0.40");
+  check("no pairs judged yet is said, not drawn as zeros", F.tallyView({ judged: 0, change: 0, current: 0, same: 0 }).sentence
+    === "You have not judged a pair from this test yet." && F.tallyView({ judged: 0, change: 0, current: 0, same: 0 }).rows.every((r) => r.frac === 0));
+  check("one pair is singular", F.tallyView({ judged: 1, change: 1, current: 0, same: 0 }).sentence.startsWith("You judged 1 pair."));
+  check("J5's body is the counts it shipped on", F.shippedLine(c.tally)
+    === "It cleared the bar after 9 of your judgements: the change did better in 5, the current setup in 2, about the same in 2.");
+  const on = F.barWords(c, "2026-11-30");
+  check("with auto-apply on, the bar ends where it ships by itself", on.end === "ships by itself here"
+    && on.auto === "Auto-apply is on for qe dive. These counts are as of this morning; today's picks join them tomorrow.");
+  const off = F.barWords(Object.assign({}, c, { autoApply: false }), "2026-12-01");
+  check("with auto-apply not on, the bar claims no ship by itself", off.end === "clears the bar here"
+    && !/shipping by itself/.test(off.heading) && off.auto.includes("ships only if you ship it"));
+  check("counts from an earlier day name that day", off.auto.includes("as of 2026-11-30"));
+  check("each closed status has its words", [["shipped", "itself"], ["shipped", "you"], ["dropped", null], ["undone", null]]
+    .map(([s, by]) => F.candStatusLine(Object.assign({}, c, { status: s, shippedBy: by }))).join("|")
+    === "Shipped by itself.|Shipped.|Dropped.|Undone: qe dive is back to how it ran before.");
 }
 
 suite("board — the sandbox and the page policy");

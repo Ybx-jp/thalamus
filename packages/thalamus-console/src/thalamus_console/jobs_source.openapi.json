@@ -2646,6 +2646,637 @@
     },
     "x-side-effect": true
    }
+  },
+  "/candidates": {
+   "get": {
+    "operationId": "listCandidates",
+    "summary": "The changes retros proposed, newest first",
+    "parameters": [
+     {
+      "name": "scope",
+      "in": "query",
+      "required": false,
+      "description": "One scope's; without it, or with all, every scope's.",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "candidates": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Candidate"
+           }
+          }
+         },
+         "required": [
+          "candidates"
+         ]
+        },
+        "example": {
+         "candidates": [
+          {
+           "id": "c_3fa09c2d41e8",
+           "job_label": "qe dive",
+           "headline": "Check each finding against the latest master before reporting it",
+           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+           "cites": [
+            {
+             "text": "Retro note, Nov 23",
+             "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+            }
+           ],
+           "edit": {
+            "out": "Report each failure you reproduce, with the command that shows it.",
+            "in": "First fetch origin/master and drop any failure it no longer shows."
+           },
+           "tally": {
+            "judged": 9,
+            "change": 5,
+            "current": 2,
+            "same": 2,
+            "as_of": "2026-11-30"
+           },
+           "bar": {
+            "fraction": 0.55,
+            "words": "About halfway"
+           },
+           "auto_apply": true,
+           "steady": "You picked the same run again on 3 of 4 repeats.",
+           "status": "testing",
+           "shipped_by": null,
+           "acted": true
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/candidates/{candidate}": {
+   "get": {
+    "operationId": "getCandidate",
+    "summary": "One change a retro proposed",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Candidate"
+        },
+        "example": {
+         "id": "c_3fa09c2d41e8",
+         "job_label": "qe dive",
+         "headline": "Check each finding against the latest master before reporting it",
+         "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+         "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+         "cites": [
+          {
+           "text": "Retro note, Nov 23",
+           "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+          }
+         ],
+         "edit": {
+          "out": "Report each failure you reproduce, with the command that shows it.",
+          "in": "First fetch origin/master and drop any failure it no longer shows."
+         },
+         "tally": {
+          "judged": 9,
+          "change": 5,
+          "current": 2,
+          "same": 2,
+          "as_of": "2026-11-30"
+         },
+         "bar": {
+          "fraction": 0.55,
+          "words": "About halfway"
+         },
+         "auto_apply": true,
+         "steady": "You picked the same run again on 3 of 4 repeats.",
+         "status": "testing",
+         "shipped_by": null,
+         "acted": true
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/candidates/{candidate}/ship": {
+   "post": {
+    "operationId": "shipCandidate",
+    "summary": "Ship a change now",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "text": "Retro note, Nov 23",
+            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+           }
+          ],
+          "edit": {
+           "out": "Report each failure you reproduce, with the command that shows it.",
+           "in": "First fetch origin/master and drop any failure it no longer shows."
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "shipped",
+          "shipped_by": "you",
+          "acted": true
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/drop": {
+   "post": {
+    "operationId": "dropCandidate",
+    "summary": "Drop a change",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "text": "Retro note, Nov 23",
+            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+           }
+          ],
+          "edit": {
+           "out": "Report each failure you reproduce, with the command that shows it.",
+           "in": "First fetch origin/master and drop any failure it no longer shows."
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "dropped",
+          "shipped_by": null,
+          "acted": true
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/undo": {
+   "post": {
+    "operationId": "undoCandidate",
+    "summary": "Put the old setup back after a ship",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "text": "Retro note, Nov 23",
+            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+           }
+          ],
+          "edit": {
+           "out": "Report each failure you reproduce, with the command that shows it.",
+           "in": "First fetch origin/master and drop any failure it no longer shows."
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "undone",
+          "shipped_by": null,
+          "acted": true
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/candidates/{candidate}/keep": {
+   "post": {
+    "operationId": "keepCandidate",
+    "summary": "Keep a change that shipped by itself",
+    "parameters": [
+     {
+      "name": "candidate",
+      "in": "path",
+      "required": true,
+      "description": "A candidate id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^c_[0-9a-f]{12}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "candidate": {
+           "$ref": "#/components/schemas/Candidate"
+          }
+         },
+         "required": [
+          "ok",
+          "candidate"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "candidate": {
+          "id": "c_3fa09c2d41e8",
+          "job_label": "qe dive",
+          "headline": "Check each finding against the latest master before reporting it",
+          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+          "cites": [
+           {
+            "text": "Retro note, Nov 23",
+            "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+           }
+          ],
+          "edit": {
+           "out": "Report each failure you reproduce, with the command that shows it.",
+           "in": "First fetch origin/master and drop any failure it no longer shows."
+          },
+          "tally": {
+           "judged": 9,
+           "change": 5,
+           "current": 2,
+           "same": 2,
+           "as_of": "2026-11-30"
+          },
+          "bar": {
+           "fraction": 0.55,
+           "words": "About halfway"
+          },
+          "auto_apply": true,
+          "steady": "You picked the same run again on 3 of 4 repeats.",
+          "status": "shipped",
+          "shipped_by": "itself",
+          "acted": true
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The change's state does not allow it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "example": {
+         "error": "this change is shipped"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
   }
  },
  "components": {
@@ -7772,6 +8403,257 @@
       "widget": "pair-v1"
      }
     ]
+   },
+   "Candidate": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A change a scope's retro proposed (N9 §6, §10). Here the arms have names.",
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^c_[0-9a-f]{12}$"
+     },
+     "job_label": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "headline": {
+      "type": "string",
+      "description": "The change in plain words. Display text the source composed for this place. Printed as text."
+     },
+     "what": {
+      "type": "string",
+      "description": "What changes, in words. Display text the source composed for this place. Printed as text."
+     },
+     "why": {
+      "type": "string",
+      "description": "Why the retro proposed it. Display text the source composed for this place. Printed as text."
+     },
+     "cites": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "text": {
+         "type": "string",
+         "description": "Display text the source composed for this place. Printed as text."
+        },
+        "url": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "text",
+        "url"
+       ]
+      }
+     },
+     "edit": {
+      "oneOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "out": {
+          "type": "string"
+         },
+         "in": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "out",
+         "in"
+        ],
+        "description": "A prompt edit: the lines taken out and put in. A change only he can approve sends out \"\" and its description as in."
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "knob": {
+          "type": "string"
+         },
+         "from": {},
+         "to": {}
+        },
+        "required": [
+         "knob",
+         "from",
+         "to"
+        ],
+        "description": "A knob: its name, the value now and the value proposed."
+       }
+      ]
+     },
+     "tally": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "judged": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "change": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "current": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "same": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "as_of": {
+          "type": "string",
+          "format": "date"
+         }
+        },
+        "required": [
+         "judged",
+         "change",
+         "current",
+         "same",
+         "as_of"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Pairs judged as of the start of the day; null for a change nothing tests."
+     },
+     "bar": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "words": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         }
+        },
+        "required": [
+         "fraction",
+         "words"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "How far the test has got toward shipping by itself, and where it stands in words."
+     },
+     "auto_apply": {
+      "type": "boolean",
+      "description": "Whether it can ship by itself now: the job's auto-apply is on and shipping is not paused."
+     },
+     "steady": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "status": {
+      "enum": [
+       "testing",
+       "shipped",
+       "dropped",
+       "undone"
+      ]
+     },
+     "shipped_by": {
+      "anyOf": [
+       {
+        "enum": [
+         "itself",
+         "you"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "acted": {
+      "type": "boolean",
+      "description": "False only for a change that shipped by itself and that he has neither kept nor undone: the board owes it a J5 card."
+     }
+    },
+    "required": [
+     "id",
+     "job_label",
+     "headline",
+     "what",
+     "why",
+     "cites",
+     "edit",
+     "tally",
+     "bar",
+     "auto_apply",
+     "steady",
+     "status",
+     "shipped_by",
+     "acted"
+    ],
+    "examples": [
+     {
+      "id": "c_3fa09c2d41e8",
+      "job_label": "qe dive",
+      "headline": "Check each finding against the latest master before reporting it",
+      "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
+      "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
+      "cites": [
+       {
+        "text": "Retro note, Nov 23",
+        "url": "https://github.com/Ybx-jp/thalamus/issues/1"
+       }
+      ],
+      "edit": {
+       "out": "Report each failure you reproduce, with the command that shows it.",
+       "in": "First fetch origin/master and drop any failure it no longer shows."
+      },
+      "tally": {
+       "judged": 9,
+       "change": 5,
+       "current": 2,
+       "same": 2,
+       "as_of": "2026-11-30"
+      },
+      "bar": {
+       "fraction": 0.55,
+       "words": "About halfway"
+      },
+      "auto_apply": true,
+      "steady": "You picked the same run again on 3 of 4 repeats.",
+      "status": "testing",
+      "shipped_by": null,
+      "acted": true
+     }
+    ]
    }
   },
   "responses": {
@@ -7802,7 +8684,7 @@
     }
    },
    "NotFound": {
-    "description": "No such job, run, commit, change, app, file or pair.",
+    "description": "No such job, run, commit, change, app, file, pair or candidate.",
     "content": {
      "application/json": {
       "schema": {
