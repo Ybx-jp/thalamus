@@ -5,11 +5,11 @@
 // typed.
 
 import {
-  readApp, extractFunction, extractRegion, evaluate,
+  readMarkdown, extractFunction, extractRegion, evaluate,
   suite, check, contains, lacks, done,
 } from "./harness.mjs";
 
-const src = readApp();
+const src = readMarkdown();
 // `escapeHtml` is extracted like every other renderer here rather than supplied as a
 // closure global. A copy of it living in the test harness is a copy that can drift, and
 // a copy that has drifted asserts a behaviour the console does not have — the escaping

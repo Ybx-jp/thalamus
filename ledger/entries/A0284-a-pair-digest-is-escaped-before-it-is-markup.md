@@ -1,0 +1,40 @@
+---
+id: A0284-a-pair-digest-is-escaped-before-it-is-markup
+kind: claim
+stated: 2026-11-30T09:53:27-08:00
+author: frontend
+grade: argued
+supersedes: none
+verbatim_sha: a3707be42d867ca39663f99b77a92c9e42feed8b2221ee29967b90a274fe4b86
+---
+
+## Assertion
+
+The one place the board writes markup from a source string is a pair digest, which goes through the read view's Markdown renderer, and that renderer escapes every character of its input before it writes any tag of its own.
+
+## Scope
+
+metric: how a pair digest's Markdown reaches the board's DOM
+cohort: the innerHTML assignment in board.js's openPairSheet, and markdown.js's mdInline, through which every text run of the renderer passes
+condition: fenced code goes through mdCode, which escapes its body the same way
+
+## Grounds
+
+- js: packages/thalamus-console/src/thalamus_console/static/markdown.js § "mdInline" =sha256:17d86808ed7d769f43ee1232e90bcc00b8562acca63f575364740c503fc989ea
+- js: packages/thalamus-console/src/thalamus_console/static/markdown.js § "mdCode" =sha256:fbd112365e9f9f371f903630c0b35f7af72199323a6b25cbb8c4d36c5b5c12f3
+- js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:3ee23c8e650d99d209a0206b3d89064f4923986918eaebddbaae5c590a92135d
+
+## Warrant
+
+mdInline runs escapeHtml over its raw input before any other pass and injects only tags it writes itself, and mdCode escapes the fence body; openPairSheet assigns innerHTML only from renderMarkdown. tests/js/board.test.mjs fails if board.js writes markup from anything else, and tests/js/markdown.test.mjs holds the renderer's escaping.
+
+## Backing
+
+none
+
+<!-- APPEND BELOW THIS LINE ONLY -->
+
+## Verdicts
+
+## References
+- docs/console-jobs-source.md · standing · cites-as-live

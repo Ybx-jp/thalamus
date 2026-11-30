@@ -18,6 +18,11 @@ import { fileURLToPath } from "url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const APP_JS = path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/app.js");
 
+// The markdown renderer, shared by the roster and the board, lives in its own file.
+export function readMarkdown() {
+  return fs.readFileSync(path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/markdown.js"), "utf8");
+}
+
 export function readApp() {
   return fs.readFileSync(APP_JS, "utf8");
 }

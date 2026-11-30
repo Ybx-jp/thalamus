@@ -140,6 +140,59 @@ a.b-src:hover { color: var(--ink); }
 
 .b-note { font-size: .95rem; line-height: 1.4; color: var(--ink); }
 
+/* The pair card (N9 J1, J3). Sizes are the comp's px. The run blocks are --panel-hi on
+   --panel; muted text on --panel-hi is the reasons panel's pairing (5.21:1). */
+.b-pair { display: flex; flex-direction: column; }
+.b-pair-cap { margin: -.2rem 0 0; font-size: 13px; line-height: 1.35; color: var(--muted); }
+.b-pair-in { margin: 8px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); overflow-wrap: anywhere; }
+.b-runs { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.b-run-blk {
+  appearance: none; display: flex; align-items: center; gap: 10px; width: 100%; margin: 0;
+  padding: 13px 10px 13px 14px; text-align: left; cursor: pointer;
+  background: var(--panel-hi); border: 1px solid var(--hair); border-radius: 10px; color: var(--ink); font: inherit;
+}
+.b-run-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.b-run-l { font-size: 10px; line-height: 1.2; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+.b-run-h { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  overflow-wrap: anywhere; margin-top: 8px; font: 600 14px/1.32 var(--ui); color: var(--ink); }
+.b-run-l + .b-run-h { margin-top: 5px; }
+.b-run-d { margin-top: 3px; font-size: 12.5px; line-height: 1.38; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.b-run-s { margin-top: 8px; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-run-chev { flex: none; font-size: 18px; line-height: 1; color: var(--muted); }
+.b-pair-ask { margin: 15px 0 0; font: 600 13px/1.3 var(--ui); color: var(--ink); }
+.b-picks { margin-top: 8px; }
+.b-pick { min-height: 36px; }
+.b-pair-note { margin-top: 12px; }
+.b-pair .f-saved { margin-top: 12px; }
+.b-pair-wait { margin: 13px 0 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.b-pair-next { margin-top: 16px; padding-top: 4px; border-top: 1px solid var(--hair); }
+.b-pair-next .s-link { min-height: 44px; font-size: 13px; }
+
+/* The pair sheet (N9 J2): the job line, the two-way switch, one run's pane scrolling on
+   its own, and the answers pinned to the foot. */
+.b-psheet-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 16px 0; }
+.b-psheet-top .f-meta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.b-switch { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin: 10px 16px 0; padding: 2px;
+  background: var(--bg); border: 1px solid var(--hair); border-radius: 10px; }
+.b-switch-t { appearance: none; min-height: 34px; padding: 0 .4rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid transparent; background: transparent; color: var(--muted); font: 400 13px var(--ui);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The shown run changes ground, border, ink and weight together, and aria-selected says it. */
+.b-switch-t[aria-selected="true"] { background: var(--panel-hi); border-color: #3a4450; color: var(--ink); font-weight: 600; }
+.b-panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.b-pane { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 16px 24px; outline: none; }
+.b-pane[hidden] { display: none; }
+.b-pf + .b-pf { border-top: 1px solid var(--hair); margin-top: 13px; padding-top: 13px; }
+.b-pf-h { margin: 4px 0 0; font: 600 14px/1.32 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.b-pf .f-meta + .b-pf-h { margin-top: 4px; }
+.b-pf-h:first-child { margin-top: 0; }
+.b-pf-why { margin: 6px 0 0; font-size: 13px; line-height: 1.38; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line; }
+.b-digest-t { margin: 0 0 10px; }
+.b-psheet-foot { flex: none; border-top: 1px solid var(--hair); background: var(--panel);
+  padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
+.b-psheet-foot .b-pair-ask { margin-top: 0; }
+
 .b-app-frame { display: block; width: 100%; height: 260px; border: 0; background: var(--panel); }
 .b-app-full { position: fixed; inset: 0; z-index: 60; background: var(--bg); }
 .b-app-full .b-app-frame { width: 100%; height: 100%; }
@@ -294,7 +347,8 @@ body.b-editing .b-card { cursor: pointer; }
   }
   .b-card { overflow: visible; }
   .b-card-b { overflow: hidden; }
-  .b-card[data-kind="table"] .b-card-b, .b-card[data-kind="inbox"] .b-card-b { overflow: auto; }
+  .b-card[data-kind="table"] .b-card-b, .b-card[data-kind="inbox"] .b-card-b,
+  .b-card[data-kind="pair"] .b-card-b { overflow: auto; }
   .b-drop-desk { display: inline; }
   .b-drop-phone { display: none; }
   .b-handle { min-width: 32px; min-height: 32px; margin: -.5rem -.5rem -.4rem 0; }

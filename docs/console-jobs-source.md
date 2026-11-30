@@ -62,6 +62,15 @@ reply.<!-- (A0266, cites-as-live) -->
   long detail at three lines and opens the rest on a tap, so a source sends it whole.
 - **Strings are text, never markup.** The pages build every element from data as text
   nodes; no source string is parsed as HTML.<!-- (A0267, cites-as-live) -->
+  A pair's digest is Markdown. The board renders it with the read view's renderer, which
+  escapes every character of the source before it writes any tag of its own.<!-- (A0284, cites-as-live) -->
+- **A pair names no arm.** A pair widget's result carries two runs in drawing order,
+  under keys the source randomises per pair. The card calls them First run and Second
+  run and never prints a key. A pick is answered with the pick and its note and nothing
+  else, so no reply tells the page which run was which. Each POST to
+  `pairs/<id>/pick` is a new row: a changed pick names the pick it replaces in
+  `changed_from`, and a note added afterwards repeats the pick with `changed_from` null
+  and the first pick's `ms_to_pick`, `from` and `opened`.<!-- (A0283, cites-as-live) -->
 - **A tone is a design decision.** The spec's tone list is closed and each run word has
   one tone. A new tone goes to the designer before it goes into the spec.
 - **An error is one sentence** in `{"error": …}`; the page prints it.

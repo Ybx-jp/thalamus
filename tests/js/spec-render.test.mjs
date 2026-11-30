@@ -155,8 +155,30 @@ suite("a finding's evidence renders the spec's example");
 
 suite("board renders the spec's eval example");
 const B = evaluate(extractFunction("evalModel", board) + "\n" + extractFunction("barsModel", board) + "\n" +
-  extractFunction("lineModel", board) + "\n" + extractFunction("findingShape", surface), ["evalModel"], {});
+  extractFunction("lineModel", board) + "\n" + extractFunction("findingShape", surface) + "\n" +
+  ["pairModel", "pairSide", "digestLines", "pickBody"].map((n) => extractFunction(n, board)).join("\n"),
+  ["evalModel", "pairSide", "pickBody"],
+  { PAIR_WIDGET: "pair-v1", RUN_NAMES: ["First run", "Second run"], PAIR_HEADLINES: 3, DIGEST_LINES: 3 });
 const num = B.evalModel("number", example("Eval"));
 check("a number keeps its value and comparison", num.value === example("Eval").value && num.compare === example("Eval").compare);
+{
+  const ex = example("PairEval");
+  const pm = B.evalModel("pair", ex);
+  const sides = [B.pairSide(pm.pair, 0), B.pairSide(pm.pair, 1)];
+  const shown = JSON.stringify(sides);
+  check("a pair keeps its job words, its waiting count and both runs in order", pm.suffix === ex.pair.job_label
+    && pm.waiting === ex.waiting && sides.map((s) => s.key).join() === ex.pair.runs.map((r) => r.key).join());
+  check("every finding of both runs reaches the sheet", ex.pair.runs.every((r, i) =>
+    r.findings.every((f) => sides[i].findings.some((g) => g.headline === f.headline))));
+  check("the matched findings fold on the card", sides[0].shared === "+ 1 the second run also found");
+  check("a run key is never printed", ex.pair.runs.every((r) => !JSON.stringify(sides.map((s) =>
+    [s.label, s.tab, s.headlines, s.more, s.shared, s.findings])).includes(r.key)) && shown.length > 0);
+  const pickOp = spec.paths["/pairs/{pair}/pick"].post;
+  const body = B.pickBody(pm.pair, ex.pair.runs[1].key, { note: null, ms: 41200, opened: { [ex.pair.runs[0].key]: 9300 },
+    from: "card", changedFrom: null, width: 412 });
+  const allowed = Object.keys(pickOp.requestBody.content["application/json"].schema.properties);
+  check("the pick body the page sends names only fields the spec's pick body has",
+    Object.keys(body).every((k) => allowed.includes(k)));
+}
 
 done();
