@@ -518,11 +518,29 @@ function renderNotice(el, it) {
   fact("exit code", it.exit);
   fact("output", it.output_file);
   fact("task", it.task_id);
+  // A compaction opens to the line the server composed ("automatic · 327k → 18k
+  // tokens") and, full width under it, the summary in the paste's inset.
+  if (it.facts) facts.appendChild(el$("div", "nt-fact", it.facts));
+  const more = el$("div", "nt-more");
+  more.hidden = facts.hidden;
+  if (it.summary) {
+    const box = el$("div", "rd-paste");
+    const body = el$("div", "rd-paste-body rd-md");
+    body.innerHTML = renderMarkdown(it.summary);
+    const holder = el$("div");
+    holder.dataset.open = el.dataset.summaryOpen || "";
+    const lines = it.summary_lines || 1;
+    const btn = heldBody(holder, body, 4, lines, `summary · show all ${lines} lines`,
+                         "summary · show less");
+    btn.addEventListener("click", () => { el.dataset.summaryOpen = holder.dataset.open; });
+    box.append(body, btn);
+    more.appendChild(box);
+  }
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "1" ? "" : "1";
-    facts.hidden = el.dataset.open !== "1";
+    facts.hidden = more.hidden = el.dataset.open !== "1";
   });
-  el.append(head, facts);
+  el.append(head, facts, more);
 }
 
 // A subagent's report or another session's message: a card under the feed's own

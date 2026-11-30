@@ -506,6 +506,11 @@ ul.rd-list { list-style-type: "- "; }
            color: var(--muted); overflow-wrap: anywhere; }
 .nt-facts { margin: .3rem 0 0 66px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .nt-facts[hidden] { display: none; }
+.nt-more[hidden] { display: none; }
+/* A compaction's summary is markdown, not a paste's raw text: its blocks keep the
+   breaks, so the wrap rule is the prose's. */
+.rd-paste-body.rd-md { white-space: normal; }
+.rd-paste-body.rd-md > :last-child { margin-bottom: 0; }
 .nt-fact { display: flex; gap: .6rem; overflow-wrap: anywhere; }
 .nt-k { flex: 0 0 auto; }
 .nt-v { color: var(--ink); min-width: 0; }
