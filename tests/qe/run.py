@@ -154,6 +154,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_hidden",
     "qe.cases.console_browser_layout",
     "qe.cases.console_browser_overlay_keys",
+    "qe.cases.console_browser_media_fold",
 )
 
 
