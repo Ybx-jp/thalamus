@@ -335,6 +335,13 @@ suite("board — changes retros proposed (N9 J4, J5)");
   check("with auto-apply not on, the bar claims no ship by itself", off.end === "clears the bar here"
     && !/shipping by itself/.test(off.heading) && off.auto.includes("ships only if you ship it"));
   check("counts from an earlier day name that day", off.auto.includes("as of 2026-11-30"));
+  const paused = F.candModel(Object.assign({}, base, { auto_apply: false,
+    auto_apply_note: "Shipping by itself is paused for every change." }));
+  check("the source's reason replaces the page's line", F.barWords(paused, "2026-11-30").auto
+    === "Shipping by itself is paused for every change. These counts are as of this morning; today's picks join them tomorrow.");
+  check("the meta line is the source's, else the job's name",
+    F.candModel(Object.assign({}, base, { meta: "qe dive · a prompt edit" })).meta === "qe dive · a prompt edit"
+    && c.meta === "qe dive");
   check("each closed status has its words", [["shipped", "itself"], ["shipped", "you"], ["dropped", null], ["undone", null]]
     .map(([s, by]) => F.candStatusLine(Object.assign({}, c, { status: s, shippedBy: by }))).join("|")
     === "Shipped by itself.|Shipped.|Dropped.|Undone: qe dive is back to how it ran before.");

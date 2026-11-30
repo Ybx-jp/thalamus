@@ -2715,7 +2715,9 @@
            "steady": "You picked the same run again on 3 of 4 repeats.",
            "status": "testing",
            "shipped_by": null,
-           "acted": true
+           "acted": true,
+           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+           "auto_apply_note": null
           }
          ]
         }
@@ -2789,7 +2791,9 @@
          "steady": "You picked the same run again on 3 of 4 repeats.",
          "status": "testing",
          "shipped_by": null,
-         "acted": true
+         "acted": true,
+         "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+         "auto_apply_note": null
         }
        }
       }
@@ -2889,7 +2893,9 @@
           "steady": "You picked the same run again on 3 of 4 repeats.",
           "status": "shipped",
           "shipped_by": "you",
-          "acted": true
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null
          }
         }
        }
@@ -3007,7 +3013,9 @@
           "steady": "You picked the same run again on 3 of 4 repeats.",
           "status": "dropped",
           "shipped_by": null,
-          "acted": true
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null
          }
         }
        }
@@ -3125,7 +3133,9 @@
           "steady": "You picked the same run again on 3 of 4 repeats.",
           "status": "undone",
           "shipped_by": null,
-          "acted": true
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null
          }
         }
        }
@@ -3243,7 +3253,9 @@
           "steady": "You picked the same run again on 3 of 4 repeats.",
           "status": "shipped",
           "shipped_by": "itself",
-          "acted": true
+          "acted": true,
+          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "auto_apply_note": null
          }
         }
        }
@@ -8421,6 +8433,10 @@
       "type": "string",
       "description": "The change in plain words. Display text the source composed for this place. Printed as text."
      },
+     "meta": {
+      "type": "string",
+      "description": "\"<job> · <kind> the <scope> retro proposed on <date>\". Display text the source composed for this place. Printed as text."
+     },
      "what": {
       "type": "string",
       "description": "What changes, in words. Display text the source composed for this place. Printed as text."
@@ -8566,6 +8582,18 @@
       "type": "boolean",
       "description": "Whether it can ship by itself now: the job's auto-apply is on and shipping is not paused."
      },
+     "auto_apply_note": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Why it cannot ship by itself, in one sentence. Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Null when it can ship by itself, and for a change no longer under test."
+     },
      "steady": {
       "anyOf": [
        {
@@ -8617,7 +8645,9 @@
      "steady",
      "status",
      "shipped_by",
-     "acted"
+     "acted",
+     "meta",
+     "auto_apply_note"
     ],
     "examples": [
      {
@@ -8651,7 +8681,9 @@
       "steady": "You picked the same run again on 3 of 4 repeats.",
       "status": "testing",
       "shipped_by": null,
-      "acted": true
+      "acted": true,
+      "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+      "auto_apply_note": null
      }
     ]
    }

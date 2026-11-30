@@ -1427,14 +1427,12 @@ window.addEventListener("message", async (ev) => {
 // change in full, from J5's "See the change ›".
 //
 // Decisions N9 leaves to the page, taken here:
-// - The meta line under the headline is the job's name: the source sends no kind, retro
-//   or date to compose "a prompt edit the qe retro proposed on Nov 23" from. `what`, the
-//   change in words, follows it as a paragraph.
+// - `what`, the change in words, follows the source's meta line as a paragraph.
 // - A change that needs his approval only (no test: tally null) draws its description
-//   in words where a tested change draws its edit, and no "How it's going".
-// - With auto-apply off, or shipping paused, the bar measures the same thing but says
-//   "clears the bar here", and the auto-apply line says only that it is not on now, so
-//   it ships only if he ships it: the payload does not say which of the two it is.
+//   in words where a tested change draws its edit, no "How it's going", and the source's
+//   auto-apply note above its buttons.
+// - When it cannot ship by itself, the bar measures the same thing but ends "clears the
+//   bar here", and the line under it is the source's `auto_apply_note`, which says why.
 // - J4 for a change no longer under test draws its status in words where the buttons
 //   were, with Undo (and Keep it, while J5 is owed) for one that shipped.
 
@@ -1455,7 +1453,9 @@ function candModel(c) {
     tally: t ? { judged: int(t.judged), change: int(t.change), current: int(t.current), same: int(t.same),
                  asOf: str(t.as_of) } : null,
     bar: b ? { fraction: Math.min(1, Math.max(0, Number(b.fraction) || 0)), words: str(b.words) } : null,
+    meta: c.meta ? str(c.meta) : str(c.job_label),
     autoApply: c.auto_apply === true,
+    autoNote: c.auto_apply_note ? str(c.auto_apply_note) : null,
     steady: c.steady ? str(c.steady) : null,
     status: ["testing", "shipped", "dropped", "undone"].includes(c.status) ? c.status : "dropped",
     shippedBy: c.shipped_by === "itself" || c.shipped_by === "you" ? c.shipped_by : null,
@@ -1498,8 +1498,10 @@ function barWords(c, today) {
   return {
     heading: on ? "How close it is to shipping by itself" : "How close it is to clearing the bar",
     end: on ? "ships by itself here" : "clears the bar here",
+    // The source says why it cannot ship by itself; a source that sends no reason gets a
+    // line that claims none.
     auto: (on ? `Auto-apply is on for ${c.jobLabel}.`
-      : `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`)
+      : c.autoNote || `Auto-apply is not on for ${c.jobLabel} right now, so it ships only if you ship it.`)
       + ` These counts are ${asOf}; today's picks join them tomorrow.`,
   };
 }
@@ -1627,7 +1629,7 @@ function candBody(c) {
   const parts = [
     label("The change"),
     h("h2.b-cand-head", c.headline),
-    h("p.b-cand-meta", c.jobLabel),
+    h("p.b-cand-meta", c.meta),
     c.what ? h("p.b-cand-what", c.what) : null,
     edit,
     label("Why the retro proposed it"),
@@ -1659,7 +1661,8 @@ function candBody(c) {
     const ship = h("button.s-btn.primary.b-cand-btn", { type: "button" }, "Ship it");
     drop.addEventListener("click", () => decide(c, "drop", [drop, ship]));
     ship.addEventListener("click", () => decide(c, "ship", [drop, ship]));
-    parts.push(h("div.b-cand-acts", drop, ship),
+    parts.push(!c.tally && c.autoNote ? h("p.b-cand-note", c.autoNote) : null,
+      h("div.b-cand-acts", drop, ship),
       c.tally ? h("p.b-cand-cap", "Doing nothing keeps the test running.") : null);
   } else {
     parts.push(h("p.b-cand-status", candStatusLine(c)));

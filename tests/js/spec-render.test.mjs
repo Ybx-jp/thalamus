@@ -185,7 +185,7 @@ check("a number keeps its value and comparison", num.value === example("Eval").v
     ["candModel", "tallyView", "owesNotice"]);
   const ex = example("Candidate");
   const c = C.candModel(ex);
-  check("a candidate keeps its words, its edit and its counts", c.headline === ex.headline && c.why === ex.why
+  check("a candidate keeps its words, its edit and its counts", c.headline === ex.headline && c.why === ex.why && c.meta === ex.meta
     && c.edit.out === ex.edit.out && c.edit.in === ex.edit.in && c.tally.judged === ex.tally.judged
     && c.bar.words === ex.bar.words && c.steady === ex.steady && c.cites[0].url === ex.cites[0].url);
   check("the example under test owes no J5 card", !C.owesNotice(c) && C.tallyView(c.tally).rows.length === 3);
