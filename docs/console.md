@@ -233,7 +233,9 @@ you. The whole bar is the way back to the roster.
 The project is a group on the roster, not a filter — the landing view answers "what
 needs me", and a filtered one would answer "what needs me in this project".
 
-**The composer** sends a line to the session you are in. `/` at the start opens the
+**The composer** sends a line to the session you are in. Return in the field is a
+newline; SEND sends, and so does Ctrl+Enter (Cmd+Enter on a Mac) from a hardware
+keyboard. `/` at the start opens the
 slash-command strip — the claude built-ins plus your user skills plus *that
 window's project* skills, since windows sit in different directories. The keycap
 row has what a phone keyboard lacks: `esc`, arrows, page up/down, `A−`/`A+`, `clr`

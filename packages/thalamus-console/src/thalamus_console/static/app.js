@@ -3206,8 +3206,14 @@ DESKTOP_Q.addEventListener("change", onDesktopChange);
 els.form.addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
 els.msg.addEventListener("input", () => { autosize(); updateHints(); });
 els.msg.addEventListener("keydown", (e) => {
-  // Enter sends; Shift+Enter (or the ⏎ keycap) for a literal newline in the field.
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  // Enter is a newline, the textarea's own behaviour, so a phone keyboard's return
+  // key never sends half a message; SEND sends. Ctrl+Enter (Cmd+Enter on a Mac)
+  // sends from a hardware keyboard without leaving the field. Mid-composition
+  // (an IME candidate open) the Enter belongs to the input method, not to us.
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+    e.preventDefault();
+    sendMessage();
+  }
   // Shift+Tab from a real keyboard cycles the agent's permission mode, same as the
   // `mode` keycap.
   if (e.key === "Tab" && e.shiftKey) {
