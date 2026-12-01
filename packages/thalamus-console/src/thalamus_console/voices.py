@@ -117,11 +117,17 @@ def message_body(raw: str) -> str:
     return (raw if inner is None else inner).strip()
 
 
+# A compaction's description when Claude Code writes no line of its own for it: the
+# words its terminal shows for a compaction (unpinned harness fact, read from the CLI).
+COMPACTED = "Conversation compacted"
+
+
 def compaction(meta: dict) -> dict:
     """A compaction's notice (frame 11, item 6), from its `compact_boundary` record's
     `compactMetadata`: the word, the description, and the facts line it opens to,
-    "automatic · 327k → 18k tokens", leaving out whatever is missing. A manual compact
-    follows his own `/compact` line, so its description does not say why."""
+    "automatic · 327k → 18k tokens", leaving out whatever is missing. The description
+    is `Conversation compacted` until Claude Code's own line for the compaction
+    arrives (`compaction_line`)."""
     trigger = meta.get("trigger") if isinstance(meta, dict) else None
     pre = meta.get("preTokens") if isinstance(meta, dict) else None
     post = meta.get("postTokens") if isinstance(meta, dict) else None
@@ -130,10 +136,19 @@ def compaction(meta: dict) -> dict:
         facts.append(f"{_tokens(pre)} → {_tokens(post)} tokens")
     elif isinstance(pre, int):
         facts.append(f"{_tokens(pre)} tokens before")
-    said = "Claude goes on from a summary of everything above."
-    return {"word": "compacted", "tone": "muted",
-            "text": said if trigger == "manual" else f"Context was full. {said}",
+    return {"word": "compacted", "tone": "muted", "text": COMPACTED,
             "facts": " · ".join(facts)}
+
+
+def compaction_line(content: object) -> tuple[str, str] | None:
+    """Claude Code's own line for a compaction, from the `informational` record it
+    writes after one it ran on its own (unpinned harness fact): the line up to its ` · `
+    separator, and what follows it, a settings tip, or "". None for any other line.
+    Matched on its first word only, so a wording not seen yet still lands."""
+    if not isinstance(content, str) or not content.startswith("Compacted"):
+        return None
+    parts = re.split(r"\s+·\s+", content, maxsplit=1)
+    return parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
 
 
 def _tokens(n: int) -> str:
