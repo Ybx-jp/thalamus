@@ -40,6 +40,14 @@ The reference says the prompt input shows a grayed-out example command at the st
 
 ## Verdicts
 
+- 2026-11-30T14:29:53-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "prompt_suggestion" =sha256:72eb1f84f2e0a5c3173ad9cd0c68862386744ad5cbafe9c8bcc6361678723703
+  artifact: sha256:9c8b6f441dbb6bd46aba692aded4e2811e0566fe17cc2f73dccd20d18463be4b
+  note: propagated from a moved ground
+- 2026-11-30T14:30:49-08:00 · corroborated · grade: argued · author: main
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "prompt_suggestion" =sha256:4952180a1f2d6b3dce05ab098d59f3631e7f0337ad9c0e2324c00524e1a5d2ed
+  note: docstring only: it now says a suggestion longer than its row is clipped with an ellipsis (measured on 2.1.332, cited to A0287) and names take_suggestion for the whole text; the function body and the reading the assertion describes are unchanged
+
 ## References
 
 - packages/thalamus-console/src/thalamus_console/server.py · standing · cites-as-live

@@ -247,8 +247,12 @@ prompt, when its input shows one. Claude Code draws that suggestion greyed out i
 prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
 Nothing is offered before the session's first turn, when the same grey text is an
 example command rather than a next prompt.
-SEND on an empty composer places the suggestion in the field and sends nothing; a
-second SEND sends it, the same Tab-then-Enter Claude Code asks for.
+The placeholder can be cut short with "…", because Claude Code clips the suggestion to
+one row. SEND on an empty composer presses Tab in the session, reads the whole
+suggestion back out of the session's input, empties that input again, and puts the
+text in the field; nothing is sent.<!-- (A0287, cites-as-live) -->
+A second SEND sends it like anything typed, edited or not, the same Tab-then-Enter
+Claude Code asks for.
 
 **`read` switches to the transcript view.** The pane view mirrors a *rendering* of
 the session: a 60-column repaint, colours stripped by tmux, reflowing under you
