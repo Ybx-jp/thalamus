@@ -429,6 +429,8 @@ class Feed:
     _agent_titles: dict = field(default_factory=dict)
     # The notice the last compaction boundary drew, waiting for its summary.
     _compaction: dict | None = None
+    # The same notice, waiting for Claude Code's own line about it until the next turn.
+    _compaction_said: dict | None = None
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -639,9 +641,16 @@ class Feed:
                 **voices.compaction(record.get("compactMetadata") or {}),
                 "kind": "notice", "summary": "", "summary_lines": 0,
                 "sidechain": False, "turn": self.turn})
+            self._compaction_said = self._compaction
+            return
+        if kind == "system" and record.get("subtype") == "informational" \
+                and not record.get("isSidechain"):
+            self._compaction_line(record.get("content"))
             return
         if kind not in ("user", "assistant"):
             return
+        if kind == "assistant" and not record.get("isSidechain"):
+            self._compaction_said = None
 
         sidechain = bool(record.get("isSidechain"))
         message = record.get("message") or {}
@@ -891,6 +900,7 @@ class Feed:
         # The mark is the newest record time, not this one's: a mid-turn prompt's
         # attachment carries the time it was queued, and its `remove` the time it went in.
         self._end_run(mark=True)
+        self._compaction_said = None
         self.turn += 1
         self._turn_paths = set()
         self._floating = []
@@ -1001,6 +1011,23 @@ class Feed:
         item["summary_lines"] = summary.count("\n") + 1 if summary else 0
         self._touch(item)
         self._compaction = None
+        self._compaction_said = item
+
+    def _compaction_line(self, content: object) -> None:
+        """Claude Code's own line for the compaction just drawn, written after the
+        boundary and its summary and before the next turn: it becomes the notice's
+        description, and its settings tip joins the facts line. Any other
+        `informational` record is not drawn."""
+        item = self._compaction_said
+        line = voices.compaction_line(content)
+        if item is None or line is None:
+            return
+        said, tip = line
+        item["text"] = said or item["text"]
+        if tip:
+            item["facts"] = " · ".join(f for f in (item.get("facts"), tip) if f)
+        self._touch(item)
+        self._compaction_said = None
 
     def _notice(self, n: dict) -> None:
         if "agent" in n:

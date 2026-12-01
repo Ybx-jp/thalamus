@@ -217,6 +217,17 @@ def boundary(**meta):
             "compactMetadata": meta}
 
 
+# Claude Code's line after a compaction it ran while idle, as it writes it: the
+# separator before the tip is a middle dot and a no-break space.
+IDLE = ("Compacted while idle, before the prompt cache expired · turn off with "
+        '"idleCompaction": false in settings.json')
+
+
+def informational(content, level="notice"):
+    return {"type": "system", "subtype": "informational", "level": level, "content": content,
+            "isMeta": False}
+
+
 def compact_summary():
     return {"type": "user", "isCompactSummary": True, "isVisibleInTranscriptOnly": True,
             "message": {"content": SUMMARY}}
@@ -226,11 +237,20 @@ def test_a_compactions_words_and_facts():
     n = voices.compaction({"trigger": "auto", "preTokens": 327_400, "postTokens": 18_100})
     assert (n["word"], n["tone"], n["facts"]) == ("compacted", "muted",
                                                   "automatic · 327k → 18k tokens")
-    assert n["text"] == "Context was full. Claude goes on from a summary of everything above."
+    assert n["text"] == "Conversation compacted"
     manual = voices.compaction({"trigger": "manual"})
-    assert (manual["text"], manual["facts"]) == (
-        "Claude goes on from a summary of everything above.", "manual")
+    assert (manual["text"], manual["facts"]) == ("Conversation compacted", "manual")
     assert voices.compaction({})["facts"] == ""
+
+
+def test_claude_codes_compaction_line_splits_at_its_separator():
+    assert voices.compaction_line(IDLE) == (
+        "Compacted while idle, before the prompt cache expired",
+        'turn off with "idleCompaction": false in settings.json')
+    assert voices.compaction_line("Compacted using a summary written while you were away") == (
+        "Compacted using a summary written while you were away", "")
+    assert voices.compaction_line("Remote Control disconnected — see debug log") is None
+    assert voices.compaction_line(None) is None
 
 
 def test_the_summary_loses_its_frame_reminder_and_instructions():
@@ -249,6 +269,36 @@ def test_a_boundary_and_its_summary_draw_one_notice_and_no_turn(tmp_path):
     assert (notice["word"], notice["facts"]) == ("compacted", "automatic · 293k → 19k tokens")
     assert notice["summary"].startswith("1. Primary Request:")
     assert notice["summary_lines"] == 2
+    assert notice["text"] == "Conversation compacted"
+
+
+def test_claude_codes_own_line_fills_the_notice_and_draws_no_row(tmp_path):
+    feed = feed_of(tmp_path, [
+        {"type": "user", "message": {"content": "go"}},
+        boundary(trigger="auto", preTokens=227_000, postTokens=28_000),
+        compact_summary(),
+        {"type": "attachment", "attachment": {"type": "file"}},
+        informational(IDLE),
+        say("Carrying on."),
+    ])
+    assert [it["kind"] for it in feed.items] == ["user", "notice", "prose"]
+    notice = feed.items[1]
+    assert notice["text"] == "Compacted while idle, before the prompt cache expired"
+    assert notice["facts"] == ("automatic · 227k → 28k tokens · "
+                               'turn off with "idleCompaction": false in settings.json')
+
+
+def test_only_a_compacted_line_before_the_next_turn_fills_the_notice(tmp_path):
+    feed = feed_of(tmp_path, [
+        boundary(trigger="auto", preTokens=5000, postTokens=900),
+        compact_summary(),
+        informational("Remote Control disconnected — see debug log", level="warning"),
+        say("Carrying on."),
+        informational(IDLE),
+    ])
+    assert [it["kind"] for it in feed.items] == ["notice", "prose"]
+    assert (feed.items[0]["text"], feed.items[0]["facts"]) == (
+        "Conversation compacted", "automatic · 5k → 900 tokens")
 
 
 def test_a_summary_with_no_boundary_still_draws_its_notice(tmp_path):
