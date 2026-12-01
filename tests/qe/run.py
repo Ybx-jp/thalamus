@@ -103,6 +103,7 @@ CASE_MODULES = (
     "qe.cases.subagent_scope_leak",
     "qe.cases.trace_scope_collapse",
     "qe.cases.arch_refs_ground_truth",
+    "qe.cases.arch_refs_outside_tree",
     "qe.cases.mcp_tool_arg_sweep",
     "qe.cases.query_guard_evasion",
     "qe.cases.query_names_its_language",
