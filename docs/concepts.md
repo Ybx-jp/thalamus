@@ -465,6 +465,16 @@ codex and Cursor sessions at once. The graph records only which room a session w
 and agreement between sessions that shared one is flagged as possibly one
 conversation.
 
+A **meeting** is a manager and the scopes that report to it working through a fixed
+agenda: standup, the manager's status, an exchange of information, bids, the manager's
+decision, and a close at which members may dissent. The exchange follows Contract Net
+(Smith 1980): a member announces a request to the room, a member whose memory holds the
+answer supplies it, and a member may offer what it knows to another whose work it bears
+on; the manager decides after each round whether to hold another, up to a limit.
+`thalamus.meeting` runs the agenda and keeps the minutes, and launches nothing: the
+caller supplies how a turn reaches a participant, which for a scheduled meeting is a
+headless session per member, so a meeting needs no tmux.
+
 ## Ingestion
 
 Deliberately the smallest component in the system. `thalamus ingest <url> --scope
