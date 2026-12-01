@@ -492,19 +492,24 @@ ul.rd-list { list-style-type: "- "; }
 }
 .rd-more[hidden] { display: none; }
 /* A background task's notice: one line, no box. The status word sits in a 66 px
-   column; the description wraps under itself beside it. */
+   column and the description wraps under itself beside it, a gap after the column.
+   The longest word, `compacted`, all but fills the column, so the gap is its own and
+   not left to the column's spare width. A word wider than the column widens it rather
+   than running into the description. `.nt-facts` lines up with the description. */
+.rd-notice { --nt-col: 66px; --nt-gap: .5rem; }
 .rd-notice .nt-head {
   appearance: none; background: none; border: 0; padding: 0; margin: 0; cursor: pointer;
-  display: flex; align-items: baseline; width: 100%; text-align: left; color: inherit;
-  min-height: 24px;
+  display: flex; align-items: baseline; gap: var(--nt-gap); width: 100%; text-align: left;
+  color: inherit; min-height: 24px;
 }
-.nt-word { flex: 0 0 66px; font-family: var(--mono); font-size: 12px; }
+.nt-word { flex: 0 0 auto; min-width: var(--nt-col); white-space: nowrap;
+           font-family: var(--mono); font-size: 12px; }
 .nt-ok { color: var(--ok); }
 .nt-danger { color: var(--danger-text); }
 .nt-muted { color: var(--muted); }
 .nt-text { flex: 1 1 auto; min-width: 0; font-family: var(--ui); font-size: 14px; line-height: 1.45;
            color: var(--muted); overflow-wrap: anywhere; }
-.nt-facts { margin: .3rem 0 0 66px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.nt-facts { margin: .3rem 0 0 calc(var(--nt-col) + var(--nt-gap)); font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .nt-facts[hidden] { display: none; }
 .nt-more[hidden] { display: none; }
 /* A compaction's summary is markdown, not a paste's raw text: its blocks keep the

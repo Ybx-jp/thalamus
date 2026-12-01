@@ -324,9 +324,13 @@ or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
 - Another session's message is the same card headed `from designer`, the sender's
   roster window, read from the pid Claude Code verified for it, with its rule in that
   window's hue. A sender outside the roster is named as it named itself.
-- A compaction is a notice, `compacted`, saying Claude goes on from a summary of
-  everything above. Its boundary and the summary Claude Code writes make one line;
-  a tap opens `automatic · 327k → 18k tokens` and the summary, held to four lines.
+- A compaction is a notice, `compacted`, beside Claude Code's own compaction line, such
+  as `Compacted while idle, before the prompt cache expired`, read from the
+  `informational` record Claude Code writes after the boundary; a compaction with no
+  such record says `Conversation compacted`. Its boundary, the summary Claude Code
+  writes and that line make one notice; a tap opens `automatic · 327k → 18k tokens`
+  (with the line's settings tip after it, when it has one) and the summary, held to
+  four lines.
   The messages a compaction keeps word for word are not written again after it, so
   nothing is drawn twice.
 - A slash command or a `!` command is yours and is drawn in mono under your rule; its
