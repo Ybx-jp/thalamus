@@ -36,5 +36,13 @@ none
 
 ## Verdicts
 
+- 2026-11-30T14:43:31-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:3ee23c8e650d99d209a0206b3d89064f4923986918eaebddbaae5c590a92135d
+  artifact: sha256:bdbc1e07c0321843f7a63725d1170e7cff35dba5e159da2e15fc2e0d5775a60e
+  note: propagated from a moved ground
+- 2026-11-30T14:45:00-08:00 · corroborated · grade: argued · author: main
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:bdbc1e07c0321843f7a63725d1170e7cff35dba5e159da2e15fc2e0d5775a60e
+  note: the sheet's element is built into a variable and handed to sheetSwipe for the pull-down close; the digest still reaches the DOM only through renderMarkdown, unchanged
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

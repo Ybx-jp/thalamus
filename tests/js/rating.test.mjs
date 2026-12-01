@@ -96,11 +96,13 @@ const names = ["h", "appendKids", "toneClass", "ratingDraft", "resetDraft", "wri
   "scrollerOf", "saidLine", "ratingKids", "reasonsPanel", "sourceLink", "findingCard", "longPlainless", "findingSheet",
   ...EVIDENCE_FNS];
 const jobNames = ["eventRow", "clampTap"];
+const swipes = [];
 const F = evaluate([...names.map((n) => extractFunction(n, surface)), ...jobNames.map((n) => extractFunction(n, jobs))].join("\n"),
   [...names, ...jobNames], {
     document, Node, apiPost, toast: (m) => toasts.push(m), RATING_DRAFTS: new WeakMap(),
     TONES: ["ok", "faint", "danger", "pending", "muted", "accent", "warn"], requestAnimationFrame: (f) => f(),
-    window: { scrollBy: () => {} }, PENDING_FOLDS, OPEN_PANELS: new Set(), getComputedStyle: () => ({ overflowY: "visible" }),
+    window: { scrollBy: () => {} }, PENDING_FOLDS,
+    sheetSwipe: (sheet, o) => swipes.push({ sheet, o }), OPEN_PANELS: new Set(), getComputedStyle: () => ({ overflowY: "visible" }),
   });
 
 const RS = { finding: {
@@ -261,6 +263,9 @@ suite("the sheet (R2)");
   const sheet = document.body.one("f-sheet");
   check("tapping the row's text opens the sheet", sheet !== null && sheet.getAttribute("role") === "dialog");
   check("the sheet prints why it matters whole", sheet.one("f-sheet-why").textContent === it.why);
+  const sw = swipes[swipes.length - 1];
+  check("its grabber is wired to close it on a downward drag (sheet.js)",
+    sw && sw.sheet === sheet && sw.o.grab() === sheet.one("f-grab"));
   check("the code terms are folded behind their disclosure", sheet.one("f-code-o") === null
     && sheet.one("f-disc").getAttribute("aria-expanded") === "false");
   sheet.one("f-disc").click();

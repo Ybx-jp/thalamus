@@ -1211,9 +1211,10 @@ body[data-view="session"] .roster { display: none; }
 }
 .smark-pill:not([hidden]) ~ .smark-back { margin-left: .6rem; }
 
-/* B2's sheet header. The grabber is the sheet's affordance, not a control: it says
-   the roster is a surface that came up over something, which is what makes the row's
-   mirror feel reachable from it. It is 30 x 4 and takes no pointer events. */
+/* B2's sheet header. The grabber says the roster is a surface that came up over
+   something, which is what makes the row's mirror feel reachable from it, and the
+   header pulls down onto that session (sheet.js, wired in app.js). It is 30 x 4
+   drawn; a mouse drags it by a 70 x 24 box around it. Phone surface only. */
 .rsum {
   position: relative;
   display: flex;
@@ -1228,8 +1229,10 @@ body[data-view="session"] .roster { display: none; }
   width: 30px; height: 4px;
   border-radius: 2px;
   background: var(--faint);
-  pointer-events: none;
+  cursor: grab;
 }
+.rsum-grab::after { content: ""; position: absolute; inset: -10px -20px; }
+body.desktop .rsum-grab { display: none; }
 .rsum-label {
   font-family: var(--mono);
   font-size: .69rem;
@@ -1824,7 +1827,9 @@ body[data-view="roster"] #media-btn { display: none; }
   padding: .6rem 1rem calc(1rem + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; gap: .7rem;
 }
-.ds-grip { align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--hair); }
+.ds-grip { align-self: center; width: 40px; height: 4px; border-radius: 2px; background: var(--hair);
+  cursor: grab; touch-action: none; }
+body.desktop .ds-grip { display: none; }
 .ds-name { font-family: var(--mono); font-size: .95rem; color: var(--ink); }
 .ds-sub { font-family: var(--mono); font-size: .68rem; color: var(--muted); margin-top: -.45rem; }
 .ds-note, .ds-foot { font-family: var(--ui); font-size: .8rem; color: var(--muted); margin: 0; line-height: 1.45; }

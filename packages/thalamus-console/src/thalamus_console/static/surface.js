@@ -699,11 +699,10 @@ function findingSheet(item, ratings, opts, onClose) {
     h("div.f-sheet-hr"),
     h("p.s-label.f-sheet-l", "Is it worth reporting?"),
     ratingBlock(item, set, o.onRated));
-  const root = h("div.f-sheet-root",
-    h("div.f-scrim", { onclick: close }),
-    h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": item.headline },
-      h("div.f-grab", { "aria-hidden": "true" }),
-      body));
+  const grab = h("div.f-grab", { "aria-hidden": "true" });
+  const sheet = h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": item.headline }, grab, body);
+  const root = h("div.f-sheet-root", h("div.f-scrim", { onclick: close }), sheet);
+  sheetSwipe(sheet, { grab: () => grab, onClose: close });
   document.body.appendChild(root);
   document.body.classList.add("f-sheet-open");
   document.addEventListener("keydown", onKey);
