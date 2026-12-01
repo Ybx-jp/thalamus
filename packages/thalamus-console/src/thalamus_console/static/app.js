@@ -3233,6 +3233,17 @@ document.getElementById("font-dn").addEventListener("click", () => nudgeFont(-1)
 // label would put a 24 px target inboard of a 400 px inert one.
 els.smark.addEventListener("click", () => setView("roster"));
 
+// And back: the roster's grabber pulls it down onto the session it came up over (the
+// marker's session, which the poll keeps selected whenever there is one). The drag
+// starts on the roster's header only, not its list (frontend, 2026-11-30): the list
+// is a whole page that scrolls, and a pull from its top belongs to the browser's
+// refresh. The header is rebuilt on every repaint, so the bar is looked up per drag.
+sheetSwipe(els.roster, {
+  grab: () => els.roster.querySelector(".rsum-grab"),
+  startIn: ".rsum",
+  onClose: () => { if (activeIdx !== null && document.body.dataset.view === "roster") setView("session"); },
+});
+
 let fitTimer = null;
 function scheduleFit() {
   clearTimeout(fitTimer);

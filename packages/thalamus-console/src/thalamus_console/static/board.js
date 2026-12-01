@@ -1312,12 +1312,11 @@ function openPairSheet(widgetId, p, start) {
   };
   const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
   const top = p.jobLabel + (p.input ? " · input " + p.input : "");
-  const root = h("div.f-sheet-root",
-    h("div.f-scrim", { onclick: close }),
-    h("section.f-sheet.b-psheet", { role: "dialog", "aria-modal": "true", "aria-label": "Which run did better?" },
-      h("div.f-grab", { "aria-hidden": "true" }),
-      h("div.b-psheet-top", h("span.f-meta", top), closeBtn),
-      tablist, panesEl, foot));
+  const grab = h("div.f-grab", { "aria-hidden": "true" });
+  const sheetEl = h("section.f-sheet.b-psheet", { role: "dialog", "aria-modal": "true", "aria-label": "Which run did better?" },
+    grab, h("div.b-psheet-top", h("span.f-meta", top), closeBtn), tablist, panesEl, foot);
+  const root = h("div.f-sheet-root", h("div.f-scrim", { onclick: close }), sheetEl);
+  sheetSwipe(sheetEl, { grab: () => grab, onClose: close });
   repaint();
   show(start);
   pairSheet = { id: p.id, repaint };
@@ -1740,13 +1739,14 @@ function openWholeChange(c) {
   };
   const closeBtn = h("button.f-close", { type: "button", onclick: close }, "Close");
   const title = "The whole change · " + c.jobLabel;
-  const root = h("div.f-sheet-root.b-whole",
-    h("div.f-scrim", { onclick: close }),
-    h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": title },
-      h("div.f-grab", { "aria-hidden": "true" }),
-      h("div.f-sheet-b",
-        h("div.f-sheet-top", h("h2.f-sheet-h.b-whole-t", title), closeBtn),
-        c.edit.parts.map((p) => h("div.b-whole-part", editPart(p))))));
+  const grab = h("div.f-grab", { "aria-hidden": "true" });
+  const sheetEl = h("section.f-sheet", { role: "dialog", "aria-modal": "true", "aria-label": title },
+    grab,
+    h("div.f-sheet-b",
+      h("div.f-sheet-top", h("h2.f-sheet-h.b-whole-t", title), closeBtn),
+      c.edit.parts.map((p) => h("div.b-whole-part", editPart(p)))));
+  const root = h("div.f-sheet-root.b-whole", h("div.f-scrim", { onclick: close }), sheetEl);
+  sheetSwipe(sheetEl, { grab: () => grab, onClose: close });
   document.body.appendChild(root);
   // Capture, so Escape closes this sheet and not the change under it.
   document.addEventListener("keydown", onKey, true);
@@ -2100,10 +2100,10 @@ function openAdd(slot) {
     return;
   }
   closeSheet();
-  sheet = h("div.b-sheet-wrap",
-    h("div.b-scrim", { onclick: closeSheet }),
-    h("div.b-sheet", { role: "dialog", "aria-label": "Add widget" },
-      h("div.b-grab", { "aria-hidden": "true" }), addPanel(null)));
+  const grab = h("div.b-grab", { "aria-hidden": "true" });
+  const panel = h("div.b-sheet", { role: "dialog", "aria-label": "Add widget" }, grab, addPanel(null));
+  sheet = h("div.b-sheet-wrap", h("div.b-scrim", { onclick: closeSheet }), panel);
+  sheetSwipe(panel, { grab: () => grab, onClose: closeSheet });
   document.body.appendChild(sheet);
 }
 function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } }

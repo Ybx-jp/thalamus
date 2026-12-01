@@ -134,8 +134,13 @@ body.f-sheet-open { overflow: hidden; }
 .f-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 60px; max-width: 760px; margin: 0 auto;
   display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--hair); border-bottom: 0;
   border-radius: 16px 16px 0 0; }
-.f-grab { flex: none; height: 20px; display: flex; justify-content: center; padding-top: 8px; }
+/* The grabber pulls the sheet down to close it (sheet.js). Phone widths only: at the
+   board's and the jobs page's desktop width (1024 px) the bar is not drawn and the drag
+   is off, and the 20 px it stands in stays as the sheet's top margin. */
+.f-grab { flex: none; height: 20px; display: flex; justify-content: center; padding-top: 8px;
+  cursor: grab; touch-action: none; }
 .f-grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: #3a4450; }
+@media (min-width: 1024px) { .f-grab { visibility: hidden; } }
 .f-sheet-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding: 4px 20px calc(24px + env(safe-area-inset-bottom)); }
 .f-sheet-top { display: flex; align-items: center; gap: 12px; }

@@ -790,6 +790,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/markdown.js": ("markdown.js", "application/javascript; charset=utf-8"),
+    # The bottom-sheet drag, shared by the roster, the board and the jobs page.
+    "/sheet.js": ("sheet.js", "application/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
     "/work.js": ("work.js", "application/javascript; charset=utf-8"),

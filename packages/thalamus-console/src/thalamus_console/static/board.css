@@ -339,7 +339,11 @@ body.b-editing .b-card { cursor: pointer; }
   background: var(--panel); border-radius: 16px 16px 0 0; border-top: 1px solid var(--hair);
   padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom));
 }
-.b-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--hair); margin: .25rem auto .75rem; }
+/* Pulls the sheet down to close it (sheet.js). The sheet opens below 1024 px only; a
+   window widened past that with it open hides the bar and the drag with it. */
+.b-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--hair); margin: .25rem auto .75rem;
+  cursor: grab; touch-action: none; }
+@media (min-width: 1024px) { .b-grab { visibility: hidden; } }
 .b-addp-h { display: flex; align-items: center; justify-content: space-between; }
 .b-addp-t { font: 600 1.05rem var(--ui); color: var(--ink); margin: .2rem 0 .8rem; }
 .b-x { appearance: none; background: transparent; border: 0; color: var(--muted); font-size: 1rem;

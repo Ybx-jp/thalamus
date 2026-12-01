@@ -721,6 +721,20 @@ with it. The file `--frames` points at names each image and the panel rectangle 
 draw the pane inside; `frames()` in `thalamus_console/server.py` is both the parser and the
 statement of the format.
 
+### Sheets pull down to close
+
+Every surface that draws a grabber bar at its top closes when it is dragged down: the
+finding sheet, the pair and whole-change sheets and the add-widget sheet on the board,
+the document sheet, and the roster, which pulls down onto the session it came up over.
+A touch drag starts anywhere on a sheet whose content is scrolled to its top (on the
+roster, from its header only, so a pull on the list stays the browser's); a mouse drags
+the bar. The sheet follows the finger and closes past a quarter of its height or on a
+quick flick, and springs back otherwise.<!-- (A0288, cites-as-live) --> The bar is drawn on the phone surface only —
+below 1024px on the board and the jobs page, off the desktop engine on the session
+page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
+implementation; `tests/js/sheet.test.mjs` fails on a bar class that is drawn without
+it or shown on a desktop.
+
 ### Install it to your home screen
 
 On a secure origin, Chrome offers an install prompt and the app gets its own icon,

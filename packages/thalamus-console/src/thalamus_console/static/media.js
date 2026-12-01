@@ -1110,6 +1110,10 @@ window.addEventListener("resize", () => {
   document.getElementById("docsheet").addEventListener("click", (ev) => {
     if (ev.target.id === "docsheet") closeOverlay("docsheet");
   });
+  // Its grip pulls the panel down to close it (sheet.js); a desktop centres the panel
+  // and hides the grip, which turns the drag off with it.
+  const dsPanel = document.querySelector("#docsheet .ds-panel");
+  sheetSwipe(dsPanel, { grab: () => dsPanel.querySelector(".ds-grip"), onClose: () => closeOverlay("docsheet") });
 
   // Paste or drop anywhere on a session attaches. A paste carrying files is claimed
   // ahead of the pane passthrough's text paste; one carrying only text is left to it.

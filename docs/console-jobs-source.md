@@ -112,7 +112,10 @@ a run id as `runs/<id>` takes it, and `url` must be https; either frame may send
 and anything else is dropped, because the frame itself can navigate nowhere.<!-- (A0272, cites-as-live) --> A tile
 may put `suffix` in its tile result, which the board prints after the widget's title.
 After a write succeeds, the board sends its `data` to the app's other frames as
-`app/data` and re-evaluates every widget bound to that app.
+`app/data` and re-evaluates every widget bound to that app. A page that draws a grabber
+bar on its sheet makes the bar close the sheet on a downward drag and draws it below
+1024px only, as the console's own sheets do; the frame is sandboxed and cannot load
+`sheet.js`, so it carries the gesture itself.
 
 The board accepts a message only when `event.source` is one of its own app frames, and
 it routes the message by that frame, never by an id in the body. A write is capped at
