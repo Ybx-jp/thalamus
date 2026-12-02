@@ -83,6 +83,7 @@ CASE_MODULES = (
     "qe.cases.longlived_caller_names_its_room",
     "qe.cases.console_write_origin",
     "qe.cases.bootstrap_list_crash",
+    "qe.cases.digest_phantom_elision",
     "qe.cases.console_close_reads_pane_death",
     "qe.cases.console_send_text_is_data_not_argv",
     "qe.cases.console_distill_seed_clock_skew",

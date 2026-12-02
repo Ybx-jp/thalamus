@@ -130,6 +130,13 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
+    },
+    {
+      "case": "digest-elision-marker-counts-kept-lines",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "claimed=1 missing=0",
+      "triaged_at_rev": "8df7b04",
+      "note": "Issue #463. _elide_middle starts tail_start at len(lines), so when every line after the head fits the tail budget the marker counts the kept tail as elided. Starting it at head_end makes this entry stale."
     }
   ]
 }
