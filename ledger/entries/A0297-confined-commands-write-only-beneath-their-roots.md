@@ -45,6 +45,13 @@ none
 - 2026-12-02T01:30:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:d1e915560416dfa8f48e39f0504156eb642562ab392f427120c299cbd78fc837
   note: confine now starts the docker gate before confining when the spec grants docker; write roots, /dev and the scope cache are still the only write grants and the Unix-socket refusal still follows, so the assertion is unaffected
+- 2026-12-02T01:48:49-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/confine.py § "main" =sha256:a37e7a849587f3326fc9611ec0b0db8a95988a83e0da0459ff7dc317297be0a0
+  artifact: sha256:e506052f428f3fbe0b763cfaf8fabfb1cfffa73b861338f4d8a295573883fdde
+  note: propagated from a moved ground
+- 2026-12-02T02:00:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/harness/confine.py § "main" =sha256:e506052f428f3fbe0b763cfaf8fabfb1cfffa73b861338f4d8a295573883fdde
+  note: main now reads its spec from a file named in argv and removes it, rather than from argv itself; it still turns an Unconfinable into exit 126 before exec and now also refuses with 126 when the spec is unreadable, so the assertion is unaffected
 
 ## References
 
