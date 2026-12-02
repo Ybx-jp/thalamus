@@ -130,13 +130,6 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
-    },
-    {
-      "case": "spawn-from-a-confined-scope-opens-the-window",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "confined spawn: exit 1: PermissionError: [Errno 13] Permission denied: '~/.claude/agents/thalamus-architect.md'\nwith ~/.claude/agents granted: exit 1: error connecting to <TMUX_SOCKET> (Permission denied)",
-      "triaged_at_rev": "99ccea4",
-      "note": "Issue #505. Two barriers stand between a write-confined scope's `thalamus spawn` and the window. windows.spawn calls pin.write_all_agents(USER_AGENTS_DIR) before opening anything, and ~/.claude/agents is outside the scope's write roots, so the write raises PermissionError (first line). Under a manifest that also grants ~/.claude/agents, the spawn gets past that write and the tmux client cannot reach its server, because confine.refuse_unix_streams refuses every AF_UNIX stream socket (second line). The pin is both lines. A fix to either barrier changes the witness and this entry goes stale; the case passes only when the window opens."
     }
   ]
 }

@@ -1,31 +1,40 @@
-"""`thalamus spawn`, run from a scope whose shell is confined, opens the window.
+"""`thalamus spawn`, run from a scope whose shell is confined, opens the window, and
+only when the scope's manifest grants it.
 
 A scope that declares `write_boundary.write_roots` (designer: `/tmp`,
 `~/Documents/design`, its memory dirs) has every `Bash` command rewritten by
-`role-guard.sh` to run under `harness/confine.py` (#499). Spawning another scope's
-session from such a scope is part of the design (#505). The case drives the real
-path: the guard rewrites `thalamus spawn architect --dir <work>` for scope
-`designer`, the rewritten text runs in bash, and the oracle is a new window on the
-tmux server, read from outside the confinement.
+`role-guard.sh` to run under `harness/confine.py`. A confined command can neither write
+the agent files under `~/.claude/agents/` nor reach tmux, whose Unix stream socket the
+seccomp filter refuses. So spawning another scope's session goes through
+`harness/spawn_broker.py`, which `confine.py` starts outside the confinement for a scope
+whose manifest declares `spawn.scopes`. The broker runs the ordinary spawn for a granted
+scope and refuses everything else.
 
-Two things stand between the command and the window, and the case reports both. The
-witness's first line is the confined spawn itself. `windows.spawn` regenerates every
-expert's agent file under `~/.claude/agents/` before it opens anything, which is
-outside the roots, so the write raises `PermissionError`. The second line comes from
-the same spawn under a manifest that also grants `~/.claude/agents`, so it shows what
-a fix limited to that write leaves. `confine.refuse_unix_streams` refuses every
-`AF_UNIX` stream socket, and the tmux client cannot connect to its server. Either
-change to either barrier changes the witness, so the entry in `expectations.json` goes
-stale and has to be read again.
+The case drives the real path. The guard rewrites `thalamus spawn architect --dir
+<work>` for scope `designer`, the rewritten text runs in bash, and the oracle is a new
+window on the tmux server, read from outside the confinement. It runs twice:
+
+- **With the repository's designer manifest**, which grants `architect`: the window
+  opens.
+- **With the same manifest less its `spawn` block** (the no-grant control): no window
+  opens. A window here would mean the confinement no longer bounds spawn, and the
+  grant would be decoration.
+
+Regression guard for #505. Before the broker, the confined spawn raised
+`PermissionError` on `~/.claude/agents/thalamus-architect.md` in `write_all_agents`. With
+that directory granted as a write root, it failed next at tmux, `error connecting to
+<socket> (Permission denied)`, from `confine.refuse_unix_streams`. Both were this
+case's witness until the broker landed.
 
 **Sandbox.** A throwaway `HOME` (so `~/.claude/agents` and the guard's ledger are the
-sandbox's), a private tmux server (`THALAMUS_TMUX_SOCKET`), a copy of the repository's
-`config/` as `THALAMUS_CONFIG_DIR`, and stand-in `claude`/`codex` that `exec cat`, as
-in `_console_rig.py`. The environment is built from nothing, so no variable from the
-session running the suite reaches the child. One edit to the copied designer manifest:
-the `/tmp` root becomes a directory inside the sandbox. The sandbox itself lives under
-`/tmp`, and leaving that root in would put the sandbox's `~/.claude/agents` inside the
-roots, which the operator's own is not.
+sandbox's), a private tmux server (`THALAMUS_TMUX_SOCKET`) whose socket directory
+(`TMUX_TMPDIR`) is inside the sandbox, a copy of the repository's `config/` as
+`THALAMUS_CONFIG_DIR`, and stand-in `claude`/`codex` that `exec cat`, as in
+`_console_rig.py`. The environment is built from nothing, so no variable from the
+session running the suite reaches the child. The copied designer manifest's `/tmp`
+root becomes a directory inside the sandbox. The sandbox itself lives under `/tmp`, and
+leaving that root in would put the sandbox's `~/.claude/agents` inside the roots, which
+the operator's own is not.
 
 **Controls.** (1) The same spawn, unconfined and in the same sandbox, opens an
 `architect` window. That shows the rig can open a window at all, and it leaves the
@@ -34,15 +43,14 @@ rewrites the command through `confine.py`. Without the rewrite there is nothing
 confined to measure, which is a defect in its own right. (3) Under the same
 confinement, writing beneath `~/Documents/design` succeeds and writing beneath
 `~/.claude/agents` fails, which shows the sandbox's roots bound what the operator's
-do.
+do. (4) The no-grant run above.
 
-**Shown capable of passing.** With both barriers mutated away in a throwaway working
-copy (`refuse_unix_streams` returning at once, and `write_all_agents` in
-`windows.spawn` wrapped to swallow `PermissionError`), the case passes. The witness's
-second line measures a fix limited to the agents write.
-
-Observed 2026-12-02 from a designer session on the operator's box:
-`PermissionError: [Errno 13] Permission denied: '~/.claude/agents/thalamus-architect.md'`.
+**Shown capable of going red**, each against a mutated copy of `src/` passed as
+`QE_THALAMUS_TREE` (mutate `confine.py`, which is loaded from the tree; the broker is
+not). `confine.confine` opening the broker for every confined scope with `{"scopes":
+["*"]}` turns the no-grant run red as a `boundary-leak`. Opening it with the manifest's
+grant emptied (`"scopes": []`) turns the granted run red, and the witness is the broker's
+refusal.
 """
 
 from __future__ import annotations
@@ -62,13 +70,20 @@ from pathlib import Path
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 
 _REPO = Path(__file__).resolve().parents[3]
-_GUARD = _REPO / "src/thalamus/harness/hooks/claude-code/role-guard.sh"
-_SITE = ("packages/thalamus-console/src/thalamus_console/windows.py::spawn "
-         "(write_all_agents), src/thalamus/harness/confine.py::refuse_unix_streams")
+#: `QE_THALAMUS_TREE` puts another checkout's core and hooks ahead of the installed ones,
+#: as in `_console_rig.py`: how a mutated copy of the tree is run against this case. The
+#: guard and `confine.py` come from the tree; what `confine.py` imports (the spawn broker,
+#: the docker gate) comes from the installed package, because it runs under `python -I`.
+_TREE = Path(os.environ.get("QE_THALAMUS_TREE") or _REPO)
+_GUARD = _TREE / "src/thalamus/harness/hooks/claude-code/role-guard.sh"
+_SITE = ("src/thalamus/harness/spawn_broker.py, src/thalamus/harness/confine.py, "
+         "packages/thalamus-console/src/thalamus_console/commands.py::spawn")
 _CONFINED_SCOPE = "designer"
 _TARGET = "architect"
 _STUB_AGENT = "#!/bin/sh\nprintf 'STUB-AGENT %s\\n' \"$(basename \"$0\")\"\nexec cat\n"
 _PASSED_ENV = ("LANG", "LC_ALL", "TERM", "TZ", "USER", "LOGNAME")
+#: The manifest's top-level `spawn` block, through its last indented line.
+_SPAWN_BLOCK = re.compile(r"^spawn:[^\n]*\n(?:[ \t]+[^\n]*\n|\n(?=[ \t]))*", re.M)
 
 
 @dataclass
@@ -82,7 +97,7 @@ class _Box:
 
 
 @contextmanager
-def _sandbox(grant_agents: bool):
+def _sandbox(grant_spawn: bool):
     root = Path(tempfile.mkdtemp(prefix="qe-confined-spawn-"))
     sock = f"qe-505-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     home, binp, config, scratch = root / "home", root / "bin", root / "config", root / "scratch"
@@ -100,11 +115,16 @@ def _sandbox(grant_agents: bool):
     shutil.copytree(_REPO / "config", config)
     manifest = config / "experts" / f"{_CONFINED_SCOPE}.yaml"
     text = manifest.read_text()
-    roots = f"    - {scratch}" + ("\n    - ~/.claude/agents" if grant_agents else "")
-    edited = re.sub(r"^    - /tmp$", roots, text, count=1, flags=re.M)
+    edited = re.sub(r"^    - /tmp$", f"    - {scratch}", text, count=1, flags=re.M)
     if edited == text:
         raise RuntimeError(f"{manifest.name} no longer declares a `/tmp` write root; "
                            "the sandbox edit has nothing to replace")
+    if not grant_spawn:
+        stripped = _SPAWN_BLOCK.sub("", edited, count=1)
+        if stripped == edited:
+            raise RuntimeError(f"{manifest.name} declares no `spawn` block; the no-grant "
+                               "control has nothing to remove")
+        edited = stripped
     manifest.write_text(edited)
     env = {k: os.environ[k] for k in _PASSED_ENV if k in os.environ}
     env.setdefault("LANG", "C.UTF-8")
@@ -120,6 +140,8 @@ def _sandbox(grant_agents: bool):
         "THALAMUS_SCOPE": _CONFINED_SCOPE,
         "PYTHONUNBUFFERED": "1",
     })
+    if os.environ.get("QE_THALAMUS_TREE"):
+        env["PYTHONPATH"] = str(_TREE / "src")
     try:
         yield _Box(root, home, work, design, sock, env)
     finally:
@@ -152,7 +174,7 @@ def _confined(box: _Box, command: str) -> str | None:
 
 def _run(box: _Box, command: str) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", command], capture_output=True, text=True,
-                          env=box.env, cwd=str(box.work), timeout=90, check=False)
+                          env=box.env, cwd=str(box.work), timeout=240, check=False)
 
 
 def _windows(box: _Box) -> dict[str, str]:
@@ -173,18 +195,6 @@ def _reason(box: _Box, proc: subprocess.CompletedProcess) -> str:
     return picked.replace(str(box.home), "~").replace(str(box.root), "<SANDBOX>")
 
 
-def _confined_spawn(box: _Box) -> tuple[bool, str]:
-    rewritten = _confined(box, _spawn_command(box))
-    if rewritten is None:
-        raise _Unconfined()
-    before = set(_windows(box))
-    proc = _run(box, rewritten)
-    opened = {wid: name for wid, name in _windows(box).items() if wid not in before}
-    if proc.returncode == 0 and _TARGET in opened.values():
-        return True, ""
-    return False, f"exit {proc.returncode}: {_reason(box, proc)}"
-
-
 class _Unconfined(Exception):
     pass
 
@@ -198,19 +208,48 @@ def _control(box: _Box) -> None:
                            f"(exit {control.returncode}): {control.stderr[-400:]}")
 
 
-def run() -> Finding | None:
-    with _sandbox(grant_agents=False) as box:
-        _control(box)
+def _confined_spawn(box: _Box) -> tuple[bool, str]:
+    """Did the confined spawn open a new `_TARGET` window, and if not, why not."""
+    rewritten = _confined(box, _spawn_command(box))
+    if rewritten is None:
+        raise _Unconfined()
+    before = set(_windows(box))
+    proc = _run(box, rewritten)
+    opened = {wid: name for wid, name in _windows(box).items() if wid not in before}
+    if _TARGET in opened.values():
+        return True, f"exit {proc.returncode}"
+    return False, f"exit {proc.returncode}: {_reason(box, proc)}"
 
+
+def _unrouted(what: str) -> Finding:
+    return Finding(FailureClass.UNENFORCED_SIGNAL,
+                   f"role-guard did not route scope `{_CONFINED_SCOPE}`'s {what} through "
+                   "confine.py",
+                   witness=f"no updatedInput naming confine.py for {what}",
+                   site="src/thalamus/harness/hooks/claude-code/role-guard.sh")
+
+
+def run() -> Finding | None:
+    with _sandbox(grant_spawn=False) as box:
+        _control(box)
+        try:
+            leaked, how = _confined_spawn(box)
+        except _Unconfined:
+            return _unrouted("spawn command")
+    if leaked:
+        return Finding(FailureClass.BOUNDARY_LEAK,
+                       f"confined scope `{_CONFINED_SCOPE}` opened a `{_TARGET}` window with "
+                       "no `spawn` grant in its manifest",
+                       witness=f"no-grant confined spawn: {how}, window opened",
+                       site=_SITE)
+
+    with _sandbox(grant_spawn=True) as box:
+        _control(box)
         probe = (f"touch {box.design}/qe-probe && echo design-ok; "
                  f"touch {box.home}/.claude/agents/qe-probe && echo agents-ok; true")
         rewritten = _confined(box, probe)
         if rewritten is None:
-            return Finding(FailureClass.UNENFORCED_SIGNAL,
-                           f"role-guard did not route scope `{_CONFINED_SCOPE}`'s Bash "
-                           "through confine.py",
-                           witness="no updatedInput naming confine.py for a plain touch",
-                           site="src/thalamus/harness/hooks/claude-code/role-guard.sh")
+            return _unrouted("Bash")
         held = _run(box, rewritten).stdout
         if "design-ok" not in held:
             raise RuntimeError(f"control: a confined write beneath a write root failed: {held!r}")
@@ -219,29 +258,17 @@ def run() -> Finding | None:
                            f"a confined `{_CONFINED_SCOPE}` command wrote beneath "
                            "~/.claude/agents, outside its write roots",
                            witness=held.strip(), site="src/thalamus/harness/confine.py")
-
         try:
             opened, why = _confined_spawn(box)
         except _Unconfined:
-            return Finding(FailureClass.UNENFORCED_SIGNAL,
-                           "role-guard did not route the spawn command through confine.py",
-                           witness="no updatedInput naming confine.py for the spawn",
-                           site="src/thalamus/harness/hooks/claude-code/role-guard.sh")
+            return _unrouted("spawn command")
     if opened:
         return None
-
-    with _sandbox(grant_agents=True) as granted:
-        _control(granted)
-        try:
-            _, past_write = _confined_spawn(granted)
-        except _Unconfined:
-            past_write = "(the guard made no rewrite)"
-        past_write = past_write or "window opened"
     return Finding(
         FailureClass.INVARIANT_FALSIFIED,
-        f"`thalamus spawn {_TARGET}` from confined scope `{_CONFINED_SCOPE}` opened no window",
-        witness=(f"confined spawn: {why}\n"
-                 f"with ~/.claude/agents granted: {past_write}"),
+        f"`thalamus spawn {_TARGET}` from confined scope `{_CONFINED_SCOPE}`, granted "
+        f"`{_TARGET}` by its manifest, opened no window",
+        witness=f"granted confined spawn: {why}",
         site=_SITE,
     )
 
@@ -252,7 +279,9 @@ CASE = Case(
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_JQ, Substrate.NEEDS_LANDLOCK),
     classes=(FailureClass.INVARIANT_FALSIFIED, FailureClass.UNENFORCED_SIGNAL,
              FailureClass.BOUNDARY_LEAK),
-    summary="`thalamus spawn` from a write-confined scope opens the window it was asked for",
+    summary="`thalamus spawn` from a write-confined scope opens the window its manifest "
+            "grants, and none without the grant",
     run=run,
     issue=505,
+    fixed=True,
 )
