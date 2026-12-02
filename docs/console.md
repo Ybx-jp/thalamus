@@ -772,8 +772,21 @@ the browser.<!-- (A0262, cites-as-live) -->
 A write (run now, replay, revert, a label, the auto-apply switch) is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
+A run that committed something says, between its tiles and its findings, where those
+commits went: a sensorium job commits on its own branch, `jobs/<name>`, and merges into
+main from there. The card names the feature rather than the branch (**Library edits can't
+merge by themselves**, **Library additions are waiting**), the files in the way, since
+when, and the branch and commit in a mono line. A branch waiting on edits in progress in
+the checkout of main has **Try merging now**; one that clashes with main has **Send to
+<scope>**, to the scope its job names, and **See both changes ›**, which holds the merge
+command for doing it by hand. Under it, **Other job branches in <repo>** lists the
+repository's other unmerged branches, one line each. A tuned change whose commit is only
+on a job branch opens with **Not live yet** above its replay gate, and its Revert stays
+disabled, saying the commit is only on that branch, until it merges.
+
 The source composes every word the pages show and sends a status as a word and a tone;
-the pages print the word. The paths and shapes a source answers with are in
+the pages print the word, except where a job branch stands: the source sends that as
+facts and flags, and the page words them the one way the jobs pages and the board share. The paths and shapes a source answers with are in
 [console-jobs-source.md](console-jobs-source.md).
 
 ### The board
@@ -824,6 +837,20 @@ itself. A question goes, and a session starts, only when you have just tapped in
 page.<!-- (A0289, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
 window.
+
+Above the widgets, **Job commits not in main yet** lists every job branch main does not
+hold, in every repository a job lands in: the ones that need you first (a clash with main,
+or a branch that has waited longer than its job allows), then the oldest. Each row has its
+feature's heading, one sentence naming the file, a mono line with the repository and since
+when, and at most one push: **Send to <scope>** for a clash, **Try merging now** for a
+waiting branch that needs you. A branch that only waits has a muted rule and no push; it
+merges by itself the next time a job runs in that repository. With none, the widget says
+**Every job's commits are in main** and when it last looked.<!-- (A0293, cites-as-live) -->
+A branch you send becomes the findings widget's card below, changing in place: the scope
+on it, with **Watch the session** and **Stop**; a question only you can answer; then
+merged, with **Undo the merge (N commits)**, which stays on the board for a day. An Undo
+the repository refuses says so on the card, in red, with its reason. The same card is on
+the run page. The widget is not part of the layout and shows under every scope.
 
 A findings widget lists what qe found and reproduced, one card each: the finding in
 plain words, whether qe's test is on master or still in a pull request, and **Send to

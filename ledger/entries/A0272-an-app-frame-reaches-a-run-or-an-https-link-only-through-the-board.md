@@ -43,6 +43,13 @@ none
 - 2026-12-01T19:30:00-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
   note: The session/* cases were added beside app/open, app/run and app/link; those three are unchanged: open still comes only from a tile with a token view, run is a 4-32 hex id, link must be https.
+- 2026-12-01T23:40:29-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "httpsUrl" =sha256:c660e53f5c029165bb93932cc69a4c7a37c631938aa12511e78700133e6cf5db
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-01T23:40:35-08:00 · corroborated · grade: argued · author: main
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "httpsUrl" =sha256:e68a1cbd960eb28773a4ea23f82ab056bd14d85f4286d40304c2f8eff69fcf78
+  note: httpsUrl moved verbatim from board.js to dispatch.js, which the board loads before board.js and the jobs pages share; routeAppMessage in board.js still calls it, so the assertion is unaffected.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

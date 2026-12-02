@@ -115,6 +115,14 @@ renders("ChangeReceipt (J4)", F.changeView(example("ChangeReceipt")), example("C
 const run = example("Run");
 const codeWords = run.findings.items.flatMap((x) => (x.code ? words(x.code) : []));
 renders("Run (J5)", F.runView(run), run, [run.title, ...codeWords, ...words(run.ratings)]);
+{
+  // N11 L1: where the run's commits went sits between the tiles and the findings.
+  const landing = document.createElement("section");
+  const kids = F.runView(run, landing).children;
+  const at = kids.indexOf(landing);
+  check("Run (J5): the job-branch section is after the tiles and before the findings",
+    at > 0 && kids[at - 1].className.includes("j-tiles") && kids[at + 1].className.includes("j-find-head"));
+}
 renders("Repo (J6)", F.repoView(example("Repo"), true), example("Repo"));
 const graph = example("Graph");
 const g = F.graphView(graph);
@@ -181,7 +189,8 @@ check("a number keeps its value and comparison", num.value === example("Eval").v
     Object.keys(body).every((k) => allowed.includes(k)));
 }
 {
-  const C = evaluate(["candModel", "httpsUrl", "tallyView", "owesNotice"].map((n) => extractFunction(n, board)).join("\n"),
+  const C = evaluate([...["candModel", "tallyView", "owesNotice"].map((n) => extractFunction(n, board)),
+    extractFunction("httpsUrl", read("dispatch.js"))].join("\n"),
     ["candModel", "tallyView", "owesNotice"]);
   const ex = example("Candidate");
   const c = C.candModel(ex);

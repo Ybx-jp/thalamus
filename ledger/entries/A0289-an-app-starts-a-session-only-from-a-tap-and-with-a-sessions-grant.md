@@ -36,5 +36,13 @@ none
 
 ## Verdicts
 
+- 2026-12-01T23:40:29-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "userJustActed" =sha256:beea282d498fbfb47a712dfa1a4a87b342486bb73fc1129d43944ccb47ada94a
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-01T23:40:35-08:00 · corroborated · grade: argued · author: main
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "userJustActed" =sha256:beea282d498fbfb47a712dfa1a4a87b342486bb73fc1129d43944ccb47ada94a
+  note: userJustActed moved verbatim from board.js to dispatch.js, which the board loads before board.js; sessionMessage in board.js still reads it before awaiting anything, so the assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live

@@ -19,15 +19,19 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
-  "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
+  "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
-  "sessionItem", "sessionContext", "sessionGranted", "userJustActed", "sessionState", "pointCommands", "consoleLink",
-  "foundModel", "dispatchModel", "dispatchMoving", "foundOrder"];
+  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands",
+  "foundModel", "foundOrder"];
+// The dispatch card's pure parts live in dispatch.js, shared with the jobs pages.
+const DISPATCH_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "dispatchModel", "dispatchMoving"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
+const dispatch = fs.readFileSync(path.join(STATIC, "dispatch.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   extractRegion("const SESSION_ITEMS", "\n\n/**", src),
-  ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
+  ...NAMES.map((n) => extractFunction(n, src)), ...DISPATCH_NAMES.map((n) => extractFunction(n, dispatch)),
+  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...DISPATCH_NAMES]);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };

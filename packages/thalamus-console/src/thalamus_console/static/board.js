@@ -516,14 +516,6 @@ function writeGate(lastMs, nowMs, row, cap, minMs) {
   return { ok: true, bytes };
 }
 
-/** An https URL, or null: the only kind of link an app may ask the host to open. */
-function httpsUrl(v) {
-  if (typeof v !== "string" || v.length > 2048) return null;
-  let u;
-  try { u = new URL(v); } catch (_) { return null; }
-  return u.protocol === "https:" ? u.href : null;
-}
-
 /**
  * What a message from an app frame asks for, or null to drop it. The frame is found by
  * `source` — the window that posted — and by nothing in the body: an app cannot name
@@ -615,16 +607,6 @@ function sessionGranted(appList, app, kind) {
 }
 
 /**
- * Did a person just act on this page or a frame inside it? A click or a key in a frame marks
- * every frame above it as activated (HTML's activation notification), and the mark lasts a few
- * seconds; a message a frame's script sends on its own carries none. So a question is sent,
- * and a session started, only when he has just tapped (contract 4.2).
- */
-function userJustActed(nav) {
-  return !!(nav && nav.userActivation && nav.userActivation.isActive);
-}
-
-/**
  * The sheet's state: the feed's own `state` once there is a feed (contract, change 7), else from
  * find: "none" with no binding, "live" or "waiting" with a window, and without one "starting"
  * for a session this page started less than `startWaitMs` ago, else "ended".
@@ -661,6 +643,7 @@ const S = {
   cands: [],            // GET candidates for the chosen scope: what J5 and J4 draw
   candErr: null,
   undoneHere: new Set(), // candidate ids undone from a J5 card on this page: drawn as J5b
+  undoRefused: new Map(), // candidate id -> the reason an Undo from its J5 card was refused, drawn on the card (N11 L3b)
   closedOpen: new Set(), // changes widget ids whose "+ N closed ›" is open (view only, not saved)
 };
 const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
@@ -698,6 +681,7 @@ async function load() {
   render();
   evalAll();
   loadCandidates();
+  loadLanding();
 }
 
 // The changes retros proposed, for the chosen scope (every scope under "all"). A source
@@ -1531,13 +1515,6 @@ const START_WAIT_MS = 60000;
 const watches = new Map();   // "<kind>:<id>" -> {item, wins, binding, cursor, items, find, started, timer, busy, error}
 const relayed = new Set();   // point item ids already sent to a frame
 
-async function consoleApi(path) { return apiBody(await surfaceFetch("api/" + path)); }
-async function consolePost(path, body) {
-  return apiBody(await surfaceFetch("api/" + path, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
-  }));
-}
-
 function watchFor(item) {
   const key = item.kind + ":" + item.id;
   let w = watches.get(key);
@@ -1689,8 +1666,7 @@ function pointCommands(items, seen) {
   return out;
 }
 
-/** The console's deep link to a session: the roster opens that window (app.js deepLinkTarget). */
-function consoleLink(sessionId) { return "./?session=" + encodeURIComponent(sessionId); }
+
 
 // ------------------------------------------------- what qe found (S3; contract 5)
 //
@@ -1713,7 +1689,6 @@ function consoleLink(sessionId) { return "./?session=" + encodeURIComponent(sess
 // - A tap that the console refuses keeps the card as it was and prints the console's sentence
 //   under it in --danger.
 
-const DISPATCH_POLL_MS = 5000;
 const DISPATCH_IDS_MAX = 20;
 const FOUND = new Map();      // finding id -> {model, dispatch, el, busy, error, picking}
 let dispatchTimer = 0;
@@ -1738,29 +1713,6 @@ function foundModel(x) {
   };
 }
 
-/** A dispatch record as the console composes it (contract 5.1), as the card reads it, or null. */
-function dispatchModel(d) {
-  if (!d || typeof d !== "object" || typeof d.state !== "string") return null;
-  const str = (v) => (v == null ? "" : String(v));
-  const arr = (v) => (Array.isArray(v) ? v : []);
-  // A needs-you answer (`say:<n>`) is side-effecting whether or not the console marks it (5.1).
-  const act = (a) => (a && typeof a.id === "string" && a.label
-    ? { id: a.id, label: str(a.label), side_effect: a.side_effect === true || /^say:/.test(a.id) } : null);
-  const needs = d.needs && typeof d.needs === "object"
-    ? { text: str(d.needs.text), actions: arr(d.needs.actions).map(act).filter(Boolean).slice(0, 2) } : null;
-  return {
-    state: /^[a-z_]{1,20}$/.test(d.state) ? d.state : "unknown",
-    scope: str(d.scope), elapsed: str(d.elapsed), heading: str(d.heading), now: str(d.now),
-    evidence: arr(d.evidence).map(str).filter(Boolean),
-    needs, actions: arr(d.actions).map(act).filter(Boolean),
-    session: d.session && typeof d.session.id === "string" && d.session.id ? d.session.id : null,
-    // The fix's pull request once there is one: done links it ("Merged · not deployed").
-    pr: d.pr && httpsUrl(d.pr.url) ? httpsUrl(d.pr.url) : null,
-    // Where the card stands (see foundOrder): 0 needs you, 1 another dispatch state, null otherwise.
-    rank: Number.isInteger(d.rank) && d.rank >= 0 ? d.rank : null,
-  };
-}
-
 /**
  * The order the cards stand in (designer ruling, 2026-12-01): every card in a dispatch state
  * above every found card, needs you first, so a needs-you card never sits under the "N more"
@@ -1772,9 +1724,6 @@ function foundOrder(cards) {
   const r = (c) => (typeof c.rank === "number" ? c.rank : 2);
   return cards.slice().sort((a, b) => r(a) - r(b) || a.at - b.at);
 }
-
-/** Does the console's watcher move this card on by itself? Then the page asks again soon. */
-function dispatchMoving(d) { return !!d && (d.state === "working" || d.state === "merging"); }
 
 function foundEntry(id) {
   const cur = FOUND.get(id) || { dispatch: null, busy: false, error: null, picking: false, at: 0 };
@@ -1879,26 +1828,11 @@ function paintFound(id) {
       if (cur.picking) kids.push(scopePicker(id));
     }
   } else {
-    const head = [d.heading, d.elapsed && d.state === "working" ? " · " + d.elapsed : ""].join("");
-    const ruled = [h("p.fc-head", head)];
-    if (d.now) ruled.push(h("p.fc-now", "Now: " + d.now));
-    if (d.evidence.length) ruled.push(h("ul.fc-ev", d.evidence.map((x) => h("li", h("span.fc-tick", { "aria-hidden": "true" }, "✓"), x))));
-    if (d.needs && d.needs.text) ruled.push(h("p.fc-needs", d.needs.text));
-    if (d.pr && !acts(d).some((a) => a.id === "see")) {
-      ruled.push(h("p.fc-link", h("a.s-link", { href: d.pr, target: "_blank", rel: "noopener noreferrer" }, "The pull request ›")));
-    }
-    kids.push(h("div.fc-state", ruled));
-    const all = acts(d);
-    if (all.length) {
-      kids.push(h("div.fc-acts", all.map((a, i) => h("button.s-btn.fc-act" + (i === 0 && a.side_effect ? ".primary" : ""),
-        { type: "button", disabled: cur.busy, onclick: () => dispatchAct(id, a) }, a.label))));
-    }
+    kids.push(dispatchState(d), dispatchButtons(d, cur.busy, (a) => dispatchAct(id, a)));
   }
   if (cur.error) kids.push(h("p.fc-err", { role: "status" }, cur.error));
-  el.replaceChildren(...kids);
+  el.replaceChildren(...kids.filter(Boolean));
 }
-
-function acts(d) { return (d.needs ? d.needs.actions : []).concat(d.actions); }
 
 function scopePicker(id) {
   if (!scopeList) {
@@ -1954,28 +1888,6 @@ function dispatchAct(id, a) {
   if (/^say:\d{1,2}$/.test(a.id)) return dispatchPost(id, "board/dispatch/" + enc + "/say", { action: a.id });
 }
 
-function dispatchSheet(label, body, foot) {
-  const before = document.activeElement;
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  const close = () => {
-    root.remove();
-    document.body.classList.remove("f-sheet-open");
-    document.removeEventListener("keydown", onKey);
-    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
-  };
-  const closeBtn = h("button.f-close", { type: "button", onclick: () => close() }, "Close");
-  const grab = h("div.f-grab", { "aria-hidden": "true" });
-  const sheetEl = h("section.f-sheet.fc-sheet", { role: "dialog", "aria-modal": "true", "aria-label": label },
-    grab, h("div.b-psheet-top", h("span.f-meta", label), closeBtn), body, foot || null);
-  const root = h("div.f-sheet-root", h("div.f-scrim", { onclick: close }), sheetEl);
-  sheetSwipe(sheetEl, { grab: () => grab, onClose: close });
-  document.body.appendChild(root);
-  document.body.classList.add("f-sheet-open");
-  document.addEventListener("keydown", onKey);
-  closeBtn.focus({ preventScroll: true });
-  return close;
-}
-
 // The console answers {diff} until the fix has a pull request, then {url} (contract, change 4).
 async function openDiff(id) {
   let got;
@@ -1989,18 +1901,36 @@ async function openDiff(id) {
 
 function openReply(id) {
   const cur = FOUND.get(id);
-  const ta = h("textarea.fc-reply", { rows: "3", maxlength: String(ASK_MAX_CHARS), "aria-label": "Your reply" });
-  const send = h("button.s-btn.primary", { type: "button" }, "Send");
-  const close = dispatchSheet((cur && cur.dispatch && cur.dispatch.heading) || "Reply", h("div.fc-reply-wrap", ta),
-    h("div.fc-reply-foot", send));
-  send.addEventListener("click", async () => {
-    const text = ta.value.trim();
-    if (!text) return ta.focus();
-    close();
-    await dispatchPost(id, "board/dispatch/" + encodeURIComponent(id) + "/say", { action: "reply", text });
-  });
-  ta.focus();
+  replySheet(cur && cur.dispatch && cur.dispatch.heading,
+    (text) => dispatchPost(id, "board/dispatch/" + encodeURIComponent(id) + "/say", { action: "reply", text }));
 }
+
+// ------------------------------- job commits not in main yet (N11 L4, L5)
+//
+// A widget of its own, drawn by dispatch.js above the grid. Decisions N11 leaves to the page,
+// taken here:
+// - It sits outside the saved layout: the jobs source's board/eval has no kind for it, and it
+//   is a fact about every job's branches rather than a binding he pins, so every board shows
+//   it under every scope.
+// - It is read when the board loads and when the page comes back into view; a card the console
+//   is moving is asked again every 5 s, as the findings widget's are.
+// - A source without the landing paths answers 404, and then the widget is not drawn.
+const landingEl = document.getElementById("landing");
+let landingSeq = 0;
+
+async function loadLanding() {
+  if (!landingEl) return;
+  const seq = ++landingSeq;
+  let list = null, err = null, active = {};
+  try { list = await api("landing"); } catch (e) { err = e; }
+  try { active = await consoleApi("board/dispatch?kind=job-branch"); } catch (_) { active = {}; }
+  if (seq !== landingSeq) return;
+  if (err && err.status === 404) { landingEl.hidden = true; return; }
+  landingEl.replaceChildren(landingWidget(list, active, err, Date.now()));
+  landingEl.hidden = false;
+  loadBranchDispatch();
+}
+branchesChanged = () => loadLanding();
 
 // ------------------------------- changes retros proposed (N9 J4, J5; N10 J4a, J4c, J7)
 //
@@ -2167,7 +2097,9 @@ async function decide(c, act, btns) {
     // A changes widget lists it too: ask the source again rather than patch the list.
     for (const w of live()) if (w.kind === "changes") evalWidget(w);
   } catch (e) {
-    toast(e.message);
+    // An Undo the source refused stays on the card, in place (N11 L3b); anything else is a toast.
+    if (act === "undo") { S.undoRefused.set(c.id, e.message || String(e)); renderNotices(); }
+    else toast(e.message);
     btns.forEach((b) => { b.disabled = false; });
   }
 }
@@ -2193,13 +2125,14 @@ function noticeCard(c) {
   const undo = h("button.s-btn.b-notice-btn", { type: "button" }, "Undo");
   const keep = h("button.s-btn.b-notice-btn", { type: "button" }, "Keep it");
   // Equal outline buttons: neither is suggested (N9 §7).
-  undo.addEventListener("click", () => decide(c, "undo", [undo, keep]));
+  undo.addEventListener("click", () => { S.undoRefused.delete(c.id); decide(c, "undo", [undo, keep]); });
   keep.addEventListener("click", () => decide(c, "keep", [undo, keep]));
   return h("section.b-notice",
     h("p.b-notice-t", "Shipped by itself · " + c.jobLabel),
     h("h2.b-notice-h", c.headline),
     c.tally ? h("p.b-notice-b", shippedLine(c.tally)) : null,
     h("div.b-notice-acts", undo, keep),
+    S.undoRefused.has(c.id) ? refusedBlock("Undo didn't run", S.undoRefused.get(c.id)) : null,
     h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c) }, "See the change ›"),
     h("p.b-notice-c", "Undo puts the old setup back from the next run. The test counts it as a change that shipped too early."));
 }
@@ -2919,3 +2852,4 @@ DESKTOP.addEventListener("change", () => {
 
 ensureJobs().then(renderChips);
 load();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadLanding(); });
