@@ -319,9 +319,9 @@ actuate whichever option happened to be highlighted.
 
 **Work folds to a line.** The tool calls between two things you read (prose, your
 turn, a question) are one *run*, and a run of two or more calls is drawn as one line
-that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. At most three
-kinds are named and the rest are `N more`; thinking is listed in the run but not
-counted. While the session works, its trailing run reads `working · …` with a ticking
+that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. Closed, the line
+names at most three kinds and counts the rest as `N more`; open, it names every kind.
+Thinking is listed in the run but not counted. While the session works, its trailing run reads `working · …` with a ticking
 time and a second row naming the call open now, which adds `open 1m 12s` once that
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call

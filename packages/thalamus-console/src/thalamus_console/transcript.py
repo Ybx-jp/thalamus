@@ -104,7 +104,8 @@ KIND_WORDS = {"Read": ("read", "reads"), "Edit": ("edit", "edits"),
               "Grep": ("search", "searches"), "Glob": ("search", "searches"),
               "WebFetch": ("web call", "web calls"), "WebSearch": ("web call", "web calls"),
               "Agent": ("agent", "agents"), "Task": ("agent", "agents")}
-# At most this many kinds are named on a line; the rest are counted as "N more".
+# At most this many kinds are named on a closed line; the rest are counted as "N more".
+# An open line names every kind.
 LINE_KINDS = 3
 
 IMAGE_MARKER = re.compile(r"\s*\[Image #\d+\]")
@@ -481,9 +482,11 @@ class Feed:
     def run_line(self, rid: int) -> dict | None:
         """What a run's line says, composed here so the client only prints it.
 
-        `parts` are (count, word) pairs for at most LINE_KINDS kinds, in the order the
-        kinds first appear; `more` counts the calls of every other kind; `failed`
-        counts calls that ended in an error. `start` is when the thing before the run
+        `all_parts` are (count, word) pairs for every kind, in the order the kinds
+        first appear, which an open line prints; `parts` are the first LINE_KINDS of
+        them and `more` counts the calls of every other kind, which a closed line
+        prints; `failed` counts calls that ended in an error. `start` is when the
+        thing before the run
         was read (the prompt, the prose, the answer), or its first call's start when
         that is unknown; `end` is its last call's end (epoch seconds, None while a call
         is open); `open` is the id of the call open now, if any. Thinking is listed but
@@ -497,16 +500,16 @@ class Feed:
         for it in calls:
             word = kind_word(it["name"])
             counts[word] = counts.get(word, 0) + 1
-        named = list(counts.items())[:LINE_KINDS]
-        parts = [[n, word[1] if n != 1 else word[0]] for word, n in named]
-        more = sum(n for _, n in list(counts.items())[LINE_KINDS:])
+        all_parts = [[n, word[1] if n != 1 else word[0]] for word, n in counts.items()]
+        more = sum(n for n, _ in all_parts[LINE_KINDS:])
         starts = [it["start"] for it in calls if it.get("start") is not None]
         open_ = [it for it in calls if it["status"] == "pending"]
         ends = [it["end"] for it in calls if it.get("end") is not None]
         return {
             "id": rid,
             "calls": len(calls),
-            "parts": parts,
+            "parts": all_parts[:LINE_KINDS],
+            "all_parts": all_parts,
             "more": more,
             "failed": sum(1 for it in calls if it["status"] == "error"),
             "start": run.get("anchor") if run.get("anchor") is not None

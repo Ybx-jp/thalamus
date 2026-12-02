@@ -26,21 +26,28 @@ function callSpan(it, now) {
 }
 
 // The line's words as runs of text with the class each is drawn in. Numbers are ink and
-// words muted; a failure is a word in the danger text colour, never only a dot.
-function lineWords(line) {
+// words muted; a failure is a word in the danger text colour, never only a dot. Closed,
+// the line names the first kinds and counts the rest as "N more"; open, it names every
+// kind, in the same order, and has no "more".
+function lineWords(line, open) {
   const out = [];
   const sep = () => { if (out.length) out.push({ text: " · ", cls: "wl-sep" }); };
+  const all = !!(open && line.all_parts);
   if (line.live) out.push({ text: "working", cls: "wl-working" });
-  for (const [n, word] of line.parts || []) {
+  for (const [n, word] of (all ? line.all_parts : line.parts) || []) {
     sep();
     out.push({ text: String(n), cls: "wl-n" }, { text: ` ${word}`, cls: "wl-w" });
   }
-  if (line.more) { sep(); out.push({ text: String(line.more), cls: "wl-n" }, { text: " more", cls: "wl-w" }); }
+  if (line.more && !all) {
+    sep();
+    out.push({ text: String(line.more), cls: "wl-n" }, { text: " more", cls: "wl-w" });
+  }
   if (line.failed) { sep(); out.push({ text: `${line.failed} failed`, cls: "wl-failed" }); }
   return out;
 }
 
-// The line's words as plain text, for the details sheet's "in a run of …".
+// The line's words as plain text, for the details sheet's "in a run of …": always the
+// closed form, whichever the line is showing.
 function lineText(line) {
   return lineWords({ ...line, live: false }).map((w) => w.text).join("");
 }
@@ -76,29 +83,25 @@ function workLineFor(idx, st, rid) {
     if (st.openRuns.has(rid)) st.openRuns.delete(rid); else st.openRuns.add(rid);
     el.classList.toggle("open", st.openRuns.has(rid));
     head.setAttribute("aria-expanded", String(st.openRuns.has(rid)));
+    // The words follow the state at once: a poll repaints a line only when the
+    // server's line has changed, which a tap does not do.
+    const line = st.runs && st.runs.get(rid);
+    if (line) renderWorkWords(el, line, st.openRuns.has(rid));
   });
   wl = { el, list: el.querySelector(".wl-list"), rid };
   st.runNodes.set(rid, wl);
   return wl;
 }
 
-function renderWorkLine(st, wl) {
-  const line = st.runs && st.runs.get(wl.rid);
-  if (!line) return;
-  // One call is today's row; the line appears from the second, or from the first
-  // while the run is live, so the line that held the place after a prompt fills in
-  // rather than giving way to a row. With no call yet it is bare: no chevron, no count.
-  wl.el.classList.toggle("single", line.calls < 2 && !line.live);
-  wl.el.classList.toggle("bare", line.calls === 0);
-  wl.el.classList.toggle("live", !!line.live);
-  wl.el.classList.toggle("open", !!(st.openRuns && st.openRuns.has(wl.rid)));
-  const words = wl.el.querySelector(".wl-words");
+// The line's words into its head, closed or open. They wrap between counts and never
+// inside one: each count ("3 reads", "1 failed") is a no-wrap group, and the
+// separator's leading space is non-breaking so a wrapped line never starts with "·".
+// An open line names every kind and may run to several lines on a phone.
+function renderWorkWords(el, line, open) {
+  const words = el.querySelector(".wl-words");
   words.textContent = "";
-  // The words wrap between counts and never inside one: each count ("3 reads",
-  // "1 failed") is a no-wrap group, and the separator's leading space is
-  // non-breaking so a wrapped line never starts with "·".
   let group = null;
-  for (const w of lineWords(line)) {
+  for (const w of lineWords(line, open)) {
     const span = document.createElement("span");
     span.className = w.cls;
     if (w.cls === "wl-sep") {
@@ -115,6 +118,20 @@ function renderWorkLine(st, wl) {
     }
     group.appendChild(span);
   }
+}
+
+function renderWorkLine(st, wl) {
+  const line = st.runs && st.runs.get(wl.rid);
+  if (!line) return;
+  // One call is today's row; the line appears from the second, or from the first
+  // while the run is live, so the line that held the place after a prompt fills in
+  // rather than giving way to a row. With no call yet it is bare: no chevron, no count.
+  wl.el.classList.toggle("single", line.calls < 2 && !line.live);
+  wl.el.classList.toggle("bare", line.calls === 0);
+  wl.el.classList.toggle("live", !!line.live);
+  const expanded = !!(st.openRuns && st.openRuns.has(wl.rid));
+  wl.el.classList.toggle("open", expanded);
+  renderWorkWords(wl.el, line, expanded);
   const time = wl.el.querySelector(".wl-time");
   time.dataset.start = line.start != null ? String(line.start) : "";
   time.dataset.end = !line.live && line.end != null ? String(line.end) : "";
