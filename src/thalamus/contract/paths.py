@@ -66,6 +66,12 @@ def config_root() -> Path:
     return Path.home() / ".thalamus" / "config"
 
 
+def credentials_root() -> Path:
+    """Where scope token files live (`Credentials.env` points into it). Hidden from
+    every shell command that runs with credentials declared."""
+    return Path.home() / ".thalamus" / "credentials"
+
+
 def write_spellings(file_path: str) -> tuple[str, ...]:
     """The POSIX spellings a path boundary matches a written file under.
 

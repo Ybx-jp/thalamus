@@ -99,6 +99,28 @@ none
 - 2026-12-01T22:30:02-08:00 · corroborated · grade: argued · author: main
   evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
   note: WriteBoundary gained a deny_repositories field defaulting to False; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:09:44-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:95646f6236406d8384815d944e2a8707a0ca9050065318a227a737548d91f0ed
+  artifact: sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: propagated from a moved ground
+
+- 2026-12-02T00:09:44-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  artifact: sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: propagated from a moved ground
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: ExpertManifest gained a credentials field and lost the shell_confinement method to a module function; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: WriteBoundary lost deny_repositories and denies_command and gained write_roots, applied after allow_globs and deny_globs; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:45:46-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  artifact: sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  note: propagated from a moved ground
+- 2026-12-02T01:30:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  note: ExpertManifest gained a docker field and a validator refusing it without write_roots; model_config still forbids undeclared keys, so the assertion is unaffected
 
 ## References
 

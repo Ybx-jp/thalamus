@@ -2400,13 +2400,23 @@ def _report_expert_boundaries():
         print(f"    reports to {tree.superior(scope)}")
         bound = [origin for origin, _ in inherited_rules(manifest)]
         print(f"    rules      from: {', '.join(bound) if bound else '(none)'}")
-        writes = list(manifest.write_boundary.deny_globs)
-        if manifest.write_boundary.deny_repositories:
-            writes.append("any git work tree, and git's write subcommands")
+        writes = manifest.write_boundary.deny_globs
         print(f"    writes     denied: {', '.join(writes) if writes else '(nothing)'}")
         write_exceptions = manifest.write_boundary.allow_globs
         if write_exceptions:
             print(f"      ...except: {', '.join(write_exceptions)}")
+        roots = manifest.write_boundary.write_roots
+        if roots:
+            print(f"    writes     only beneath: {', '.join(roots)} (shell confined)")
+        creds = manifest.credentials
+        if creds.declared:
+            print(f"    credentials env: {', '.join(creds.env) or '(none)'}; "
+                  f"stripped: {', '.join(creds.strip_env) or '(none)'}; "
+                  f"hidden: {', '.join(creds.hide) or '(none)'}")
+        docker = manifest.docker
+        if docker.declared:
+            print(f"    docker     {', '.join(docker.actions)} on: "
+                  f"{', '.join(docker.containers)} (through the gate)")
         tools = capability.deny_tools
         skills = capability.deny_skills
         allowed = capability.allow_tools
@@ -2417,9 +2427,10 @@ def _report_expert_boundaries():
 
     print("\nBoundaries are enforced by the role-guard PreToolUse hook, which binds "
           "the file-editing tools, `Skill`, `Artifact`, `mcp__penpot__*`, "
-          "`mcp__claude-artifacts__*`, and `Bash` by name when a manifest denies it "
-          "and by git subcommand under `deny_repositories`. "
-          "What a Bash command writes "
+          "`mcp__claude-artifacts__*`, and `Bash` by name when a manifest denies it. "
+          "A scope with `write_roots` or `credentials` has its `Bash` and `Monitor` "
+          "commands run under confinement (harness/confine.py). What an unconfined "
+          "Bash command writes "
           "and `Read` on a SKILL.md are named misses (role-guard.sh). Which of these "
           "binds on which harness is a separate question with a separate record: "
           "`thalamus contract check --capabilities`.")
