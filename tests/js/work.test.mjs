@@ -29,6 +29,24 @@ check("numbers and words are drawn apart",
   live.some((w) => w.cls === "wl-n" && w.text === "1") && live.some((w) => w.cls === "wl-w"));
 check("the rest are counted as N more",
   lineText({ parts: [[1, "read"]], more: 3, failed: 0 }) === "1 read · 3 more");
+const many = { parts: [[9, "commands"], [1, "send message"], [1, "agent"]],
+  all_parts: [[9, "commands"], [1, "send message"], [1, "agent"], [3, "reads"], [2, "penpot"]],
+  more: 5, failed: 2, live: true };
+const wordsOf = (ws) => ws.map((w) => w.text).join("");
+check("closed: three kinds, then N more, then failures",
+  wordsOf(lineWords(many, false)) ===
+    "working · 9 commands · 1 send message · 1 agent · 5 more · 2 failed");
+check("open: every kind in the same order, no more, failures last",
+  wordsOf(lineWords(many, true)) ===
+    "working · 9 commands · 1 send message · 1 agent · 3 reads · 2 penpot · 2 failed");
+check("open draws counts and words apart, with no more term",
+  lineWords(many, true).filter((w) => w.cls === "wl-n").length === 5 &&
+  !lineWords(many, true).some((w) => w.text === " more"));
+check("open without the full list keeps the closed words",
+  lineText({ parts: [[1, "read"]], more: 3, failed: 0 }) ===
+    wordsOf(lineWords({ parts: [[1, "read"]], more: 3, failed: 0 }, true)));
+check("the details sheet's run text is the closed form",
+  lineText(many) === "9 commands · 1 send message · 1 agent · 5 more · 2 failed");
 check("a failure is a word, not only a dot",
   lineWords(done_).some((w) => w.cls === "wl-failed" && w.text === "1 failed"));
 check("status words", callStatusWord({ status: "error" }) === "failed" &&
