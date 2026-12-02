@@ -857,9 +857,9 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
-| `GET dispatch?ids=` | the card text of each dispatched finding, composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, null otherwise); with no `ids`, every finding whose rank is not null |
-| `POST dispatch`, `dispatch/<f>/stop`, `/merge`, `/say` | send a finding, stop it, merge its fix, answer it |
-| `GET dispatch/<f>/diff` | the change as unified diff, or the pull request once there is one |
+| `GET dispatch?ids=&kind=` | the card text of each dispatch of `kind` (`qe-finding`, the default, or `job-branch`), composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, 2 a merged job branch for a day, null otherwise); with no `ids`, every dispatch whose rank is not null |
+| `POST dispatch`, `dispatch/<id>/stop`, `/merge`, `/say`, `/undo` | send an item (`{finding}` for a qe finding, `{kind: "job-branch", id}` for a branch), stop it, merge a qe fix, answer it, undo a merged branch; `kind` rides in the body or the query and is a qe finding when absent |
+| `GET dispatch/<id>/diff` | the change as unified diff, or the pull request once there is one |
 
 The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journal entry;
 `board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
@@ -879,6 +879,21 @@ pushes the branch, opens the pull request, merges it, and is `done` only when Gi
 Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/` and are
 locked, because the prune-merged-worktrees hook removes a clean worktree whose branch is
 already merged, which a fix with no commits yet is.
+
+The same table and the same watcher carry a second kind, a sensorium job branch in conflict
+with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`
+(a qe finding's is `dispatch/<id>.json`). What differs is the `plan` the item's provider gives
+in place of qe's `fix`: `land: branch` and `auto_land: true`, so a resolved branch skips
+`fix_ready` and merges at once. Every git write on the instance's repository is a call to the
+jobs source (`landing/<id>/prepare`, `accept`, `release`); the console keeps the session,
+runs the plan's `checks` in the worktree and compares them with the same checks run on main
+when the dispatch began, passing a failure only where main failed the same way. A resolution
+the source takes in lands as `merging`, then `done` once the commit is on main; a branch
+that waits on the operator's uncommitted edits at that moment is muted, pushes nothing and
+clears by itself. A branch not in conflict is never sent (the source answers 409). Undo
+(`dispatch/<id>/undo`) takes the merge back off main and answers a refusal as data. A
+conflict nobody has sent is pushed once per episode when its job's `landing.escalate` makes
+it a row that needs the operator (`escalate` in the watcher, every minute).
 
 ## Keeping it running
 

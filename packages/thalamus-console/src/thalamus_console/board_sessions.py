@@ -31,14 +31,16 @@ from typing import Any, Callable
 
 BINDING = re.compile(r"^bs-[0-9a-f]{12}$")
 ENTRY_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$")
-KIND_ID = {"journal-entry": ENTRY_ID, "qe-finding": re.compile(r"^[A-Za-z0-9_-]{1,64}$")}
+KIND_ID = {"journal-entry": ENTRY_ID, "qe-finding": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
+           "job-branch": re.compile(r"^[A-Za-z0-9_-]{1,64}$")}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 VIA = re.compile(r"^(board|app:[a-z0-9][a-z0-9-]{0,40})$")
 SCRATCH_ID = re.compile(r"^[0-9a-f]{16}$")
 
 MAX_SAY = 2000
 MAX_EVENT = 4096
-KICKOFF = {"journal-entry": "", "qe-finding": "Begin the board item in your context."}
+KICKOFF = {"journal-entry": "", "qe-finding": "Begin the board item in your context.",
+           "job-branch": "Begin the board item in your context."}
 VIEW_LINE = re.compile(r"\A\[viewing[^\n]*\]\n")
 
 HEADER = """\
@@ -49,6 +51,15 @@ Tools that exist because of this (mcp__thalamus__): {tools}. \
 The operator watches a card or a sheet that these feed; what you say in the conversation is \
 what he reads.
 Never route around a refusal by a hook, a guard or a classifier: stop that step and report it.
+
+"""
+HEADER_RESOLVE = """\
+Conflict resolution: you are in a git worktree on a branch made for this one. Work only here and \
+commit on the branch. Never push, never check out or move the job branch, and never merge into main \
+yourself: when your commit passes the checks the console takes it into the job branch and merges it. \
+Resolve so that both sides' intent survives, and say what you are doing in one sentence with \
+board_note as you go. If resolving needs a fact only the operator knows, or a refusal stops a step, \
+call board_needs_you and stop.
 
 """
 HEADER_FIX = """\
@@ -314,6 +325,8 @@ def make_seed(block: dict, kind: str, extra_tools: bool, role: str = "") -> str:
         head = HEADER_FLIP
     elif kind == "qe-finding":
         head += HEADER_FIX
+    elif kind == "job-branch":
+        head += HEADER_RESOLVE
     declared = block.get("declared")
     tail = ""
     if declared:
@@ -346,7 +359,7 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
         cwd = str(workdir) if workdir else _resolve_dir(host, block)
         binding = "bs-" + secrets.token_hex(6)
         earlier = latest_binding(kind, ident)
-        seed = make_seed(block, kind, kind == "qe-finding", role)
+        seed = make_seed(block, kind, kind in ("qe-finding", "job-branch"), role)
         if earlier:
             seed += f"\n\nAn earlier conversation about this item was session {earlier.get('last_session') or earlier['binding']}.\n"
         seeds = board_dir() / "seeds"

@@ -118,7 +118,8 @@ def test_every_post_has_a_closed_body():
 
 SIDE_EFFECTS = {"labelFinding", "runJob", "replayRun", "setAutoApply", "revertChange", "setNotifications",
                 "saveBoard", "writeApp", "pickPair", "shipCandidate", "dropCandidate", "undoCandidate",
-                "keepCandidate", "submitScratch", "pushDispatch"}
+                "keepCandidate", "submitScratch", "pushDispatch", "mergeLanding", "undoLanding",
+                "prepareLanding", "acceptLanding", "releaseLanding"}
 
 
 def test_every_write_that_starts_real_work_is_marked():

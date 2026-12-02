@@ -20,7 +20,7 @@ SIDE_EFFECTS = (
     ("POST", "/api/board/session"), ("POST", "/api/board/session/<b>/say"),
     ("POST", "/api/board/session/<b>/tool/<name>"), ("POST", "/api/board/dispatch"),
     ("POST", "/api/board/dispatch/<f>/stop"), ("POST", "/api/board/dispatch/<f>/merge"),
-    ("POST", "/api/board/dispatch/<f>/say"),
+    ("POST", "/api/board/dispatch/<f>/say"), ("POST", "/api/board/dispatch/<f>/undo"),
 )
 
 _B = r"(bs-[0-9a-f]{12})"
@@ -34,7 +34,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
     ("GET", re.compile(r"/api/board/dispatch"), "cards"),
     ("POST", re.compile(r"/api/board/dispatch"), "send"),
     ("GET", re.compile(rf"/api/board/dispatch/{_F}/diff"), "diff"),
-    ("POST", re.compile(rf"/api/board/dispatch/{_F}/(stop|merge|say)"), "act"),
+    ("POST", re.compile(rf"/api/board/dispatch/{_F}/(stop|merge|say|undo)"), "act"),
 ]
 
 
@@ -47,6 +47,14 @@ def _item(body: Any) -> tuple[str, str]:
     if not isinstance(it, dict) or not isinstance(it.get("kind"), str) or not isinstance(it.get("id"), str):
         raise Refused(400, "item must be {kind, id}")
     return it["kind"], it["id"]
+
+
+def _kind(q_kind: str, body: Any) -> str:
+    """The dispatch kind a request names, in the query or the body; a qe finding when it names none."""
+    kind = q_kind or (body.get("kind") if isinstance(body, dict) else None) or bd.QE
+    if kind not in bd.KINDS:
+        raise Refused(400, "kind: qe-finding or job-branch")
+    return kind
 
 
 def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[int, Any]:
@@ -65,8 +73,8 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
                 if not isinstance(via, str):
                     raise Refused(400, "bad via")
                 scope = body.get("scope")
-                if kind == "qe-finding":
-                    return 200, bd.send(host, ident, scope if isinstance(scope, str) else None)
+                if kind in bd.KINDS:
+                    return 200, bd.send(host, ident, scope if isinstance(scope, str) else None, kind)
                 return 200, bs.start_item(host, kind, ident, via, scope if isinstance(scope, str) else None)
             if name == "feed":
                 return 200, bs.feed(host, g.group(1), one("after") or "0.0")
@@ -78,22 +86,30 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
                 return 200, {"ok": True, "result": fn(host, b, tname, body)}
             if name == "cards":
                 ids = [i for i in one("ids").split(",") if i]
-                return 200, bd.cards(host, ids) if ids else bd.active(host)
+                kind = _kind(one("kind"), None)
+                return 200, bd.cards(host, ids, kind) if ids else bd.active(host, kind)
             if name == "send":
-                fid = body.get("finding")
+                kind = _kind(one("kind"), body)
+                fid = body.get("finding") if kind == bd.QE else body.get("id")
                 if not isinstance(fid, str):
-                    raise Refused(400, "finding required")
+                    raise Refused(400, "finding required" if kind == bd.QE else "id required")
                 scope = body.get("scope")
-                return 200, bd.send(host, fid, scope if isinstance(scope, str) else None)
+                return 200, bd.send(host, fid, scope if isinstance(scope, str) else None, kind)
             if name == "diff":
-                return 200, bd.diff(host, g.group(1))
+                return 200, bd.diff(host, g.group(1), _kind(one("kind"), None))
             if name == "act":
-                fid, act = g.group(1), g.group(2)
+                fid, act, kind = g.group(1), g.group(2), _kind(one("kind"), body)
                 if act == "stop":
-                    return 200, bd.stop(host, fid)
+                    return 200, bd.stop(host, fid, kind)
+                if act == "undo":
+                    if kind != bd.JB:
+                        raise Refused(409, "only a merged job branch is undone here")
+                    return 200, bd.undo(host, fid)
                 if act == "merge":
+                    if kind != bd.QE:
+                        raise Refused(409, "a job branch merges by itself once it is resolved")
                     return 200, bd.merge(host, fid)
-                return 200, bd.say(host, fid, str(body.get("action") or "reply"), body.get("text"))
+                return 200, bd.say(host, fid, str(body.get("action") or "reply"), body.get("text"), kind)
         return 404, {"error": "not found"}
     except Refused as e:
         return e.status, {"error": e.message}
