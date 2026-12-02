@@ -92,6 +92,13 @@ none
 - 2026-11-24T21:21:34-08:00 · corroborated · grade: argued · author: main
   evidence: code: src/thalamus/contract/manifest.py § "CapabilityBoundary" =sha256:9f9476c55d6fb6c9866beed5e0b8836b050d90e06a36ae322c0695709ae5e5e1
   note: denies_skill also matches the name after a plugin prefix; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-01T22:29:45-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:ab9abc46ee3ae1c2d589ed83b9d32c592c9869853caad6f20d7aa9acac2b1d5b
+  artifact: sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  note: propagated from a moved ground
+- 2026-12-01T22:30:02-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  note: WriteBoundary gained a deny_repositories field defaulting to False; model_config still forbids undeclared keys, so the assertion is unaffected
 
 ## References
 

@@ -351,6 +351,10 @@ def _instance(glob: str) -> str:
     return path if path.startswith("/") else "/" + path
 
 
+#: The command a `deny_repositories` probe sends. It never runs: the guard refuses it.
+_GIT_PROBE = "git commit -m preflight"
+
+
 def forbidden_call(scope: str, base: Path | None = None) -> dict | None:
     """A tool call this scope's boundaries forbid, or None when they forbid nothing.
 
@@ -368,7 +372,9 @@ def forbidden_call(scope: str, base: Path | None = None) -> dict | None:
         path = _instance(glob)
         if manifest.write_boundary.denies(path):
             return {"tool_name": "Write", "tool_input": {"file_path": path}}
-    capability = manifest.effective_capability_boundary
+    if manifest.write_boundary.denies_command(_GIT_PROBE):
+        return {"tool_name": "Bash", "tool_input": {"command": _GIT_PROBE}}
+    capability =manifest.effective_capability_boundary
     for pattern in capability.deny_skills:
         skill = pattern.replace("*", "preflight")
         if capability.denies_skill(skill):

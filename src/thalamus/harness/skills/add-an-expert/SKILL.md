@@ -70,6 +70,12 @@ tmux windows from the console is `docs/console.md`'s, not this skill's.
    Write the denies narrow: a quality-engineering scope denies `*/src/*` and leaves
    the test tree open, because its campaign findings graduate into the green suite.
 
+   `deny_repositories: true` is the other shape, for a scope whose output may include
+   scripts so long as none of it lands in a repository (`designer`): it denies every
+   path inside a git work tree, and Bash commands running a git subcommand that
+   changes a repository (`commit`, `add`, `push`, `checkout`, …). Git reads stay
+   open. A shell redirection into a work tree is not read and still passes.
+
    `allow_globs` is the escape hatch for a scope whose *artifact* is source code —
    a named tree where the file constitutes the deliverable rather than implementing
    it. Entries are checked before `deny_globs`, so they exempt a path the denies
