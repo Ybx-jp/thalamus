@@ -6782,6 +6782,10 @@
       "type": "string",
       "minLength": 1,
       "description": "changes: the scope whose changes it lists; never all."
+     },
+     "assignment": {
+      "type": "string",
+      "description": "A finding widget: the qe assignment whose findings it lists; absent lists every assignment."
      }
     },
     "required": [],
@@ -6808,7 +6812,8 @@
        "note",
        "app",
        "pair",
-       "changes"
+       "changes",
+       "finding"
       ]
      },
      "title": {
@@ -7570,6 +7575,132 @@
        "hidden"
       ],
       "description": "hidden: the widget's source does not belong to the chosen scope, so the board leaves it out"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "finding: the found state of each finding that can be sent to a scope. Later states come from the console's /api/board/dispatch.",
+      "properties": {
+       "cards": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "item": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "kind": {
+             "const": "qe-finding"
+            },
+            "id": {
+             "type": "string",
+             "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ]
+          },
+          "kind_label": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "repo": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "title": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "plain": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "repro": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "sendable": {
+           "type": "boolean",
+           "description": "False: qe has no test for it yet, or the assignment says nothing about how to fix; the card offers no Send."
+          },
+          "owner": {
+           "anyOf": [
+            {
+             "type": "object",
+             "additionalProperties": false,
+             "properties": {
+              "scope": {
+               "type": "string"
+              },
+              "reason": {
+               "type": "string",
+               "description": "Display text the source composed for this place. Printed as text."
+              }
+             },
+             "required": [
+              "scope",
+              "reason"
+             ]
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "The proposed owner, or null: the card then shows Send to... with the scope list."
+          },
+          "pr": {
+           "anyOf": [
+            {
+             "type": "object",
+             "additionalProperties": false,
+             "properties": {
+              "url": {
+               "type": "string"
+              },
+              "state": {
+               "enum": [
+                "OPEN",
+                "MERGED"
+               ]
+              }
+             },
+             "required": [
+              "url",
+              "state"
+             ]
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "item",
+          "kind_label",
+          "repo",
+          "title",
+          "plain",
+          "repro",
+          "sendable",
+          "owner",
+          "pr"
+         ]
+        }
+       },
+       "widget": {
+        "const": "finding-v1"
+       }
+      },
+      "required": [
+       "cards",
+       "widget"
+      ]
      }
     ],
     "description": "What a widget shows, composed.",
