@@ -826,8 +826,10 @@ page.<!-- (A0289, cites-as-live) -->
 window.
 
 A findings widget lists what qe found and reproduced, one card each: the finding in
-plain words, whether qe's test is on master or still in a pull request, and **Send to
-<scope>** with the reason that scope owns it (**Someone else ›** picks another). After
+one plain sentence, whether qe's test is on master or still in a pull request, and **Send
+to <scope>** with the reason that scope owns it (**Someone else ›** picks another). When
+the source has more to say than that sentence, **Read more** opens the rest under it and
+**Show less** folds it again.<!-- (A0294, cites-as-live) --> After
 Send the card changes in place: the scope at work and what it is doing now, with **Watch
 the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
 **Merge** and **See the change**; or **<scope> needs you** with the decision that is
