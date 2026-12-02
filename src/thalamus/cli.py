@@ -2417,6 +2417,10 @@ def _report_expert_boundaries():
         if docker.declared:
             print(f"    docker     {', '.join(docker.actions)} on: "
                   f"{', '.join(docker.containers)} (through the gate)")
+        spawn = manifest.spawn
+        if spawn.declared:
+            print(f"    spawn      sessions for: {', '.join(spawn.scopes)} "
+                  "(through the broker)")
         tools = capability.deny_tools
         skills = capability.deny_skills
         allowed = capability.allow_tools

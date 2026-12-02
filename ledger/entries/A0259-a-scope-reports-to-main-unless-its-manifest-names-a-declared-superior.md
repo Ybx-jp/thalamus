@@ -58,6 +58,14 @@ none
 - 2026-12-02T01:30:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
   note: ExpertManifest gained a docker field and a validator refusing it without write_roots; reports_to and its default are unchanged, so the assertion is unaffected
+- 2026-12-02T12:11:04-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  artifact: sha256:f23a39dc078ffa6a1a7521c065d682726d15b6ea28ff54711ace00e123c4e816
+  note: propagated from a moved ground
+
+- 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:f23a39dc078ffa6a1a7521c065d682726d15b6ea28ff54711ace00e123c4e816
+  note: ExpertManifest gained a spawn field and a validator; reports_to and its chain check are unchanged, so the assertion is unaffected
 
 ## References
 

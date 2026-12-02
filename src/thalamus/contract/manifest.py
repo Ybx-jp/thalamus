@@ -279,6 +279,31 @@ class DockerAccess(BaseModel):
         return bool(self.containers)
 
 
+class SpawnAccess(BaseModel):
+    """The scopes a write-confined scope's shell may open a session for, with
+    `thalamus spawn`.
+
+    Spawning writes the derived agent files under `~/.claude/agents/` and opens a tmux
+    window, and a confined command can do neither: the directory is outside its write
+    roots and the Unix socket tmux listens on is refused. So `harness/confine.py`
+    starts `harness/spawn_broker.py` for each command of a scope that declares this,
+    and `thalamus spawn` hands it the request. The broker runs the ordinary spawn,
+    outside the confinement, for a scope matching one of `scopes` and refuses
+    everything else; the confined command gets no other tmux or filesystem reach.
+    The window it opens runs under that scope's own boundary.
+
+    Only meaningful under `write_boundary.write_roots`: an unconfined shell spawns
+    directly, so a manifest that declares this without the roots is refused.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    scopes: list[str] = Field(default_factory=list)
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.scopes)
+
+
 class CapabilityBoundary(BaseModel):
     """Tools and named skills a scope's sessions may not invoke.
 
@@ -465,6 +490,11 @@ class ExpertManifest(BaseModel):
         default_factory=DockerAccess,
         description="Containers this scope's confined shell may reach through the "
         "docker gate, and the actions granted on them. Absent means none.",
+    )
+    spawn: SpawnAccess = Field(
+        default_factory=SpawnAccess,
+        description="Scopes this scope's confined shell may open a session for with "
+        "`thalamus spawn`, through the spawn broker. Absent means none.",
     )
     cost: str = Field(
         INHERIT,
@@ -683,6 +713,14 @@ class ExpertManifest(BaseModel):
                 "write_boundary.write_roots, or drop `docker`")
         return self
 
+    @model_validator(mode="after")
+    def _spawn_needs_confinement(self) -> ExpertManifest:
+        if self.spawn.declared and not self.write_boundary.write_roots:
+            raise ValueError(
+                "spawn access is granted to a confined shell only: declare "
+                "write_boundary.write_roots, or drop `spawn`")
+        return self
+
 
 def shell_confinement(manifest: ExpertManifest) -> dict | None:
     """What `harness/confine.py` applies to a scope's shell commands, or None when the
@@ -705,6 +743,7 @@ def shell_confinement(manifest: ExpertManifest) -> dict | None:
         "env": {name: os.path.expanduser(path) for name, path in creds.env.items()},
         "strip_env": list(creds.strip_env),
         "docker": manifest.docker.model_dump() if manifest.docker.declared else None,
+        "spawn": manifest.spawn.model_dump() if manifest.spawn.declared else None,
     }
 
 
