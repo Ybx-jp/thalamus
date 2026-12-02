@@ -142,8 +142,8 @@ A sensorium job commits onto `jobs/<name>` and merges into main from there. Wher
 is read from the refs on every request, never from a run's record: `GET landing` lists every
 branch main does not hold per repository (state, files, commits ahead, the oldest unmerged
 commit's date, `needs_you` from the job's `landing.escalate`, the run that last reported it),
-`GET landing/<id>` one branch and, with `?sha=`, whether that commit is live and what Undo of it
-takes back, and a run's `landing` and a change's `live` say the same about their commits.
+`GET landing/<id>` one branch (`GET landing/<id>/diff`: for a branch in conflict, what main and the branch each changed in the files both change) and, with `?sha=`, whether that commit is live and what Undo of it
+takes back, and a run's `landing`, a change's `live` and `landing` and a candidate's `commit` say the same about their commits. A row also names the next scheduled run of any job that commits in its repository (`next_try_ms`) and, on the tune and A/B branches, the jobs being tuned (`tuned`); a repository lists its `total` of job branches.
 `POST landing/<id>/merge` is Try merging now and `POST landing/<id>/undo` takes a commit on
 main back; a conflict and a refusal are answered as data. `prepare`, `accept` and `release`
 are the console's calls for a Claude resolution: `accept` takes the resolved commit into the job

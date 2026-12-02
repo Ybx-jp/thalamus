@@ -975,7 +975,7 @@ def _card_branch(host: Host, rec: dict, out: dict) -> dict:
     elif s == "merging":
         files = ", ".join(wait.get("files") or [])
         out.update(heading="Resolved · merging" if not wait else f"Resolved · waiting for your edits to {files or 'the checkout'}",
-                   tone="muted" if wait else None, now="")
+                   tone="muted" if wait else None, now="", evidence=[])
         out["actions"] = [{"id": "merge_now", "label": "Try merging now", "side_effect": True}] if wait else []
         out["actions"] += [{"id": "stop", "label": "Stop", "side_effect": True}]
     elif s == "done":

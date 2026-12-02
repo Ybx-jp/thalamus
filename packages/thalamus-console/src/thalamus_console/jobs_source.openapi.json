@@ -594,7 +594,8 @@
           "available": true,
           "reason": null
          },
-         "live": true
+         "live": true,
+         "landing": null
         }
        }
       }
@@ -2734,7 +2735,8 @@
            "auto_apply_note": null,
            "route": "test",
            "held": null,
-           "closed": null
+           "closed": null,
+           "commit": null
           }
          ]
         }
@@ -2825,7 +2827,8 @@
          "auto_apply_note": null,
          "route": "test",
          "held": null,
-         "closed": null
+         "closed": null,
+         "commit": null
         }
        }
       }
@@ -2945,7 +2948,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Shipped"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3083,7 +3087,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Dropped"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3221,7 +3226,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Undone"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3359,7 +3365,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Shipped by itself"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3956,9 +3963,13 @@
               "job": "career-library-refine",
               "started_ms": 1796073000000,
               "sha": "a91e0d2"
-             }
+             },
+             "next_try_ms": 1796774400000,
+             "tuned": []
             }
-           ]
+           ],
+           "total": 4,
+           "next_try_ms": 1796774400000
           }
          ]
         }
@@ -4039,7 +4050,9 @@
           "job": "career-library-refine",
           "started_ms": 1796073000000,
           "sha": "a91e0d2"
-         }
+         },
+         "next_try_ms": 1796774400000,
+         "tuned": []
         }
        }
       }
@@ -4154,7 +4167,9 @@
            "job": "career-library-refine",
            "started_ms": 1796073000000,
            "sha": "a91e0d2"
-          }
+          },
+          "next_try_ms": 1796774400000,
+          "tuned": []
          }
         }
        }
@@ -4551,6 +4566,83 @@
      }
     },
     "x-side-effect": true
+   }
+  },
+  "/landing/{id}/diff": {
+   "get": {
+    "operationId": "getLandingDiff",
+    "summary": "What a branch that has not been sent changes against main, both sides, for the files in conflict",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LandingDiff"
+        },
+        "example": {
+         "id": "resume-workbench--career-library-refine",
+         "branch": "jobs/career-library-refine",
+         "state": "conflict",
+         "files": [
+          {
+           "path": "experience-library.md",
+           "main": {
+            "path": "experience-library.md",
+            "added": 1,
+            "removed": 1,
+            "truncated": false,
+            "lines": [
+             {
+              "op": "-",
+              "text": "- Python"
+             },
+             {
+              "op": "+",
+              "text": "- Python, Rust"
+             }
+            ]
+           },
+           "branch": {
+            "path": "experience-library.md",
+            "added": 1,
+            "removed": 0,
+            "truncated": false,
+            "lines": [
+             {
+              "op": "+",
+              "text": "### P5-D. Memory served to scheduled runs"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
    }
   }
  },
@@ -6015,6 +6107,13 @@
      "live": {
       "type": "boolean",
       "description": "The commit is in main. While it is only on a job branch the page says `not live yet` and Revert is disabled."
+     },
+     "landing": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The landing id of the job branch the commit was made on, for `landing/<id>`; null when it was not made on one."
      }
     },
     "required": [
@@ -6027,7 +6126,8 @@
      "auto_apply",
      "auto_apply_job",
      "revert",
-     "live"
+     "live",
+     "landing"
     ],
     "description": "J4.",
     "examples": [
@@ -6091,7 +6191,8 @@
        "available": true,
        "reason": null
       },
-      "live": true
+      "live": true,
+      "landing": null
      }
     ]
    },
@@ -10197,6 +10298,37 @@
        }
       ],
       "description": "When it closed and how, in the designer's words; null while open."
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The commit a shipped change made. A ship by itself lands on a job branch first: while `live` is false the page says not live yet and Undo is disabled.",
+        "properties": {
+         "sha": {
+          "type": "string"
+         },
+         "live": {
+          "type": "boolean"
+         },
+         "landing": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "sha",
+         "live",
+         "landing"
+        ]
+       }
+      ]
      }
     },
     "required": [
@@ -10218,7 +10350,8 @@
      "auto_apply_note",
      "route",
      "held",
-     "closed"
+     "closed",
+     "commit"
     ],
     "examples": [
      {
@@ -10269,7 +10402,8 @@
       "auto_apply_note": null,
       "route": "test",
       "held": null,
-      "closed": null
+      "closed": null,
+      "commit": null
      }
     ]
    },
@@ -10766,6 +10900,31 @@
        "on_main",
        "undo"
       ]
+     },
+     "next_try_ms": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "The soonest scheduled run, in ms, of any job that commits in this repository (from the timers); null when none is scheduled."
+     },
+     "tuned": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "On jobs/tune and jobs/ab-review: the jobs whose prompt or knobs the pending commits change; empty for any other branch."
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "On a branch a run's open_branch merged (a run's `others`, state merged): the head main took in."
+     },
+     "commits": {
+      "type": "integer",
+      "description": "On such a branch: how many commits went in."
      }
     },
     "required": [
@@ -10786,7 +10945,9 @@
      "can_send",
      "can_merge",
      "escalate",
-     "reported_by"
+     "reported_by",
+     "next_try_ms",
+     "tuned"
     ],
     "description": "One job branch as the refs say it stands now.",
     "examples": [
@@ -10822,7 +10983,9 @@
        "job": "career-library-refine",
        "started_ms": 1796073000000,
        "sha": "a91e0d2"
-      }
+      },
+      "next_try_ms": 1796774400000,
+      "tuned": []
      }
     ]
    },
@@ -10856,13 +11019,25 @@
          "items": {
           "$ref": "#/components/schemas/LandingBranch"
          }
+        },
+        "total": {
+         "type": "integer",
+         "description": "Every job branch of the repository, merged ones included."
+        },
+        "next_try_ms": {
+         "type": [
+          "integer",
+          "null"
+         ]
         }
        },
        "required": [
         "id",
         "name",
         "path",
-        "branches"
+        "branches",
+        "total",
+        "next_try_ms"
        ]
       }
      }
@@ -10915,9 +11090,13 @@
            "job": "career-library-refine",
            "started_ms": 1796073000000,
            "sha": "a91e0d2"
-          }
+          },
+          "next_try_ms": 1796774400000,
+          "tuned": []
          }
-        ]
+        ],
+        "total": 4,
+        "next_try_ms": 1796774400000
        }
       ]
      }
@@ -10958,6 +11137,10 @@
      },
      "at_run": {
       "const": true
+     },
+     "commits": {
+      "type": "integer",
+      "description": "On `merged`: the commits of the branch that main took in."
      }
     },
     "required": [
@@ -11065,6 +11248,105 @@
       "reason": null,
       "recorded": "waiting",
       "others": []
+     }
+    ]
+   },
+   "LandingDiffSide": {
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "$ref": "#/components/schemas/File"
+     }
+    ]
+   },
+   "LandingDiff": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A branch against main, file by file, for the files both change: `main` is what main changed since they diverged and `branch` what the branch changed. Empty for a branch that does not conflict.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "branch": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "merged",
+       "waiting",
+       "conflict"
+      ]
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "main": {
+         "$ref": "#/components/schemas/LandingDiffSide"
+        },
+        "branch": {
+         "$ref": "#/components/schemas/LandingDiffSide"
+        }
+       },
+       "required": [
+        "path",
+        "main",
+        "branch"
+       ]
+      }
+     }
+    },
+    "required": [
+     "id",
+     "branch",
+     "state",
+     "files"
+    ],
+    "examples": [
+     {
+      "id": "resume-workbench--career-library-refine",
+      "branch": "jobs/career-library-refine",
+      "state": "conflict",
+      "files": [
+       {
+        "path": "experience-library.md",
+        "main": {
+         "path": "experience-library.md",
+         "added": 1,
+         "removed": 1,
+         "truncated": false,
+         "lines": [
+          {
+           "op": "-",
+           "text": "- Python"
+          },
+          {
+           "op": "+",
+           "text": "- Python, Rust"
+          }
+         ]
+        },
+        "branch": {
+         "path": "experience-library.md",
+         "added": 1,
+         "removed": 0,
+         "truncated": false,
+         "lines": [
+          {
+           "op": "+",
+           "text": "### P5-D. Memory served to scheduled runs"
+          }
+         ]
+        }
+       }
+      ]
      }
     ]
    }
