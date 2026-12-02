@@ -48,6 +48,8 @@ const KINDS = [
   // N9 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
   { kind: "pair", label: "Pair", phone: "two runs of one job, to judge", desk: "two runs of one job, judged side by side" },
   { kind: "changes", label: "Changes", phone: "a scope's changes being tested", desk: "the changes a scope's retro proposed, being tested" },
+  // S3 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
+  { kind: "finding", label: "Findings", phone: "what qe found, to send to a scope", desk: "what qe found, sent to a scope to fix" },
 ];
 
 // A new widget's size, in desktop cells. Chosen so each kind's comp content fits
@@ -55,7 +57,7 @@ const KINDS = [
 // table, inbox and controls at h3, and the app tile needs C1's ~260 px.
 const DEFAULT_SIZE = {
   number: [1, 2], series: [2, 2], table: [2, 3], tail: [1, 3],
-  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3],
+  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3], finding: [2, 3],
 };
 
 // B3 designs the Number editor only. Every other kind gets the same form pattern —
@@ -76,6 +78,8 @@ const KIND_FIELDS = {
   pair: ["title"],
   // A changes widget lists one scope's (N10 §1); the source refuses one without a scope.
   changes: ["title", "scope"],
+  // A findings widget binds nothing: the source serves qe's open findings, as it serves pairs.
+  finding: ["title"],
 };
 // Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20).
 const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20] };
@@ -86,7 +90,8 @@ const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
 const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // A new widget's title where the designer named one (N5: the inbox is "Rate what jobs
 // found"); every other kind starts untitled and prints its kind until he names it.
-const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested" };
+const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested",
+                        finding: "What qe found" };
 // How many findings an inbox shows once "N more to rate ›" is tapped: the source's cap.
 const INBOX_OPEN_LIMIT = 20;
 // The pair card's version, sent with every pick (N9 §9). A change to what the card shows
@@ -333,6 +338,11 @@ function evalModel(kind, r) {
     case "changes":
       return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
         candidates: arr(res.candidates).map(candModel).filter(Boolean) });
+    case "finding":
+      // The source's cards are the found state (contract, change 10); `widget` is the card's
+      // version, the edit-mode footer as a pair's is.
+      return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
+        items: arr(res.cards).map(foundModel).filter(Boolean) });
     default:
       return Object.assign(base, { unknown: true });
   }
@@ -553,8 +563,75 @@ function routeAppMessage(registry, source, data) {
       // than a full one (Q3's "Nothing held back" is two lines).
       return { entry, act: "resize", height: Math.min(640, Math.max(40, Math.round(px))) };
     }
+    // A board item's session (the board-and-Claude contract, 4.2). Only the full page may
+    // talk about one, never a tile; the item is checked for shape here and the app's grant
+    // for its kind by the caller, and the console's source checks both again.
+    case "session/watch":
+    case "session/unwatch":
+    case "session/console":
+    case "session/ask": {
+      if (entry.mode !== "full") return null;
+      const item = sessionItem(data.item);
+      if (!item) return null;
+      const act = "session-" + data.thalamus.slice("session/".length);
+      if (act !== "session-ask") return { entry, act, item };
+      const text = typeof data.text === "string" ? data.text.trim() : "";
+      if (!text || text.length > ASK_MAX_CHARS) return null;
+      return { entry, act, item, text, context: sessionContext(data.context) };
+    }
     default: return null;
   }
+}
+
+// The kinds of board item a session can be started for, and the shape of each id, matched
+// whole so neither can carry a path (contract 1; a qe finding's id is qe_findings.id, 12 hex).
+const SESSION_ITEMS = { "journal-entry": /^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$/, "qe-finding": /^[0-9a-f]{12}$/ };
+const ASK_MAX_CHARS = 2000;
+const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** {kind, id} when the item is a kind the board knows and its id has that kind's shape, else null. */
+function sessionItem(v) {
+  if (!v || typeof v !== "object" || typeof v.kind !== "string") return null;
+  const re = Object.prototype.hasOwnProperty.call(SESSION_ITEMS, v.kind) ? SESSION_ITEMS[v.kind] : null;
+  return re && typeof v.id === "string" && re.test(v.id) ? { kind: v.kind, id: v.id } : null;
+}
+
+/** What he was looking at when he asked: declared ids only, never a selector or a value. */
+function sessionContext(v) {
+  if (!v || typeof v !== "object") return null;
+  const out = {};
+  if (typeof v.view === "string" && POINT_ID.test(v.view)) out.view = v.view;
+  if (typeof v.mark === "string" && POINT_ID.test(v.mark)) out.mark = v.mark;
+  return Object.keys(out).length ? out : null;
+}
+
+/** Does `app` hold the `sessions` grant for `kind` (contract 4.7)? No grant, no session. */
+function sessionGranted(appList, app, kind) {
+  const a = (Array.isArray(appList) ? appList : []).find((x) => x && x.id === app);
+  const kinds = a && a.grant && Array.isArray(a.grant.sessions) ? a.grant.sessions : [];
+  return kinds.indexOf(kind) >= 0;
+}
+
+/**
+ * Did a person just act on this page or a frame inside it? A click or a key in a frame marks
+ * every frame above it as activated (HTML's activation notification), and the mark lasts a few
+ * seconds; a message a frame's script sends on its own carries none. So a question is sent,
+ * and a session started, only when he has just tapped (contract 4.2).
+ */
+function userJustActed(nav) {
+  return !!(nav && nav.userActivation && nav.userActivation.isActive);
+}
+
+/**
+ * The sheet's state: the feed's own `state` once there is a feed (contract, change 7), else from
+ * find: "none" with no binding, "live" or "waiting" with a window, and without one "starting"
+ * for a session this page started less than `startWaitMs` ago, else "ended".
+ */
+function sessionState(find, feedState, startedMs, nowMs, startWaitMs) {
+  if (!find || !find.binding) return "none";
+  if (["starting", "live", "waiting", "ended"].indexOf(feedState) >= 0) return feedState;
+  if (find.live) return find.waiting ? "waiting" : "live";
+  return startedMs != null && nowMs - startedMs < startWaitMs ? "starting" : "ended";
 }
 
 // ---------------------------------------------------------------- page state
@@ -925,6 +1002,7 @@ function cardBody(w, m) {
     case "app": return appTile(w, m);
     case "pair": return pairBody(w, m);
     case "changes": return changesBody(w, m);
+    case "finding": return findingsBody(w, m);
     default: return null;
   }
 }
@@ -1424,8 +1502,445 @@ window.addEventListener("message", async (ev) => {
     } catch (e) {
       post(win, { thalamus: "app/written", id: r.id, ok: false, error: e.message });
     }
+    return;
   }
+  if (r.act.startsWith("session-")) return sessionMessage(win, r);
 });
+
+// ------------------------------------------- a board item's session (contract 2-4)
+//
+// An app's full page asks about the session for one of its items; this page asks the
+// console, and relays what it learns back to that frame. A frame never calls the console.
+//
+// Decisions the contract leaves to the page, taken here:
+// - The sheet's states (none, starting, live, waiting, ended) come from find; "starting" is a
+//   session this page started in the last minute that has no window yet (sessionState).
+// - A refusal reaches the frame as `session/state` with `error`, the console's own sentence,
+//   so the sheet can say why a question did not go.
+// - A point command is relayed once per item id for the life of the page, so reopening the
+//   sheet over an old conversation does not replay what the session pointed at then.
+
+const SHEET_POLL_MS = 1500;
+const START_WAIT_MS = 60000;
+const watches = new Map();   // "<kind>:<id>" -> {item, wins, binding, cursor, items, find, started, timer, busy, error}
+const relayed = new Set();   // point item ids already sent to a frame
+
+async function consoleApi(path) { return apiBody(await surfaceFetch("api/" + path)); }
+async function consolePost(path, body) {
+  return apiBody(await surfaceFetch("api/" + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
+  }));
+}
+
+function watchFor(item) {
+  const key = item.kind + ":" + item.id;
+  let w = watches.get(key);
+  if (!w) {
+    w = { key, item, wins: new Set(), binding: null, cursor: null, items: [], find: null, started: null, timer: 0,
+          busy: false, error: null };
+    watches.set(key, w);
+  }
+  return w;
+}
+
+function stateMsg(w) {
+  const f = w.find || {};
+  const fd = w.feed || {};
+  const msg = { thalamus: "session/state", item: w.item, state: sessionState(f, fd.state, w.started, Date.now(), START_WAIT_MS),
+                scope: fd.scope || f.scope || null, working: (fd.working != null ? fd.working : f.working) === true };
+  if (w.error) msg.error = w.error;
+  return msg;
+}
+
+function tellWatchers(w, msg) { for (const win of w.wins) post(win, msg); }
+
+async function sessionMessage(win, r) {
+  const app = r.entry.app;
+  // Read before anything is awaited: the mark a tap leaves lasts a few seconds.
+  const acted = userJustActed(navigator);
+  await ensureApps();
+  if (!sessionGranted(S.apps, app, r.item.kind)) {
+    if (r.act !== "session-unwatch") {
+      post(win, { thalamus: "session/state", item: r.item, state: "none", scope: null, working: false,
+                  error: "This page has no grant to start a session; its sessions grant is waiting for approval." });
+    }
+    return;
+  }
+  const w = watchFor(r.item);
+  if (r.act === "session-watch") {
+    w.wins.add(win);
+    post(win, { thalamus: "session/items", item: w.item, items: w.items, reset: true });
+    if (w.find) post(win, stateMsg(w));
+    return pollWatch(w);
+  }
+  if (r.act === "session-unwatch") {
+    w.wins.delete(win);
+    if (!w.wins.size) { clearTimeout(w.timer); watches.delete(w.key); }
+    return;
+  }
+  if (r.act === "session-console") {
+    if (w.find && w.find.live && w.find.session_id) location.href = consoleLink(w.find.session_id);
+    return;
+  }
+  // session-ask: only from a tap, never from a frame's script alone (userJustActed).
+  if (!acted) {
+    post(win, Object.assign(stateMsg(w), { error: "Not sent: a question goes only when you tap Send." }));
+    return;
+  }
+  w.wins.add(win);
+  w.error = null;
+  try {
+    if (!w.find || !w.find.live) {
+      const st = await consolePost("board/session", { item: r.item, via: "app:" + app });
+      w.binding = st.binding || w.binding;
+      w.started = Date.now();
+      tellWatchers(w, stateMsg(w));
+      await untilLive(w);
+    }
+    const body = { text: r.text };
+    if (r.context) body.context = r.context;
+    await consolePost("board/session/" + encodeURIComponent(w.binding) + "/say", body);
+  } catch (e) {
+    w.error = e.message || String(e);
+  }
+  tellWatchers(w, stateMsg(w));
+  pollWatch(w);
+}
+
+// A session that was just started has no window for a few seconds (contract 2, step 9).
+async function untilLive(w) {
+  const until = Date.now() + START_WAIT_MS;
+  while (Date.now() < until) {
+    await refreshFind(w);
+    if (w.find && w.find.live) return;
+    tellWatchers(w, stateMsg(w));
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  throw new Error("The session did not start within a minute; it may be waiting in the console.");
+}
+
+async function refreshFind(w) {
+  const f = await consoleApi("board/session?kind=" + encodeURIComponent(w.item.kind) + "&id=" + encodeURIComponent(w.item.id));
+  if (f.binding && f.binding !== w.binding) {
+    // A new session on this item: its conversation starts over.
+    w.binding = f.binding;
+    w.cursor = null;
+    w.feed = null;
+    w.items = [];
+    tellWatchers(w, { thalamus: "session/items", item: w.item, items: [], reset: true });
+  }
+  w.find = f;
+}
+
+// Single-flight, and only while some frame is watching (contract 3: every 1.5 s while a sheet
+// is open, never otherwise).
+async function pollWatch(w) {
+  clearTimeout(w.timer);
+  for (const win of w.wins) if (!apps.has(win)) w.wins.delete(win);
+  if (!w.wins.size) { watches.delete(w.key); return; }
+  if (w.busy) return;
+  w.busy = true;
+  try {
+    await refreshFind(w);
+    if (w.binding) {
+      const feed = await consoleApi("board/session/" + encodeURIComponent(w.binding) + "/feed"
+        + (w.cursor ? "?after=" + encodeURIComponent(w.cursor) : ""));
+      if (feed.cursor != null) w.cursor = String(feed.cursor);
+      w.feed = feed;
+      const fresh = Array.isArray(feed.items) ? feed.items.filter((x) => x && typeof x === "object") : [];
+      if (fresh.length) {
+        w.items = w.items.concat(fresh);
+        tellWatchers(w, { thalamus: "session/items", item: w.item, items: fresh });
+        for (const cmd of pointCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/command", item: w.item }, cmd));
+      }
+    }
+  } catch (e) {
+    // A poll that failed is retried; the sheet keeps what it has. Only a refusal of his
+    // question is shown to him (sessionMessage).
+  } finally {
+    w.busy = false;
+  }
+  tellWatchers(w, stateMsg(w));
+  if (watches.get(w.key) === w && w.wins.size) w.timer = setTimeout(() => pollWatch(w), SHEET_POLL_MS);
+}
+
+/**
+ * The point commands among `items` not yet relayed, each {view?, mark?} with declared-id
+ * shapes only; their ids are added to `seen`. `mark: null` clears a selection.
+ */
+function pointCommands(items, seen) {
+  const out = [];
+  for (const it of items) {
+    if (!it || it.role !== "point" || it.id == null || seen.has(String(it.id))) continue;
+    seen.add(String(it.id));
+    const cmd = {};
+    if (typeof it.view === "string" && POINT_ID.test(it.view)) cmd.view = it.view;
+    // `board_point(mark="-")` clears a selection (contract, change 6); so does null.
+    if (it.mark === null || it.mark === "-") cmd.mark = null;
+    else if (typeof it.mark === "string" && POINT_ID.test(it.mark)) cmd.mark = it.mark;
+    if (Object.keys(cmd).length) out.push(cmd);
+  }
+  return out;
+}
+
+/** The console's deep link to a session: the roster opens that window (app.js deepLinkTarget). */
+function consoleLink(sessionId) { return "./?session=" + encodeURIComponent(sessionId); }
+
+// ------------------------------------------------- what qe found (S3; contract 5)
+//
+// A findings widget lists qe's findings, one card each, and each card changes in place: found
+// (the source's eval: the facts, the regression line, the suggested owner), then whatever the
+// console's dispatch record says (working, needs you, fix ready, merging, done, stopped). Every
+// word on the card is the source's or the console's; the page picks only where it goes. The
+// state is an enum the console sets, never a sentence, and the page uses it for two things: the
+// card's `data-state`, which the stylesheet turns into the --ok and --warn rules S3 draws, and
+// how often to ask again (every 5 s while the console's watcher is moving a card on).
+//
+// Decisions S3 and the contract leave to the page, taken here:
+// - The widget is a list, like the inbox: S3's standalone card is one finding in it, its items
+//   separated by a hair rule inside the board card rather than drawn as cards in a card.
+// - "Someone else ›" opens the console's scope list (spawn-options) under the card; a tap on a
+//   scope is the Send. With no suggested owner the primary button reads "Send to…" and opens
+//   the same list (designer ruling, 2026-12-01).
+// - "See the change" opens the action's link when it carries one (the pull request) and
+//   otherwise the console's diff, in a sheet. "Reply" opens a one-line composer in a sheet.
+// - A tap that the console refuses keeps the card as it was and prints the console's sentence
+//   under it in --danger.
+
+const DISPATCH_POLL_MS = 5000;
+const DISPATCH_IDS_MAX = 20;
+const FOUND = new Map();      // finding id -> {model, dispatch, el, busy, error, picking}
+let dispatchTimer = 0;
+let scopeList = null;         // the console's known scopes, for "Someone else ›" (lazy)
+
+/**
+ * A found card from the source's eval, as the card reads it, or null. The top line is S3's
+ * "qe · thalamus · bug": who found it, the repository, the kind. `repro` is the source's
+ * sentence about qe's test; while that test is a pull request the card links it.
+ */
+function foundModel(x) {
+  const item = x && typeof x === "object" ? sessionItem(x.item) : null;
+  if (!item || item.kind !== "qe-finding") return null;
+  const str = (v) => (v == null ? "" : String(v));
+  const owner = x.owner && typeof x.owner === "object" && x.owner.scope ? { scope: str(x.owner.scope), reason: str(x.owner.reason) } : null;
+  const pr = x.pr && typeof x.pr === "object" ? x.pr : null;
+  return {
+    id: item.id, line: ["qe", str(x.repo), str(x.kind_label)].filter(Boolean).join(" · "),
+    title: str(x.title), plain: str(x.plain),
+    regression: { text: str(x.repro), url: pr && pr.state === "OPEN" ? httpsUrl(pr.url) : null, label: "qe's pull request" },
+    sendable: x.sendable === true, owner,
+  };
+}
+
+/** A dispatch record as the console composes it (contract 5.1), as the card reads it, or null. */
+function dispatchModel(d) {
+  if (!d || typeof d !== "object" || typeof d.state !== "string") return null;
+  const str = (v) => (v == null ? "" : String(v));
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  // A needs-you answer (`say:<n>`) is side-effecting whether or not the console marks it (5.1).
+  const act = (a) => (a && typeof a.id === "string" && a.label
+    ? { id: a.id, label: str(a.label), side_effect: a.side_effect === true || /^say:/.test(a.id) } : null);
+  const needs = d.needs && typeof d.needs === "object"
+    ? { text: str(d.needs.text), actions: arr(d.needs.actions).map(act).filter(Boolean).slice(0, 2) } : null;
+  return {
+    state: /^[a-z_]{1,20}$/.test(d.state) ? d.state : "unknown",
+    scope: str(d.scope), elapsed: str(d.elapsed), heading: str(d.heading), now: str(d.now),
+    evidence: arr(d.evidence).map(str).filter(Boolean),
+    needs, actions: arr(d.actions).map(act).filter(Boolean),
+    session: d.session && typeof d.session.id === "string" && d.session.id ? d.session.id : null,
+    // The fix's pull request once there is one: done links it ("Merged · not deployed").
+    pr: d.pr && httpsUrl(d.pr.url) ? httpsUrl(d.pr.url) : null,
+  };
+}
+
+/** Does the console's watcher move this card on by itself? Then the page asks again soon. */
+function dispatchMoving(d) { return !!d && (d.state === "working" || d.state === "merging"); }
+
+function findingsBody(w, m) {
+  if (!m.items.length) return h("div.muted.b-none", "qe has nothing open");
+  const list = h("div.b-found", m.items.map((f) => {
+    const cur = FOUND.get(f.id) || { dispatch: null, busy: false, error: null, picking: false };
+    cur.model = f;
+    if (!cur.el) cur.el = h("article.fc");
+    FOUND.set(f.id, cur);
+    paintFound(f.id);
+    return cur.el;
+  }));
+  // After the card has put the list in the document: loadDispatch asks only for cards on the page.
+  setTimeout(loadDispatch, 0);
+  return m.more ? [list, h("p.b-found-more.muted", m.more)] : list;
+}
+
+async function loadDispatch() {
+  clearTimeout(dispatchTimer);
+  const ids = [...FOUND.keys()].filter((id) => FOUND.get(id).el.isConnected).slice(0, DISPATCH_IDS_MAX);
+  for (const id of [...FOUND.keys()]) if (!FOUND.get(id).el.isConnected) FOUND.delete(id);
+  if (!ids.length) return;
+  try {
+    const got = await consoleApi("board/dispatch?ids=" + ids.map(encodeURIComponent).join(","));
+    for (const id of ids) {
+      const cur = FOUND.get(id);
+      if (!cur) continue;
+      const next = dispatchModel(got && got[id]);
+      if (JSON.stringify(next) !== JSON.stringify(cur.dispatch)) { cur.dispatch = next; paintFound(id); }
+    }
+  } catch (_) {
+    // No dispatch records (a console without them answers 404): every card stays as found.
+  }
+  if (ids.some((id) => FOUND.has(id) && dispatchMoving(FOUND.get(id).dispatch))) {
+    dispatchTimer = setTimeout(loadDispatch, DISPATCH_POLL_MS);
+  }
+}
+
+function paintFound(id) {
+  const cur = FOUND.get(id);
+  if (!cur) return;
+  const f = cur.model, d = cur.dispatch;
+  const el = cur.el;
+  el.dataset.state = d ? d.state : "found";
+  const kids = [h("p.fc-line.mono", f.line), h("h3.fc-title", f.title)];
+  if (!d) {
+    kids.push(h("p.fc-plain", f.plain));
+    if (f.regression.text) {
+      kids.push(h("p.fc-reg.mono", f.regression.text,
+        f.regression.url ? [" ", h("a.s-link.fc-reg-a", { href: f.regression.url, target: "_blank", rel: "noopener noreferrer" },
+          f.regression.label + " ›")] : null));
+    }
+    if (f.sendable) {
+      const send = f.owner
+        ? h("button.s-btn.primary.fc-send", { type: "button", disabled: cur.busy, onclick: () => sendFinding(id, f.owner.scope) },
+          "Send to " + f.owner.scope)
+        : h("button.s-btn.primary.fc-send", { type: "button", disabled: cur.busy, "aria-expanded": String(cur.picking),
+            onclick: () => pickScope(id) }, "Send to…");
+      kids.push(h("div.fc-acts", send, f.owner
+        ? h("button.s-link.fc-other", { type: "button", "aria-expanded": String(cur.picking), onclick: () => pickScope(id) }, "Someone else ›")
+        : null));
+      if (f.owner && f.owner.reason) kids.push(h("p.fc-why", f.owner.reason));
+      if (cur.picking) kids.push(scopePicker(id));
+    }
+  } else {
+    const head = [d.heading, d.elapsed && d.state === "working" ? " · " + d.elapsed : ""].join("");
+    const ruled = [h("p.fc-head", head)];
+    if (d.now) ruled.push(h("p.fc-now", "Now: " + d.now));
+    if (d.evidence.length) ruled.push(h("ul.fc-ev", d.evidence.map((x) => h("li", h("span.fc-tick", { "aria-hidden": "true" }, "✓"), x))));
+    if (d.needs && d.needs.text) ruled.push(h("p.fc-needs", d.needs.text));
+    if (d.pr && !acts(d).some((a) => a.id === "see")) {
+      ruled.push(h("p.fc-link", h("a.s-link", { href: d.pr, target: "_blank", rel: "noopener noreferrer" }, "The pull request ›")));
+    }
+    kids.push(h("div.fc-state", ruled));
+    const all = acts(d);
+    if (all.length) {
+      kids.push(h("div.fc-acts", all.map((a, i) => h("button.s-btn.fc-act" + (i === 0 && a.side_effect ? ".primary" : ""),
+        { type: "button", disabled: cur.busy, onclick: () => dispatchAct(id, a) }, a.label))));
+    }
+  }
+  if (cur.error) kids.push(h("p.fc-err", { role: "status" }, cur.error));
+  el.replaceChildren(...kids);
+}
+
+function acts(d) { return (d.needs ? d.needs.actions : []).concat(d.actions); }
+
+function scopePicker(id) {
+  if (!scopeList) {
+    consoleApi("spawn-options").then((o) => { scopeList = Array.isArray(o.scopes) ? o.scopes.map(String) : []; paintFound(id); },
+      () => { scopeList = []; paintFound(id); });
+    return h("p.fc-pick.muted", "…");
+  }
+  if (!scopeList.length) return h("p.fc-pick.muted", "The console lists no scopes.");
+  return h("div.fc-pick", { role: "group", "aria-label": "Send to" },
+    scopeList.map((sc) => h("button.b-chip-btn.fc-scope", { type: "button", onclick: () => sendFinding(id, sc) }, sc)));
+}
+
+function pickScope(id) {
+  const cur = FOUND.get(id);
+  if (!cur) return;
+  cur.picking = !cur.picking;
+  paintFound(id);
+}
+
+// Send, Stop, Merge, Retry and a needs-you answer change things outside this page, so each
+// runs from his tap and nothing else (contract 5.1): only from a click handler, and only while
+// the tap's activation is live.
+async function dispatchPost(id, path, body) {
+  const cur = FOUND.get(id);
+  if (!cur || cur.busy || !userJustActed(navigator)) return;
+  cur.busy = true;
+  cur.error = null;
+  paintFound(id);
+  try {
+    await consolePost(path, body);
+  } catch (e) {
+    cur.error = e.message || String(e);
+  }
+  cur.busy = false;
+  cur.picking = false;
+  paintFound(id);
+  loadDispatch();
+}
+
+function sendFinding(id, scope) {
+  return dispatchPost(id, "board/dispatch", scope ? { finding: id, scope } : { finding: id });
+}
+
+function dispatchAct(id, a) {
+  const cur = FOUND.get(id);
+  const d = cur && cur.dispatch;
+  const enc = encodeURIComponent(id);
+  if (a.id === "watch") { if (d && d.session) location.href = consoleLink(d.session); return; }
+  if (a.id === "see") return openDiff(id);
+  if (a.id === "reply") return openReply(id);
+  if (a.id === "stop" || a.id === "merge") return dispatchPost(id, "board/dispatch/" + enc + "/" + a.id, {});
+  if (a.id === "retry") return sendFinding(id, d && d.scope);
+  if (/^say:\d{1,2}$/.test(a.id)) return dispatchPost(id, "board/dispatch/" + enc + "/say", { action: a.id });
+}
+
+function findingSheet(label, body, foot) {
+  const before = document.activeElement;
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const close = () => {
+    root.remove();
+    document.body.classList.remove("f-sheet-open");
+    document.removeEventListener("keydown", onKey);
+    if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+  };
+  const closeBtn = h("button.f-close", { type: "button", onclick: () => close() }, "Close");
+  const grab = h("div.f-grab", { "aria-hidden": "true" });
+  const sheetEl = h("section.f-sheet.fc-sheet", { role: "dialog", "aria-modal": "true", "aria-label": label },
+    grab, h("div.b-psheet-top", h("span.f-meta", label), closeBtn), body, foot || null);
+  const root = h("div.f-sheet-root", h("div.f-scrim", { onclick: close }), sheetEl);
+  sheetSwipe(sheetEl, { grab: () => grab, onClose: close });
+  document.body.appendChild(root);
+  document.body.classList.add("f-sheet-open");
+  document.addEventListener("keydown", onKey);
+  closeBtn.focus({ preventScroll: true });
+  return close;
+}
+
+// The console answers {diff} until the fix has a pull request, then {url} (contract, change 4).
+async function openDiff(id) {
+  let got;
+  try { got = await consoleApi("board/dispatch/" + encodeURIComponent(id) + "/diff"); }
+  catch (e) { got = { error: e.message || String(e) }; }
+  const url = httpsUrl(got && got.url);
+  if (url) { window.open(url, "_blank", "noopener,noreferrer"); return; }
+  const text = got && typeof got.diff === "string" ? got.diff : "The change did not load: " + ((got && got.error) || "no diff");
+  findingSheet("The change", h("div.fc-diff-wrap", h("pre.fc-diff", text)));
+}
+
+function openReply(id) {
+  const cur = FOUND.get(id);
+  const ta = h("textarea.fc-reply", { rows: "3", maxlength: String(ASK_MAX_CHARS), "aria-label": "Your reply" });
+  const send = h("button.s-btn.primary", { type: "button" }, "Send");
+  const close = findingSheet((cur && cur.dispatch && cur.dispatch.heading) || "Reply", h("div.fc-reply-wrap", ta),
+    h("div.fc-reply-foot", send));
+  send.addEventListener("click", async () => {
+    const text = ta.value.trim();
+    if (!text) return ta.focus();
+    close();
+    await dispatchPost(id, "board/dispatch/" + encodeURIComponent(id) + "/say", { action: "reply", text });
+  });
+  ta.focus();
+}
 
 // ------------------------------- changes retros proposed (N9 J4, J5; N10 J4a, J4c, J7)
 //

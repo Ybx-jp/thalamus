@@ -28,7 +28,7 @@ from ._console_rig import REPO_ROOT, Rig, RigFailed, console_rig, thalamus_bin
 
 ROSTER = "roster"
 
-HOOK = REPO_ROOT / "src" / "thalamus" / "harness" / "hooks" / "claude-code" / "session-start.sh"
+HOOK = Path(os.environ.get("QE_THALAMUS_TREE") or REPO_ROOT) / "src" / "thalamus" / "harness" / "hooks" / "claude-code" / "session-start.sh"
 
 
 def child_env(rig: Rig) -> dict[str, str]:

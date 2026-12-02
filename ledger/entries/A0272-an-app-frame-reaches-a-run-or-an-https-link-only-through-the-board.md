@@ -35,5 +35,14 @@ none
 
 ## Verdicts
 
+- 2026-12-01T18:18:58-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:4aa0647281bec88703ae7a54eb49398b7e5b720e72d83fbda606c9d04cdf8981
+  artifact: sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  note: propagated from a moved ground
+
+- 2026-12-01T19:30:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  note: The session/* cases were added beside app/open, app/run and app/link; those three are unchanged: open still comes only from a tile with a token view, run is a 4-32 hex id, link must be https.
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

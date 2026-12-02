@@ -52,6 +52,14 @@ none
 - 2026-11-25T22:55:00-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:4aa0647281bec88703ae7a54eb49398b7e5b720e72d83fbda606c9d04cdf8981
   note: routeAppMessage gained app/run, app/link and open's view and sheet; it still returns null when the sending window is not in the registry, and every act it returns carries the registry entry, not a field of the message
+- 2026-12-01T18:18:58-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:4aa0647281bec88703ae7a54eb49398b7e5b720e72d83fbda606c9d04cdf8981
+  artifact: sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  note: propagated from a moved ground
+
+- 2026-12-01T19:30:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  note: routeAppMessage gained the session/watch, session/unwatch, session/console and session/ask cases; each returns null unless the sending window is a registered full-screen frame, and every act it returns carries the registry entry, so the app is still identified by the frame and never by a field of the message. The item and text in the message are payload, checked for shape and for the app's sessions grant; they do not name an app.
 
 ## References
 - docs/console.md · standing · cites-as-live

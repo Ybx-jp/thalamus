@@ -780,7 +780,7 @@ the pages print the word. The paths and shapes a source answers with are in
 
 The **board** link opens a page of widgets over the same source: a number with a
 comparison, a series, a table, the newest raw events, findings to rate, a switch or
-a run button, a note, an app, a pair to judge, or a scope's changes being tested. Each widget ends with where its numbers come from, in
+a run button, a note, an app, a pair to judge, a scope's changes being tested, or what qe found. Each widget ends with where its numbers come from, in
 words, linking the job that writes them; in edit mode that line names the table and
 columns instead.<!-- (A0273, cites-as-live) -->
 The range chip sets the window a series and the findings inbox cover. The scope chip
@@ -815,6 +815,66 @@ its own app frames, and it identifies the app by the frame that sent it, never b
 anything the message says.<!-- (A0264, cites-as-live) -->
 The app gets only the fields its grant names, and it writes back only through the
 board. The page's own policy keeps a frame from navigating to another origin.
+
+An app whose grant names `sessions` for a kind of item can talk with a pinned session
+about one of its items, such as the career journal's **Ask about this entry**. The board
+starts the session, relays its replies, suggestions and scratch views to the app's page,
+and relays what the session points at in the entry; the page never reaches the console
+itself. A question goes, and a session starts, only when you have just tapped in the
+page.<!-- (A0289, cites-as-live) -->
+**Open in console** opens the console at `?session=<id>`, which opens that session's
+window.
+
+A findings widget lists what qe found and reproduced, one card each: the finding in
+plain words, whether qe's test is on master or still in a pull request, and **Send to
+<scope>** with the reason that scope owns it (**Someone else ›** picks another). After
+Send the card changes in place: the scope at work and what it is doing now, with **Watch
+the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
+**Merge** and **See the change**; or **<scope> needs you** with the decision that is
+yours. A merged fix reads **Merged · not deployed**. Send, Stop, Merge and an answer run
+only from your tap.
+
+### Claude sessions from the board
+
+A board item can start a pinned session that already holds it: a journal entry (the
+scope that wrote the journal) or a qe finding (the scope that owns the code). The session
+is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
+rides the window's argv as `THALAMUS_BOARD_BINDING`, so it survives a restart, and that the
+SessionStart hook copies into the pin-ledger row as `board_binding`. The console finds the
+session again from the item by that row's pane. Its records are under
+`~/.thalamus/board/` and `thalamus_console/board_sessions.py` is their only writer.
+
+The routes, all under `/api/board/` (writes pass the Origin gate like every write here):
+
+| Route | What it does |
+|---|---|
+| `GET session?kind=&id=` | the binding for an item, whether its window is live, whether it is blocked on a prompt |
+| `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the jobs source's `board/items/<kind>/<id>` |
+| `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
+| `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
+| `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
+| `GET dispatch?ids=` | the card text of each dispatched finding, composed here |
+| `POST dispatch`, `dispatch/<f>/stop`, `/merge`, `/say` | send a finding, stop it, merge its fix, answer it |
+| `GET dispatch/<f>/diff` | the change as unified diff, or the pull request once there is one |
+
+The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journal entry;
+`board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
+A view or mark the session points at must be one the entry declared; a scratch view is
+checked and stored by the jobs source and never becomes part of the entry.
+
+A dispatched finding has one record and one writer. It moves
+`working`, `needs_you`, `fix_ready`, `merging`, `done` or `stopped` only through the table in
+`board_dispatch.py`. A watcher thread measures: qe's check must exit with the code that
+means the test now passes, every gate in the finding's `fix.gates` must pass, and the diff must
+touch nothing `config/ownership.json` gives another scope. Then a `qe` session marks qe's test
+fixed on the same branch, and only then is the fix ready. The session reports no state;
+a refusal by a guard (`~/.thalamus/guards/`), a window waiting on a prompt for more than 90
+seconds, a session that ended, or three failed measurements each put the record in `needs_you`,
+and entering `needs_you` is the only thing that posts a notification to the source. Merge
+pushes the branch, opens the pull request, merges it, and is `done` only when GitHub says so.
+Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/` and are
+locked, because the prune-merged-worktrees hook removes a clean worktree whose branch is
+already merged, which a fix with no commits yet is.
 
 ## Keeping it running
 

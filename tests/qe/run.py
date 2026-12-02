@@ -150,12 +150,16 @@ CASE_MODULES = (
     "qe.cases.console_browser_xss",
     "qe.cases.console_browser_dead_source",
     "qe.cases.console_browser_app_isolation",
+    "qe.cases.console_browser_app_write",
     "qe.cases.console_browser_repos",
     "qe.cases.console_browser_hidden",
     "qe.cases.console_browser_read_continuity",
     "qe.cases.console_browser_layout",
     "qe.cases.console_browser_overlay_keys",
     "qe.cases.console_browser_media_fold",
+    "qe.cases.board_dispatch",
+    "qe.cases.board_surface",
+    "qe.cases.console_browser_board_session_grant",
 )
 
 

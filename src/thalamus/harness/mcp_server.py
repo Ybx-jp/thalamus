@@ -633,6 +633,11 @@ def _format_rows(rows, *, query: str, tool: str) -> str:
     return rendered
 
 
+from thalamus.harness import board_tools  # noqa: E402
+
+board_tools.register(mcp)
+
+
 def main():
     log_level = os.environ.get("THALAMUS_LOG_LEVEL", "WARNING").upper()
     logging.basicConfig(

@@ -88,7 +88,7 @@ def _error(status: int, message: str) -> Reply:
 
 
 def forward(source: str, token_file: Path | None, method: str, rest: str, query: str = "",
-            body: bytes | None = None) -> Reply:
+            body: bytes | None = None, timeout: float | None = None) -> Reply:
     """Forward one request to the source and return its reply verbatim.
 
     Answers 404 when no source is configured — a console without one has no jobs
@@ -117,7 +117,7 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
         # not travel to wherever the Location header points.
         req.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
-        with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
+        with _OPENER.open(req, timeout=timeout or TIMEOUT_S) as resp:
             return _relay(resp.status, resp, resp.headers)
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
