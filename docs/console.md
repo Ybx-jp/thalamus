@@ -928,9 +928,8 @@ a refusal by a guard (`~/.thalamus/guards/`), a window waiting on a prompt for m
 seconds, a session that ended, or three failed measurements each put the record in `needs_you`,
 and entering `needs_you` is the only thing that posts a notification to the source. Merge
 pushes the branch, opens the pull request, merges it, and is `done` only when GitHub says so.
-Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/` and are
-locked, because the prune-merged-worktrees hook removes a clean worktree whose branch is
-already merged, which a fix with no commits yet is.
+Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/`, and a
+fix's worktree and branch are removed once its merge is `done`.
 
 The same table and the same watcher carry a second kind, a sensorium job branch in conflict
 with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`

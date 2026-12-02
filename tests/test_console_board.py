@@ -539,7 +539,6 @@ def test_qe_pr_still_open_is_a_base_the_fix_branches_from(monkeypatch, tmp_path)
     wt = bd.prepare_worktree(tmp_path, fix, "f1")
     assert ["git", "fetch", "origin", "pull/3/head"] in ran
     assert wt["base_sha"] == "sha123" and wt["branch"] == "fix/7-f1"
-    assert any(a[:3] == ["git", "worktree", "lock"] for a in ran)        # the prune hook would take it otherwise
     with pytest.raises(Refused):
         bd.prepare_worktree(tmp_path, {**FIX, "regression_pr": None}, "f2")
 
