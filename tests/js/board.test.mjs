@@ -479,8 +479,10 @@ suite("board — what qe found (S3)");
       { id: "reply", label: "Reply" }, { id: "say:1", label: "third" }] },
     actions: [{ id: "watch", label: "Watch the session", side_effect: false }, { id: "x" }], session: { id: "s-1" } });
   check("a dispatch record keeps the console's words", d.heading === "architect needs you" && d.needs.text.startsWith("Changing"));
-  check("at most two needs-you actions, each with its side effect", d.needs.actions.length === 2 && d.needs.actions[0].side_effect
-    && !d.needs.actions[1].side_effect);
+  check("at most two needs-you answers as buttons, each with its side effect", d.needs.actions.length === 2
+    && d.needs.actions.every((a) => a.side_effect && a.id !== "reply"));
+  check("Reply is always offered while the session waits on him, as a link", d.needs.reply === true
+    && F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [] } }).needs.reply === true);
   check("an answer is side-effecting even when the record does not say so",
     F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [{ id: "say:0", label: "Yes" }] } }).needs.actions[0].side_effect);
   check("the pull request is linked https only", F.dispatchModel({ state: "done", pr: { url: "https://github.com/o/r/pull/3" } }).pr

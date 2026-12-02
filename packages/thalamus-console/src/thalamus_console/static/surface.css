@@ -278,8 +278,13 @@ body.f-sheet-open { overflow: hidden; }
 }
 .s-btn.primary { background: var(--accent); border-color: var(--accent); color: #12101f; }
 .s-btn.danger { border-color: var(--danger); color: var(--danger-text); }
-.s-btn:disabled { cursor: default; color: var(--muted); border-style: dashed; }
-.s-btn.primary:disabled { background: transparent; border-color: var(--hair); }
+/* Disabled: the plain hair outline and faint ink, whatever the button's kind — never a danger
+   colour, which would read as an error. The reason is the line beside it, not the button's
+   look. #4a5361 on --panel is below 4.5:1 on purpose: an inactive control is exempt (1.4.3),
+   and the words that explain it are in --muted under it. */
+.s-btn:disabled, .s-btn.primary:disabled, .s-btn.danger:disabled {
+  cursor: default; color: #4a5361; background: transparent; border: 1px solid var(--hair);
+}
 
 /* A switch: a real checkbox drawn as a track. Its state is also spoken by its label's
    text (the row says what is on), so the knob's position is never the only carrier. */
@@ -397,6 +402,8 @@ a.s-link, button.s-link {
 .lb.fc[data-state="done"] .fc-state { border-left: 3px solid var(--ok); padding-left: 12px; }
 .lb.fc[data-state="done"] .fc-head { color: var(--ok); font-weight: 600; }
 .lb.fc[data-tone="muted"] .fc-head { color: var(--muted); font-weight: 400; }
+/* Reply, beside a needs-you card's answers: a text link, never a third button (L5 moment 4). */
+.fc-acts .fc-reply-link { min-height: 44px; padding: 0 6px; font-size: 15px; }
 /* L4: the board's widget. */
 .lb-wid { background: var(--panel); border: 1px solid var(--hair); border-radius: 12px; }
 .lb-wid-h { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--hair);
@@ -416,7 +423,27 @@ a.s-link, button.s-link {
 .lb-other:last-child { border-bottom: 1px solid var(--hair); }
 .lb-other-l { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
 .lb-card { margin: 0 1rem 1rem; padding: 1rem; }
-.lb-both { padding: 8px 20px calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; }
+.lb-both { flex: 1; min-height: 0; padding: 0 20px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.lb-both .j-diff { margin: 6px 0 0; }
+.lb-file + .lb-file { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.lb-side { margin: 12px 0 0; font: 400 .72rem/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lb-side-none { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.lb-both-foot { flex: none; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
+.lb-both-foot .lb-both-p { margin: 0; font-size: 13px; color: var(--muted); }
 .lb-both-p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 .lb-cmd { margin: 10px 0 0; padding: .6rem; font-size: 12px; line-height: 1.45; color: var(--ink); background: var(--bg);
   border: 1px solid var(--hair); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+
+/* J4's diff block, drawn by dispatch.js on the change page and in See both changes. */
+.j-diff { margin: 0 1rem 1rem; padding: 0; overflow: hidden; }
+.j-diff-head { display: flex; gap: .6rem; padding: .8rem 1rem; font-size: .8rem; }
+.j-diff-head .grow { flex: 1; min-width: 0; }
+.j-diff-body { font-size: .74rem; line-height: 1.75; padding: 0 0 .6rem; overflow-x: auto; }
+.j-diff-line { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); padding: 0 1rem 0 .7rem; }
+.j-diff-op { text-align: center; user-select: none; }
+.j-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Removed and added lines: the "−" / "+" prefix is the carrier; the grounds repeat it. */
+.j-diff-line.del { background: #3a2226; color: #f0b6ad; }
+.j-diff-line.add { background: #17332f; color: #a6e3d7; }
+.j-diff-line.ctx { color: var(--muted); }
+.lb-notlive { margin-top: 14px; }

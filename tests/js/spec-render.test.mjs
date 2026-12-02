@@ -64,12 +64,15 @@ const surfaceFns = ["h", "appendKids", "toneClass", "statusWord", "hashHue", "sc
   "sourceLink", "longPlainless", "findingSheet", "findingShape", "evidenceStrip", "seriesOf", "ruleClass", "sparkline",
   "evidenceSection", "evidenceGroups", "quoteRuns", "quoteRun", "refItem", "seriesValue", "seriesPlaces", "seriesChart", "openAt", "quoted"];
 const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "jobView", "runPicker", "stageItem", "progressBar", "jobActions",
-  "armTwice", "historyView", "historyItem", "changeView", "gateCard", "diffCard", "changeFoot", "runView",
+  "armTwice", "historyView", "historyItem", "changeView", "gateCard", "changeFoot", "runView",
   "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
-  "sharedItem", "commonIndent", "pickJob"];
+  "sharedItem", "pickJob"];
+// J4's diff block is dispatch.js's, shared with See both changes.
+const dispatchFns = ["diffCard", "commonIndent"];
 const F = evaluate(
-  [...surfaceFns.map((n) => extractFunction(n, surface)), ...jobsFns.map((n) => extractFunction(n, jobs))].join("\n"),
-  [...surfaceFns, ...jobsFns],
+  [...surfaceFns.map((n) => extractFunction(n, surface)), ...jobsFns.map((n) => extractFunction(n, jobs)),
+    ...dispatchFns.map((n) => extractFunction(n, read("dispatch.js")))].join("\n"),
+  [...surfaceFns, ...jobsFns, ...dispatchFns],
   {
     document, Node, window: {}, location: { hash: "" },
     TONES: constOf("TONES", surface), PALETTE: constOf("PALETTE", surface), MAIN_HUE: constOf("MAIN_HUE", surface),

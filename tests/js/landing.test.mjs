@@ -51,18 +51,22 @@ const byClass = (el, c) => all(el, (e) => e.className.split(" ").includes(c));
 const buttons = (el) => all(el, (e) => e.tagName === "button").map((b) => b.textContent);
 
 const NAMES = ["httpsUrl", "dispatchModel", "dispatchMoving", "dispatchActs", "dispatchState", "dispatchButtons",
-  "featureOf", "landingModel", "listWords", "filesText", "homePath", "whenWords", "ageWords", "landingWords", "bodyText",
-  "landingForSha", "branchEntry", "filesEl", "branchSent", "paintBranch", "refusedBlock", "attemptEl", "branchOfId",
-  "landingWidget", "otherBranchRow"];
+  "featureOf", "landingModel", "listWords", "filesText", "homePath", "whenWords", "dayTime", "ageWords", "landingWords", "bodyText",
+  "branchEntry", "filesEl", "branchSent", "paintBranch", "notLiveBlock", "refusedBlock", "attemptEl", "fillBranch",
+  "landingWidget", "otherBranchRow", "bothSides", "diffCard", "commonIndent"];
 const constOf = (name) => {
   const m = new RegExp(`^const ${name} = ([\\s\\S]*?);[ \\t]*(?://[^\\n]*)?$`, "m").exec(dispatch);
   if (!m) throw new Error(`const ${name} not found`);
   return new Function(`return ${m[1]};`)();
 };
 const BRANCHES = new Map();
+const asked = [];
+const answers = new Map();   // path -> what the stub source answers
+const api = async (path) => { asked.push(path); if (!answers.has(path)) throw new Error("404"); return answers.get(path); };
+const settle = () => new Promise((r) => setTimeout(r, 0));
 const F = evaluate([...["h", "appendKids"].map((n) => extractFunction(n, surface)),
   ...NAMES.map((n) => extractFunction(n, dispatch))].join("\n"), NAMES, {
-  document, Node, URL, BRANCHES,
+  document, Node, URL, BRANCHES, api,
   FEATURES: constOf("FEATURES"), WEEKDAYS: constOf("WEEKDAYS"), MONTHS: constOf("MONTHS"),
   FILES_SHOWN: constOf("FILES_SHOWN"), LANDING_ID: constOf("LANDING_ID"),
   sendBranch: () => {}, tryMerging: () => {}, branchAct: () => {}, openBothChanges: () => {},
@@ -84,11 +88,14 @@ const say = (m, full) => {
 suite("job branches — the feature name heads the row, never the branch (N11 §2)");
 check("career-evidence-staleness is Library additions", F.featureOf("jobs/career-evidence-staleness", "x").name === "Library additions");
 check("career-library-refine is Library edits", F.featureOf("jobs/career-library-refine", null).name === "Library edits");
-check("tune is <job> tuning where the tuned job is known", F.featureOf("jobs/tune", "tune-from-ratings", "career-discover").name
-  === "career-discover tuning");
-check("tune is Tuning where it is not (the board)", F.featureOf("jobs/tune", "tune-from-ratings").name === "Tuning");
-check("ab-review is <job> change shipped by itself", F.featureOf("jobs/ab-review", null, "qe-dive").name
+check("tune is <job> tuning, from the row's tuned", F.featureOf("jobs/tune", "tune-from-ratings", ["career-roles-review"]).name
+  === "career-roles-review tuning");
+check("two tuned jobs are joined", F.featureOf("jobs/tune", "tune-from-ratings", ["a", "b"]).name === "a and b tuning");
+check("tune with nothing tuned is Tuning", F.featureOf("jobs/tune", "tune-from-ratings", []).name === "Tuning");
+check("ab-review is <job> change shipped by itself", F.featureOf("jobs/ab-review", null, ["qe-dive"]).name
   === "qe-dive change shipped by itself");
+check("the board reads tuned off the row", F.landingWords(F.landingModel({ id: "x--tune", branch: "jobs/tune", state: "waiting",
+  tuned: ["career-roles-review"], needs_you: true }), Date.now(), false).heading === "career-roles-review tuning needs you");
 check("a branch the handoff does not name is its job's commits", F.featureOf("jobs/chess-daily", "chess-daily").name
   === "chess-daily's commits");
 check("an undeclared branch is named from jobs/<name>, without the jobs/", F.featureOf("jobs/scratch", null).name
@@ -129,6 +136,12 @@ suite("job branches — waiting on edits in progress, and needs you");
   check("names the file and the checkout of main", w.text === "experience-library.md has edits in progress in ~/Documents/resume-workbench.", w.text);
   check("the board pushes nothing on a waiting row that does not need him", w.action === null);
   check("the board's mono line: repo · waiting since <time today>", w.meta[0] === "resume-workbench · waiting since 18:04", w.meta[0]);
+  const nt = say(row(Object.assign({}, base, { next_try_ms: new Date(2026, 11, 8, 20, 0).getTime() })), false);
+  check("with the next scheduled run: · next try <day time>", nt.meta[0]
+    === "resume-workbench · waiting since 18:04 · next try Tue Dec 8 20:00", nt.meta[0]);
+  const ntf = say(row(Object.assign({}, base, { next_try_ms: new Date(2026, 11, 8, 20, 0).getTime() })), true);
+  check("in full: waiting since · next try, then branch · sha", ntf.meta[0] === "waiting since 18:04 · next try Tue Dec 8 20:00"
+    && ntf.meta[1] === "jobs/career-evidence-staleness · a91e0d2", ntf.meta.join(" | "));
   const f = say(row(base), true);
   check("in full: Try merging now, not primary", f.action && f.action.label === "Try merging now" && !f.action.primary);
   check("in full: it merges by itself once the edits are committed or dropped",
@@ -158,17 +171,11 @@ suite("job branches — merged");
   check("<Feature> are in main", w.heading === "Library edits are in main" && w.tone === "ok");
   check("its mono line is branch · the commit", w.meta[0] === "jobs/career-library-refine · 5be21a0", w.meta[0]);
   check("no push", w.action === null && !w.see);
-}
-
-suite("job branches — the change page finds its branch by the commit");
-{
-  const list = { repos: [{ branches: [{ id: "a--tune", tip: "43ade4c", reported_by: null },
-    { id: "a--x", tip: "ffff000", reported_by: { sha: "1234abc" } }] }] };
-  check("by the tip", F.landingForSha(list, "43ade4c").id === "a--tune");
-  check("by a full sha against the short tip", F.landingForSha(list, "43ade4c9d0e1f").id === "a--tune");
-  check("by the run that last reported it", F.landingForSha(list, "1234abc").id === "a--x");
-  check("not found is null", F.landingForSha(list, "9999999") === null && F.landingForSha(null, "43ade4c") === null);
-  check("a sha too short to mean one commit finds nothing", F.landingForSha(list, "43a") === null);
+  const ran = say(row({ state: "merged", branch: "jobs/career-evidence-staleness", sha: "5be21a0", commits: 3, tip: "zzz" }), false);
+  check("a branch a run merged: merged N commits as <sha>", ran.heading === "Library additions are in main"
+    && ran.meta[0] === "merged 3 commits as 5be21a0", ran.meta[0]);
+  const one = say(row({ state: "merged", sha: "5be21a0", commits: 1 }), false);
+  check("one commit is a commit", one.meta[0] === "merged 1 commit as 5be21a0");
 }
 
 suite("job branches — the paths and times");
@@ -178,7 +185,7 @@ check("today is a time, another day a date", F.whenWords(NOW - HOUR, NOW, true) 
   && F.whenWords(new Date(2026, 10, 30, 10, 2).getTime(), NOW, false) === "Mon Nov 30"
   && F.whenWords(new Date(2026, 10, 30, 10, 2).getTime(), NOW, true) === "Mon Nov 30 10:02");
 check("no time is no words", F.whenWords(null, NOW) === "");
-check("a branch id names its branch", F.branchOfId("resume-workbench--career-library-refine") === "jobs/career-library-refine");
+check("a check time is a weekday and a time", F.dayTime(new Date(2026, 10, 30, 20, 4).getTime()) === "Mon 20:04");
 check("a row that is not one is null", F.landingModel(null) === null && F.landingModel({ id: "../x" }) === null);
 
 suite("job branches — a dispatch of a branch reads the console's job-branch fields");
@@ -201,9 +208,11 @@ suite("job branches — the board's widget renders the spec's example (L4)");
   check("the row's heading and its file", text.includes("Library edits can't merge by themselves") && text.includes("experience-library.md"));
   check("one push, Send to the owner", JSON.stringify(buttons(el)) === JSON.stringify(["Send to career-evidence"]), buttons(el).join("|"));
   check("the row carries a warn rule", byClass(el, "lb-warn").length === 1);
-  const none = F.landingWidget({ checked_ms: NOW - 60e3, needs_you: 0, repos: [{ id: "r", name: "r", path: "/r", branches: [] }] }, {}, null, NOW);
-  check("empty: a ✓ line, and when the source last looked", none.textContent.includes("Every job's commits are in main")
-    && none.textContent.includes("checked 20:03") && !none.textContent.includes("branches"));
+  const none = F.landingWidget({ checked_ms: NOW - 60e3, needs_you: 0, repos: [{ id: "r", name: "r", path: "/r", branches: [], total: 3 },
+    { id: "s", name: "s", path: "/s", branches: [], total: 1 }] }, {}, null, NOW);
+  check("empty: a ✓ line, every repository's job branches, and when the source last looked",
+    none.textContent.includes("Every job's commits are in main") && none.textContent.includes("4 job branches · checked Tue 20:03"),
+    none.textContent);
   const err = F.landingWidget(null, {}, new Error("unreachable"), NOW);
   check("a source that fails says so, never the ✓ line", err.textContent.includes("unreachable")
     && !err.textContent.includes("Every job's commits are in main"));
@@ -225,13 +234,19 @@ suite("job branches — a sent conflict is one card changing in place (L5)");
     && t1.includes("Now: combining both versions"));
   check("on it: Watch the session, Stop", JSON.stringify(buttons(el)) === JSON.stringify(["Watch the session", "Stop"]));
   check("on it: the card's state is the console's", byClass(el, "lb")[0].dataset.state === "working");
+  answers.set("landing/" + id, Object.assign({}, list.repos[0].branches[0], { state: "merged" }));
   el = F.landingWidget({ checked_ms: NOW, repos: [] }, { [id]: card({ state: "done", rank: 2, heading: "Merged · 7f3c1a2",
     evidence: ["4 commits merged"], actions: [{ id: "undo", label: "Undo the merge (4 commits)", side_effect: true }],
     merged: { sha: "7f3c1a2", commits: 4 } }) }, null, NOW);
+  check("a merged card the listing no longer holds asks for its branch by id, never reads the id",
+    asked.includes("landing/" + id));
+  await settle();
   const t3 = el.textContent;
   check("merged: kept on the board after the listing lets it go, as <Feature> are in main",
     t3.includes("Library edits are in main") && t3.includes("Merged · 7f3c1a2") && t3.includes("4 commits merged"));
   check("merged: Undo the merge (N commits)", buttons(el).includes("Undo the merge (4 commits)"));
+  const undoBtn = all(el, (e) => e.tagName === "button" && e.textContent === "Undo the merge (4 commits)")[0];
+  check("merged: Undo is the outline style, never primary", undoBtn && !undoBtn.className.includes("primary"));
   check("merged: the empty state still says every branch is in main", t3.includes("Every job's commits are in main"));
   const cur = BRANCHES.get(id);
   cur.refused = "a later change touches the same lines in experience-library.md";
@@ -241,8 +256,13 @@ suite("job branches — a sent conflict is one card changing in place (L5)");
   el = F.landingWidget(list, { [id]: card({ state: "needs_you", rank: 0, heading: "career-evidence needs you",
     needs: { text: "Which is true is your call.", actions: [{ id: "say:0", label: "Keep main's" }, { id: "say:1", label: "Keep the job's" }] },
     actions: [{ id: "watch", label: "Watch the session" }, { id: "stop", label: "Stop", side_effect: true }] }) }, null, NOW);
-  check("needs you: the answers first, then Reply", JSON.stringify(buttons(el))
-    === JSON.stringify(["Keep main's", "Keep the job's", "Watch the session", "Stop"]) && el.textContent.includes("Which is true is your call."));
+  check("needs you: the two answers, Reply › as a link, then the console's own", JSON.stringify(buttons(el))
+    === JSON.stringify(["Keep main's", "Keep the job's", "Reply ›", "Watch the session", "Stop"]) && el.textContent.includes("Which is true is your call."),
+    buttons(el).join("|"));
+  const reply = all(el, (e) => e.tagName === "button" && e.textContent === "Reply ›")[0];
+  check("Reply is a text link, not a button's box", reply && reply.className.includes("s-link") && !reply.className.includes("s-btn"));
+  const first = all(el, (e) => e.tagName === "button" && e.textContent === "Keep main's")[0];
+  check("the first answer is primary", first.className.includes("primary"));
   el = F.landingWidget(list, { [id]: card({ state: "stopped", rank: null, heading: "Stopped · career-evidence",
     actions: [{ id: "retry", label: "Send again", side_effect: true }] }) }, null, NOW);
   check("stopped is not on the board's dispatch list, so the row is the branch again, Send works",
@@ -261,6 +281,9 @@ suite("job branches — the run page's card in full, and the other branches (L1,
   const merged = F.branchEntry(row({ id: "r--m", state: "merged", branch: "jobs/career-evidence-staleness", can_send: false, tip: "5be21a0" }), true);
   check("merged: a ✓ line, no buttons", merged.el.textContent.includes("✓") && merged.el.textContent.includes("Library additions are in main")
     && buttons(merged.el).length === 0);
+  const ranIn = F.otherBranchRow(row({ state: "merged", branch: "jobs/career-evidence-staleness", sha: "5be21a0", commits: 3 }), NOW).textContent;
+  check("another branch this run merged: ✓ <Feature> are in main · merged N commits as <sha>",
+    ranIn.includes("✓") && ranIn.includes("Library additions are in main") && ranIn.includes("merged 3 commits as 5be21a0"), ranIn);
   const other = F.otherBranchRow(row({}), NOW).textContent;
   check("another branch: heading and one line, no push", other.includes("Library edits can't merge by themselves")
     && other.includes("same lines changed on both sides · since Sun Nov 29"));
@@ -268,6 +291,29 @@ suite("job branches — the run page's card in full, and the other branches (L1,
   check("past three files the rest are behind and N more ›", many.textContent === "a, b, c and 1 more ›");
   many.children[1].listeners.click();
   check("which opens them all in place", many.children[0].textContent === "a, b, c and d");
+}
+
+suite("job branches — See both changes shows each file's two sides (J4's block)");
+{
+  const diff = spec.components.schemas.LandingDiff.examples[0];
+  const kids = F.bothSides(diff, null, "jobs/career-library-refine");
+  const t = kids.map((k) => k.textContent).join(" ");
+  check("main's side and the branch's side, each a diff block", t.includes("On main") && t.includes("On jobs/career-library-refine")
+    && t.includes("- Python, Rust") && t.includes("### P5-D. Memory served to scheduled runs"), t);
+  check("a side with no change says so", F.bothSides({ branch: "b", files: [{ path: "a", main: null, branch: diff.files[0].branch }] }, null, "b")
+    .map((k) => k.textContent).join(" ").includes("No change on this side."));
+  check("a diff that fails to load says so", F.bothSides(null, new Error("unreachable"), "b")[0].textContent.includes("unreachable"));
+}
+
+suite("job branches — J5's change that shipped by itself, not live yet (L3b)");
+{
+  const m = row({ id: "sensorium-home--ab-review", branch: "jobs/ab-review", state: "waiting", can_send: false, can_merge: true,
+    needs_you: false, files: ["prompts/qe-dive.md"], repo: { name: "sensorium-home", path: "/home/ybx/code/sensorium-home" } });
+  const t = F.notLiveBlock(m, "qe dive runs the old setup until this merges.", NOW).textContent;
+  check("Not live yet, the file and checkout, then what still runs", t.startsWith("Not live yet: waiting to merge into main")
+    && t.includes("prompts/qe-dive.md has edits in progress in ~/code/sensorium-home. qe dive runs the old setup until this merges."), t);
+  check("before the branch loads: the heading and what still runs", F.notLiveBlock(null, "qe dive runs the old setup until this merges.", NOW)
+    .textContent === "Not live yet: waiting to merge into mainqe dive runs the old setup until this merges.");
 }
 
 suite("job branches — the change page (L3)");
@@ -284,6 +330,15 @@ suite("job branches — the change page (L3)");
   check("without the branch, the source's own reason", env.changeFoot(d, null).textContent.includes(d.revert.reason));
   const disabled = all(env.changeFoot(d, "jobs/tune"), (e) => e.tagName === "button" && e.textContent === "Revert")[0];
   check("Revert is disabled", disabled && "disabled" in disabled.attrs);
+  const cl = evaluate([...["h", "appendKids"].map((n) => extractFunction(n, surface)), extractFunction("changeLanding", jobs)].join("\n"),
+    ["changeLanding"], { document, Node, api, landingModel: F.landingModel, branchEntry: F.branchEntry, paintBranch: F.paintBranch });
+  answers.set("landing/sensorium-home--tune", row({ id: "sensorium-home--tune", branch: "jobs/tune", state: "waiting", can_send: false,
+    can_merge: true, needs_you: false, tuned: ["career-discover"] }));
+  const got = await cl.changeLanding(Object.assign({}, example("ChangeReceipt"), { live: false, landing: "sensorium-home--tune", job: "career-discover" }));
+  check("the receipt's landing id is what the page asks for", asked.includes("landing/sensorium-home--tune") && got.branch === "jobs/tune");
+  const bare = await cl.changeLanding(Object.assign({}, example("ChangeReceipt"), { live: false, landing: null, job: "career-discover" }));
+  check("no landing id: Not live yet alone, and Revert keeps the source's reason", bare.branch === null
+    && bare.el.textContent.includes("Not live yet: waiting to merge into main"));
   const cur = F.branchEntry(row({ id: "sensorium-home--tune", branch: "jobs/tune", job: "tune-from-ratings", state: "waiting",
     can_send: false, can_merge: true, needs_you: false, files: ["prompts/career-discover-plan.md"],
     repo: { name: "sensorium-home", path: "/home/ybx/code/sensorium-home" }, tip: "43ade4c" }), true);

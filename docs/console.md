@@ -777,12 +777,16 @@ commits went: a sensorium job commits on its own branch, `jobs/<name>`, and merg
 main from there. The card names the feature rather than the branch (**Library edits can't
 merge by themselves**, **Library additions are waiting**), the files in the way, since
 when, and the branch and commit in a mono line. A branch waiting on edits in progress in
-the checkout of main has **Try merging now**; one that clashes with main has **Send to
-<scope>**, to the scope its job names, and **See both changes ›**, which holds the merge
-command for doing it by hand. Under it, **Other job branches in <repo>** lists the
-repository's other unmerged branches, one line each. A tuned change whose commit is only
-on a job branch opens with **Not live yet** above its replay gate, and its Revert stays
-disabled, saying the commit is only on that branch, until it merges.
+the checkout of main has **Try merging now**, and its mono line says when the next job
+run in that repository will try again; one that clashes with main has **Send to
+<scope>**, to the scope its job names, and **See both changes ›**, which shows, file by
+file, what main changed and what the branch changed, with the merge command for doing it
+by hand at the foot. A tuning or A/B branch is headed by the jobs it changes
+(**career-roles-review tuning**). Under it, **Other job branches in <repo>** lists the
+repository's other unmerged branches, one line each, and the branches this run merged
+(**Library additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
+commit is only on a job branch opens with **Not live yet** above its replay gate, and its
+Revert stays disabled, saying the commit is only on that branch, until it merges.
 
 The source composes every word the pages show and sends a status as a word and a tone;
 the pages print the word, except where a job branch stands: the source sends that as
@@ -814,7 +818,8 @@ that device, even after a reload, until you tap **Next pair**.
 
 When a change a retro proposed ships by itself, a card at the top of its scope's board
 says so until you tap **Undo** or **Keep it**. After Undo it says the job is back to how
-it ran before. **See the change ›** opens the change in full: what it takes out and
+it ran before. While the commit it made is only on its job branch, the card says **Not
+live yet** and where that branch stands, and Undo is disabled until it merges. **See the change ›** opens the change in full: what it takes out and
 puts in, why the retro proposed it, how your judged pairs split, and how close the test
 is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
 A changes widget lists one scope's changes: the open ones first, each with where it
@@ -844,11 +849,13 @@ or a branch that has waited longer than its job allows), then the oldest. Each r
 feature's heading, one sentence naming the file, a mono line with the repository and since
 when, and at most one push: **Send to <scope>** for a clash, **Try merging now** for a
 waiting branch that needs you. A branch that only waits has a muted rule and no push; it
-merges by itself the next time a job runs in that repository. With none, the widget says
-**Every job's commits are in main** and when it last looked.<!-- (A0293, cites-as-live) -->
+merges by itself the next time a job runs in that repository, and the row says when that
+is. With none, the widget says **Every job's commits are in main**, how many job branches
+there are and when it last looked.<!-- (A0293, cites-as-live) -->
 A branch you send becomes the findings widget's card below, changing in place: the scope
-on it, with **Watch the session** and **Stop**; a question only you can answer; then
-merged, with **Undo the merge (N commits)**, which stays on the board for a day. An Undo
+on it, with **Watch the session** and **Stop**; a question only you can answer, with at
+most two answers as buttons and **Reply ›** beside them; then merged, with **Undo the
+merge (N commits)** in the outline style, which stays on the board for a day. An Undo
 the repository refuses says so on the card, in red, with its reason. The same card is on
 the run page. The widget is not part of the layout and shows under every scope.
 

@@ -387,20 +387,20 @@ async function renderChange(r, seq) {
 }
 
 // N11 L3: a change whose commit is only on a job branch is not live yet. The receipt says so
-// (`live`) but names no branch, so the branch is found in the listing by its tip
-// (dispatch.js landingForSha); when none holds it at its tip, the card says only that the
-// change is not live yet, and Revert keeps the source's reason.
+// (`live`) and names the branch's landing id (`landing`), which is asked for where it stands;
+// when it names none, or the branch does not load, the card says only that the change is not
+// live yet, and Revert keeps the source's reason.
 async function changeLanding(d) {
-  let list = null;
-  try { list = await api("landing"); } catch (_) { list = null; }
-  const m = landingModel(landingForSha(list, d.sha));
+  let m = null;
+  if (typeof d.landing === "string" && d.landing) {
+    try { m = landingModel(await api("landing/" + encodeURIComponent(d.landing))); } catch (_) { m = null; }
+  }
   const job = (d.job || "").split(":")[0];
   const lead = job ? job + " keeps running the old setup until this merges." : "The old setup keeps running until this merges.";
   if (!m) {
     return { el: h("section.s-card.lb-card", h("div.lb-rule.lb-muted", h("h3.lb-h", "Not live yet: waiting to merge into main"),
       h("p.lb-b", lead))), branch: null };
   }
-  m.forJob = job || null;
   const cur = branchEntry(m, true);
   cur.lead = lead;
   paintBranch(m.id);
@@ -431,30 +431,6 @@ function gateCard(g) {
     h("div.s-label." + toneClass(g.status && g.status.tone), g.status && g.status.word),
     h("div.j-gate-line", g.line), table, h("hr.j-hr"), checks,
     g.note ? h("p.j-gate-note", g.note) : null);
-}
-
-// The indentation every non-blank line of a hunk shares, so a prompt nested in a list
-// does not start each diff line halfway across a phone.
-function commonIndent(lines) {
-  let min = Infinity;
-  for (const l of lines) {
-    if (!l.text || !l.text.trim()) continue;
-    min = Math.min(min, l.text.length - l.text.trimStart().length);
-  }
-  return Number.isFinite(min) ? min : 0;
-}
-
-function diffCard(f) {
-  const lines = f.lines || [];
-  const cut = commonIndent(lines);
-  // The +/- sits in its own gutter column; a wrapped line hangs under its text, so
-  // the sign stays readable on every visual line of it.
-  return h("section.s-card.j-diff",
-    h("div.j-diff-head.mono", h("span.grow", f.path), h("span.muted", `+${f.added} −${f.removed}`)),
-    h("div.j-diff-body.mono", lines.map((l) =>
-      h("div.j-diff-line." + (l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"),
-        h("span.j-diff-op", { "aria-hidden": l.op === " " ? "true" : null }, l.op === " " ? "" : l.op),
-        h("span.j-diff-text", l.text.slice(Math.min(cut, l.text.length - l.text.trimStart().length)))))));
 }
 
 function changeFoot(d, branch) {

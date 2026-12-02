@@ -644,6 +644,7 @@ const S = {
   candErr: null,
   undoneHere: new Set(), // candidate ids undone from a J5 card on this page: drawn as J5b
   undoRefused: new Map(), // candidate id -> the reason an Undo from its J5 card was refused, drawn on the card (N11 L3b)
+  candLanding: new Map(), // landing id -> the job branch a not-live J5 change waits on (null: asked, did not load)
   closedOpen: new Set(), // changes widget ids whose "+ N closed ›" is open (view only, not saved)
 };
 const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
@@ -1986,6 +1987,10 @@ function candModel(c) {
     closed: c.closed && typeof c.closed === "object" && c.closed.words
       ? { on: str(c.closed.on), words: str(c.closed.words) } : null,
     shippedBy: c.shipped_by === "itself" || c.shipped_by === "you" ? c.shipped_by : null,
+    // The commit a ship made: while it is only on a job branch (`live` false) J5 says not live
+    // yet and Undo waits; `landing` names that branch for landing/<id>.
+    commit: c.commit && typeof c.commit === "object" && c.commit.sha
+      ? { sha: str(c.commit.sha), live: c.commit.live !== false, landing: c.commit.landing ? str(c.commit.landing) : null } : null,
     acted: c.acted !== false,
   };
 }
@@ -2122,7 +2127,11 @@ function renderNotices() {
 }
 
 function noticeCard(c) {
-  const undo = h("button.s-btn.b-notice-btn", { type: "button" }, "Undo");
+  // Not live yet (N11 L3b): the commit is only on a job branch, so there is nothing in main to
+  // undo; Undo waits, disabled, with the reason above it.
+  const waits = !!(c.commit && !c.commit.live);
+  const land = waits && c.commit.landing ? candBranch(c.commit.landing) : null;
+  const undo = h("button.s-btn.b-notice-btn", { type: "button", disabled: waits }, "Undo");
   const keep = h("button.s-btn.b-notice-btn", { type: "button" }, "Keep it");
   // Equal outline buttons: neither is suggested (N9 §7).
   undo.addEventListener("click", () => { S.undoRefused.delete(c.id); decide(c, "undo", [undo, keep]); });
@@ -2131,10 +2140,22 @@ function noticeCard(c) {
     h("p.b-notice-t", "Shipped by itself · " + c.jobLabel),
     h("h2.b-notice-h", c.headline),
     c.tally ? h("p.b-notice-b", shippedLine(c.tally)) : null,
+    waits ? notLiveBlock(land, c.jobLabel + " runs the old setup until this merges.", Date.now()) : null,
     h("div.b-notice-acts", undo, keep),
     S.undoRefused.has(c.id) ? refusedBlock("Undo didn't run", S.undoRefused.get(c.id)) : null,
     h("button.s-link.b-notice-see", { type: "button", onclick: () => openCandidate(c) }, "See the change ›"),
     h("p.b-notice-c", "Undo puts the old setup back from the next run. The test counts it as a change that shipped too early."));
+}
+
+/** The job branch a not-live change waits on, as loaded; asks for it once and draws the notices again. */
+function candBranch(id) {
+  if (S.candLanding.has(id)) return S.candLanding.get(id);
+  S.candLanding.set(id, null);
+  api("landing/" + encodeURIComponent(id)).then((row) => {
+    S.candLanding.set(id, landingModel(row));
+    renderNotices();
+  }, () => {});
+  return null;
 }
 
 // J4: the change in full, over the board, with the browser's back to close it.

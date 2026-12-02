@@ -14,8 +14,10 @@
 // Decisions N11 leaves to the page, taken here:
 // - A branch whose job the handoff does not name is headed "<job>'s commits", and a branch no
 //   job declares "<name>'s commits" from its `jobs/<name>`: never the branch itself.
-// - `jobs/tune` is "Tuning" where the tuned job is not known (the board: the listing names the
-//   tuning job, not the job it tuned) and "<job> tuning" where it is.
+// - `jobs/tune` and `jobs/ab-review` name the jobs their commits change (`tuned`): one is
+//   "<job> tuning", several are joined ("a and b tuning"), none is "Tuning".
+// - A landing id is opaque: a card whose branch the listing no longer holds asks
+//   `landing/<id>` for it rather than reading the id.
 // - The listing's `reason` for a branch with no files ("no job has merged it yet") is not a git
 //   refusal, so it is printed as its own sentence; "git refused the merge in <checkout>:" heads
 //   only the reason a Try merging now brought back.
@@ -65,8 +67,11 @@ function dispatchModel(d) {
   // A needs-you answer (`say:<n>`) is side-effecting whether or not the console marks it (5.1).
   const act = (a) => (a && typeof a.id === "string" && a.label
     ? { id: a.id, label: str(a.label), side_effect: a.side_effect === true || /^say:/.test(a.id) } : null);
+  // At most two answers as buttons; Reply is never one of them and is always offered while the
+  // session waits on him, as a link beside them (designer ruling, 2026-12-02; L5 moment 4).
   const needs = d.needs && typeof d.needs === "object"
-    ? { text: str(d.needs.text), actions: arr(d.needs.actions).map(act).filter(Boolean).slice(0, 2) } : null;
+    ? { text: str(d.needs.text), reply: true,
+        actions: arr(d.needs.actions).map(act).filter((a) => a && a.id !== "reply").slice(0, 2) } : null;
   const merged = d.merged && typeof d.merged === "object" ? { sha: str(d.merged.sha), commits: Math.max(0, Math.floor(Number(d.merged.commits)) || 0) } : null;
   return {
     state: /^[a-z_]{1,20}$/.test(d.state) ? d.state : "unknown",
@@ -90,8 +95,11 @@ function dispatchModel(d) {
 /** Does the console's watcher move this card on by itself? Then the page asks again soon. */
 function dispatchMoving(d) { return !!d && (d.state === "working" || d.state === "merging"); }
 
-/** A card's buttons, needs-you answers first, in the console's order. */
-function dispatchActs(d) { return (d.needs ? d.needs.actions : []).concat(d.actions); }
+/** A card's acts, needs-you answers first, then Reply, then the console's own, in its order. */
+function dispatchActs(d) {
+  return (d.needs ? d.needs.actions.concat(d.needs.reply ? [{ id: "reply", label: "Reply", side_effect: false, link: true }] : []) : [])
+    .concat(d.actions);
+}
 
 /** The ruled part of a dispatched card: the console's heading, Now line, evidence and question. */
 function dispatchState(d) {
@@ -106,12 +114,17 @@ function dispatchState(d) {
   return h("div.fc-state", ruled);
 }
 
-/** The card's buttons; the first is primary when it changes something, unless it takes something back. */
+/**
+ * The card's buttons. The first is primary when it changes something, unless it takes something
+ * back: Undo is always the outline style. Reply is a text link ("Reply ›").
+ */
 function dispatchButtons(d, busy, onAct) {
   const all = dispatchActs(d);
   if (!all.length) return null;
-  return h("div.fc-acts", all.map((a, i) => h("button.s-btn.fc-act" + (i === 0 && a.side_effect && a.id !== "undo" ? ".primary" : ""),
-    { type: "button", disabled: busy, onclick: () => onAct(a) }, a.label)));
+  return h("div.fc-acts", all.map((a, i) => (a.link
+    ? h("button.s-link.fc-reply-link", { type: "button", disabled: busy, onclick: () => onAct(a) }, a.label + " ›")
+    : h("button.s-btn.fc-act" + (i === 0 && a.side_effect && a.id !== "undo" ? ".primary" : ""),
+      { type: "button", disabled: busy, onclick: () => onAct(a) }, a.label))));
 }
 
 function dispatchSheet(label, body, foot) {
@@ -150,6 +163,32 @@ function replySheet(heading, onSend) {
   ta.focus();
 }
 
+// ---------------------------------------------------------------- a diff (J4), shared
+
+// The indentation every non-blank line of a hunk shares, so a prompt nested in a list
+// does not start each diff line halfway across a phone.
+function commonIndent(lines) {
+  let min = Infinity;
+  for (const l of lines) {
+    if (!l.text || !l.text.trim()) continue;
+    min = Math.min(min, l.text.length - l.text.trimStart().length);
+  }
+  return Number.isFinite(min) ? min : 0;
+}
+
+function diffCard(f) {
+  const lines = f.lines || [];
+  const cut = commonIndent(lines);
+  // The +/- sits in its own gutter column; a wrapped line hangs under its text, so
+  // the sign stays readable on every visual line of it.
+  return h("section.s-card.j-diff",
+    h("div.j-diff-head.mono", h("span.grow", f.path), h("span.muted", `+${f.added} −${f.removed}`)),
+    h("div.j-diff-body.mono", lines.map((l) =>
+      h("div.j-diff-line." + (l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"),
+        h("span.j-diff-op", { "aria-hidden": l.op === " " ? "true" : null }, l.op === " " ? "" : l.op),
+        h("span.j-diff-text", l.text.slice(Math.min(cut, l.text.length - l.text.trimStart().length)))))));
+}
+
 // ---------------------------------------------------------------- a job branch: the words (N11)
 
 const LANDING_KIND = "job-branch";
@@ -165,10 +204,11 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FILES_SHOWN = 3;
 
-/** {name, plural}: what a heading calls a branch's commits. `forJob` is the job a change was made to. */
-function featureOf(branch, job, forJob) {
+/** {name, plural}: what a heading calls a branch's commits. `tuned` is the jobs a tune or A/B branch changes. */
+function featureOf(branch, job, tuned) {
   const f = Object.prototype.hasOwnProperty.call(FEATURES, branch) ? FEATURES[branch] : null;
-  if (f && f.of && forJob) return { name: forJob + " " + f.of, plural: false };
+  const jobs = Array.isArray(tuned) ? tuned.filter(Boolean) : [];
+  if (f && f.of && jobs.length) return { name: listWords(jobs) + " " + f.of, plural: false };
   if (f) return { name: f.name, plural: f.plural };
   return { name: (job || String(branch || "").replace(/^jobs\//, "") || "A job") + "'s commits", plural: true };
 }
@@ -186,10 +226,14 @@ function landingModel(x) {
     files: (Array.isArray(x.files) ? x.files : []).map(str).filter(Boolean),
     reason: x.reason ? str(x.reason) : null,
     oldestMs: Number.isFinite(x.oldest_ms) ? x.oldest_ms : null,
-    sha: str(x.tip || x.sha), needsYou: x.needs_you === true, canSend: x.can_send === true, canMerge: x.can_merge === true,
+    // A branch a run merged names the head main took in (`sha`) and how many commits went in.
+    sha: str(x.state === "merged" && x.sha ? x.sha : (x.tip || x.sha)),
+    commits: Number.isInteger(x.commits) && x.commits >= 0 ? x.commits : null,
+    nextTryMs: Number.isFinite(x.next_try_ms) ? x.next_try_ms : null,
+    tuned: (Array.isArray(x.tuned) ? x.tuned : []).map(str).filter(Boolean),
+    needsYou: x.needs_you === true, canSend: x.can_send === true, canMerge: x.can_merge === true,
     commit: c ? { sha: str(c.sha), onMain: c.on_main === true, undo: c.undo && typeof c.undo === "object"
       ? { available: c.undo.available === true, reason: c.undo.reason ? str(c.undo.reason) : null } : null } : null,
-    forJob: null,
   };
 }
 
@@ -217,6 +261,12 @@ function whenWords(ms, nowMs, withTime) {
   return withTime ? day + " " + hm : day;
 }
 
+/** A check time as the design draws it: "Mon 20:04". */
+function dayTime(ms) {
+  const d = new Date(ms);
+  return WEEKDAYS[d.getDay()] + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+
 /** How long since `ms`: minutes under an hour, hours under a day, then days. */
 function ageWords(ms, nowMs) {
   const s = Math.max(0, (nowMs - ms) / 1000);
@@ -233,7 +283,7 @@ function ageWords(ms, nowMs) {
  * `full` is the run page and the change page; the board draws the short form.
  */
 function landingWords(m, nowMs, full) {
-  const f = featureOf(m.branch, m.job, m.forJob);
+  const f = featureOf(m.branch, m.job, m.tuned);
   const be = f.plural ? "are" : "is";
   const self = f.plural ? "themselves" : "itself";
   const they = f.plural ? "They merge" : "It merges";
@@ -244,7 +294,9 @@ function landingWords(m, nowMs, full) {
   if (m.state === "merged") {
     out.heading = f.name + " " + be + " in main";
     out.tone = "ok";
-    out.meta = [[m.branch, m.commit && m.commit.sha ? m.commit.sha : m.sha].filter(Boolean).join(" · ")];
+    const sha = m.commit && m.commit.sha ? m.commit.sha : m.sha;
+    out.meta = [m.commits != null && sha ? "merged " + m.commits + (m.commits === 1 ? " commit" : " commits") + " as " + sha
+      : [m.branch, sha].filter(Boolean).join(" · ")];
     return out;
   }
   const since = whenWords(m.oldestMs, nowMs, full);
@@ -273,8 +325,9 @@ function landingWords(m, nowMs, full) {
       out.more = they + " by " + self + (m.files.length ? " once those edits are committed or dropped and" : " when")
         + " another job runs in " + (m.repoName || "its repository") + ".";
     }
-    out.meta = full ? [since ? "waiting since " + since : "", at]
-      : [[m.repoName, since ? "waiting since " + since : ""].filter(Boolean).join(" · ")];
+    const waited = [since ? "waiting since " + since : "", m.nextTryMs != null ? "next try " + whenWords(m.nextTryMs, nowMs, true) : ""];
+    out.meta = full ? [waited.filter(Boolean).join(" · "), at]
+      : [[m.repoName, ...waited].filter(Boolean).join(" · ")];
     if (m.canMerge && (full || m.needsYou)) out.action = { id: "merge", label: "Try merging now", primary: false };
   }
   out.meta = out.meta.filter(Boolean);
@@ -284,23 +337,6 @@ function landingWords(m, nowMs, full) {
 /** The text of `landingWords`' body, as a reader of the collapsed card sees it. */
 function bodyText(parts) {
   return parts.map((p) => (typeof p === "string" ? p : filesText(p.files))).join("");
-}
-
-/**
- * The listing's row holding commit `sha`, or null: the branch's tip, or the commit the run that
- * last reported the branch landed. A change receipt names no branch, so this is how the change
- * page finds the one its commit waits on; a commit below the tip of a branch is not found.
- */
-function landingForSha(list, sha) {
-  const s = String(sha || "");
-  if (s.length < 4) return null;
-  const same = (x) => !!x && (String(x).startsWith(s) || s.startsWith(String(x)));
-  for (const r of (list && Array.isArray(list.repos) ? list.repos : [])) {
-    for (const b of Array.isArray(r.branches) ? r.branches : []) {
-      if (b && (same(b.tip) || same(b.reported_by && b.reported_by.sha))) return b;
-    }
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------- a job branch: the card
@@ -344,7 +380,7 @@ function paintBranch(id) {
   const kids = [];
   if (branchSent(cur)) {
     // L5: S3's card, with a job branch where the finding was.
-    const f = featureOf(m.branch, m.job, m.forJob);
+    const f = featureOf(m.branch, m.job, m.tuned);
     const inMain = d.state === "done" && !d.reverted;
     cur.el.dataset.state = d.state;
     if (d.tone) cur.el.dataset.tone = d.tone; else delete cur.el.dataset.tone;
@@ -391,6 +427,19 @@ function paintBranch(id) {
   cur.el.replaceChildren(...kids.filter(Boolean));
 }
 
+/**
+ * J5's "Not live yet" (L3b): a change that shipped by itself onto a job branch, which main does
+ * not hold yet. `m` is that branch where it loaded (null draws the heading and `after` alone);
+ * `after` says what still runs meanwhile.
+ */
+function notLiveBlock(m, after, nowMs) {
+  const w = m ? landingWords(m, nowMs, false) : null;
+  const body = (w ? w.body : []).concat(after ? [(w && w.body.length ? " " : "") + after] : []);
+  return h("div.lb-rule.lb-notlive.lb-" + (w && w.tone === "warn" ? "warn" : "muted"),
+    h("h3.lb-h", "Not live yet: " + (m && m.state === "conflict" ? "it can't merge into main by itself" : "waiting to merge into main")),
+    body.length ? h("p.lb-b", body.map((p) => (typeof p === "string" ? p : filesEl(p.files)))) : null);
+}
+
 /** A refusal that reached the server, in place under the card's buttons, never a dialog (L3b). */
 function refusedBlock(head, text) {
   return h("div.lb-refused", { role: "status" }, h("p.lb-refused-h", head), h("p.lb-refused-b", text));
@@ -408,16 +457,28 @@ function attemptEl(a, m) {
   return h("p.lb-tried-h", "Tried just now: it did not merge.");
 }
 
-/** The merge command, for doing it by hand, and the files both sides changed. */
-function openBothChanges(id) {
+/**
+ * See both changes: for each file both sides change, what main changed since they diverged and
+ * what the branch changed, in J4's diff block; the merge command to copy at the foot.
+ */
+async function openBothChanges(id) {
   const cur = BRANCHES.get(id);
   if (!cur) return;
   const m = cur.row;
+  let got = null, err = null;
+  try { got = await api("landing/" + encodeURIComponent(id) + "/diff"); } catch (e) { err = e; }
   const cmd = "cd " + (homePath(m.repoPath) || m.repoName) + " && git merge " + m.branch;
-  dispatchSheet("Both changes", h("div.lb-both",
-    h("p.lb-both-p", m.branch + " and main both changed " + (m.files.length ? listWords(m.files) : "the same lines") + "."),
-    h("p.lb-both-p", "To merge it yourself, resolve each file and commit:"),
-    h("pre.lb-cmd.mono", cmd)));
+  dispatchSheet("Both changes", h("div.lb-both", bothSides(got, err, m.branch)),
+    h("div.lb-both-foot", h("p.lb-both-p", "To merge it yourself, resolve each file and commit:"), h("pre.lb-cmd.mono", cmd)));
+}
+
+/** The two sides of each file, or why there are none. */
+function bothSides(got, err, branch) {
+  if (err) return [h("p.fc-err", "The two sides did not load: " + (err.message || String(err)))];
+  const files = got && Array.isArray(got.files) ? got.files.filter((f) => f && typeof f.path === "string") : [];
+  if (!files.length) return [h("p.lb-both-p", "No file clashes with main now.")];
+  const side = (label, f) => [h("p.lb-side", label), f && Array.isArray(f.lines) ? diffCard(f) : h("p.lb-side-none", "No change on this side.")];
+  return files.map((f) => h("section.lb-file", side("On main", f.main), side("On " + (got.branch || branch), f.branch)));
 }
 
 // Send, Stop, Undo, Try merging now and a needs-you answer change things outside this page, so
@@ -446,7 +507,7 @@ async function tryMerging(id) {
   const cur = BRANCHES.get(id);
   if (!res || !cur) return;
   const next = landingModel(res.landing);
-  if (next) { next.forJob = cur.row.forJob; cur.row = next; }
+  if (next) cur.row = next;
   const mg = res.merge && typeof res.merge === "object" ? res.merge : {};
   cur.attempt = res.ok ? null : { reason: mg.reason ? String(mg.reason) : null,
     files: Array.isArray(mg.files) ? mg.files.map(String) : [] };
@@ -502,10 +563,14 @@ async function loadBranchDispatch() {
   }
 }
 
-/** The id's branch, `jobs/<job>`, for a merged card whose branch the listing no longer holds. */
-function branchOfId(id) {
-  const i = id.indexOf("--");
-  return i > 0 ? "jobs/" + id.slice(i + 2) : "";
+/** Ask the source for a branch the listing no longer holds (a merged card), and draw it again. */
+async function fillBranch(id) {
+  let row = null;
+  try { row = landingModel(await api("landing/" + encodeURIComponent(id))); } catch (_) { row = null; }
+  const cur = BRANCHES.get(id);
+  if (!row || !cur) return;
+  cur.row = row;
+  paintBranch(id);
 }
 
 /**
@@ -523,12 +588,14 @@ function landingWidget(list, active, err, nowMs) {
     }
   }
   const held = new Set(rows.map((m) => m.id));
+  const total = (list && Array.isArray(list.repos) ? list.repos : []).reduce((n, r) => n + (Number.isInteger(r.total) ? r.total : 0), 0);
   const kids = [h("div.lb-wid-h", h("span.grow", "Job commits not in main yet"),
     rows.length ? h("span.lb-count", rows.length + (rows.length === 1 ? " branch" : " branches")) : null)];
   if (err) kids.push(h("p.b-wid-err.lb-wid-err", "could not read the job branches · " + (err.message || String(err))));
   else if (!rows.length) {
     kids.push(h("p.lb-clear", h("span.lb-tick", { "aria-hidden": "true" }, "✓"), "Every job's commits are in main"),
-      list && Number.isFinite(list.checked_ms) ? h("p.lb-meta.mono.lb-clear-m", "checked " + whenWords(list.checked_ms, nowMs, true)) : null);
+      h("p.lb-meta.mono.lb-clear-m", [total ? total + (total === 1 ? " job branch" : " job branches") : "",
+        list && Number.isFinite(list.checked_ms) ? "checked " + dayTime(list.checked_ms) : ""].filter(Boolean).join(" · ")));
   }
   // The console's ranked dispatches, so a sent card is drawn in its moment from the first paint.
   const sent = new Map(Object.entries(active && typeof active === "object" ? active : {})
@@ -541,11 +608,13 @@ function landingWidget(list, active, err, nowMs) {
   });
   for (const [id, d] of sent) {
     if (held.has(id)) continue;
-    const m = landingModel({ id, branch: branchOfId(id), state: "merged", repo: { name: d.repo } });
+    // Its branch is asked for by id; until then the card is headed by the dispatch alone.
+    const m = landingModel({ id, branch: "", state: "merged", repo: { name: d.repo } });
     const cur = branchEntry(m, false);
     cur.dispatch = d;
     paintBranch(id);
     entries.push(cur);
+    fillBranch(id);
   }
   if (entries.length) kids.push(h("div.lb-list", entries.map((c) => c.el)));
   return h("div.lb-wid", kids);
@@ -554,6 +623,10 @@ function landingWidget(list, active, err, nowMs) {
 /** A run page's "Other job branches in <repo>": one line each, the rule and the heading, no push. */
 function otherBranchRow(m, nowMs) {
   const w = landingWords(m, nowMs, false);
+  if (m.state === "merged") {
+    return h("div.lb-other", h("p.lb-in", h("span.lb-tick", { "aria-hidden": "true" }, "✓"), w.heading),
+      h("p.lb-other-l.lb-in-m", w.meta[0] || ""));
+  }
   const line = m.state === "conflict" ? "same lines changed on both sides" : bodyText(w.body).replace(/\.$/, "");
   const since = whenWords(m.oldestMs, nowMs, false);
   return h("div.lb-other", h("div.lb-rule.lb-" + w.tone, h("p.lb-h", w.heading),
