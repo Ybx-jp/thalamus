@@ -356,8 +356,13 @@ def _await_up(rig: Rig, timeout: float) -> None:
 @contextlib.contextmanager
 def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
                 extra_args: tuple[str, ...] = (), env: dict[str, str] | None = None,
-                start_timeout: float = 30.0, session: str = "roster") -> Iterator[Rig]:
-    """Stand up one console, yield it, and tear down everything it started."""
+                start_timeout: float = 30.0, session: str = "roster",
+                before_start=None) -> Iterator[Rig]:
+    """Stand up one console, yield it, and tear down everything it started.
+
+    `before_start(root, projects)` runs once the directories exist and before the console
+    does, for a case whose fixture must be on disk when the console first scans it.
+    """
     if shutil.which("tmux") is None:
         raise RigFailed("tmux is not installed — declare Substrate.NEEDS_TMUX")
     # A PYTHONPATH entry that does not exist is skipped without a word, so a mistyped
@@ -377,6 +382,8 @@ def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
         p.write_text(STUB_AGENT)
         p.chmod(0o755)
     made = [_git_repo(projects / r) for r in repos]
+    if before_start is not None:
+        before_start(root, projects)
     port = _free_port()
     # Named for no scope. tmux resolves `new-window -t <session>` to a *window* whose
     # name starts with it, so a roster session sharing a scope's name breaks every spawn
@@ -393,6 +400,11 @@ def console_rig(*, repos: tuple[str, ...] = ("alpha", "beta"),
     })
     if os.environ.get("QE_CONSOLE_SRC"):
         child_env["PYTHONPATH"] = str(CONSOLE_SRC)
+    if os.environ.get("QE_THALAMUS_TREE"):
+        # the core of a checkout still being built, ahead of the installed one: a console that
+        # imports a name its own core lacks is not the build under test
+        core = str(Path(os.environ["QE_THALAMUS_TREE"]) / "src")
+        child_env["PYTHONPATH"] = os.pathsep.join(filter(None, [child_env.get("PYTHONPATH"), core]))
     child_env.update(env or {})
     argv = [str(thalamus_bin()), "console", "--port", str(port), "--session", session,
             "--project-root", str(made[0] if made else projects),

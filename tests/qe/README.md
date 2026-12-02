@@ -184,3 +184,20 @@ installer that writes to six places in `$HOME`, which is the sharpest edge a fir
 cloner meets and had no end-to-end check. Those cases descend from no record. They are
 green, they were driven red against poisoned fixtures before being trusted, and their
 docstrings say which mutation to repeat.
+
+## The board as a Claude surface
+
+`cases/board_dispatch.py`, `board_surface.py` and `console_browser_board_session_grant.py` are
+the oracle for the design in which a board item (a journal entry, a qe finding) starts a pinned
+scope session and a finding can be dispatched to the scope that owns the code. They were written
+from the architect's contract before the surface was built; the entries in `expectations.json`
+pin `board surface not served` and go stale, loudly, in the commit that lands it.
+
+`cases/_board_scenario.py` runs one dispatch scenario (fifteen findings, each a different way for
+"Fix ready" to be claimed or for a card to need the operator) and every `board_dispatch` case reads
+one slice of it. `cases/_board_rig.py` is the fixture around the console: a git checkout whose
+origin is a local bare repository named `github.com/qe-rig/board-fixture.git` (the console
+resolves a checkout by that name), a recording source, and `gh`/`systemctl`/`launchctl`/`deploy`
+shims that log. `board-rig-controls` is the hermetic check that the fixture does what the cases
+assume. `QE_THALAMUS_TREE=<checkout>` puts another checkout's core and hooks ahead of the
+installed ones, next to `QE_CONSOLE_SRC`, so the cases run against a build in another worktree.

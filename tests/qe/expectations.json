@@ -130,6 +130,111 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
+    },
+    {
+      "case": "board-fix-ready-only-when-measured",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-baseline-not-red-goes-to-needs-you",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-ownership-diff-refuses-the-oracle",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-qe-flip-rides-the-fix-branch-and-is-qes",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-no-push-on-expected-states",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-one-push-per-needs-you-idempotent",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-stop-closes-and-send-resumes-in-the-same-worktree",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-merge-only-from-fix-ready-clean-at-the-measured-head",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-merge-never-deploys",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-private-finding-has-no-item",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-say-refuses-on-a-waiting-window",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-routes-gate-origin-and-survive-hostile-bodies",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface, and the case then reports what the build does."
+    },
+    {
+      "case": "board-tools-exist-only-in-a-board-session",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "missing=['board_needs_you', 'board_note', 'board_point', 'board_scratch', 'board_suggest']",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the build carries this piece. The pin is the current absence; delete the entry when the piece lands."
+    },
+    {
+      "case": "board-seed-delivered-on-startup-never-resume",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "seed seen by source={'startup': False, 'clear': False, 'resu",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the build carries this piece. The pin is the current absence; delete the entry when the piece lands."
+    },
+    {
+      "case": "browser-app-session-messages-need-the-grant-the-kind-and-a-tap",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: board.js has no session/* message",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md 4.2/4.7 before the board page handles session/* messages. Delete this entry in the commit that lands them."
     }
   ]
 }
