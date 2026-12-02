@@ -132,39 +132,11 @@
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
     },
     {
-      "case": "landing-accept-replay-is-a-no-op",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "'Merge jobs/phone-sync\\nMerge jobs/phone-sync'; replay answered 200 ok=True state=merged",
-      "triaged_at_rev": "d1f28c3",
-      "note": "Not yet filed as an issue. gitrepo.accept has no case for a tip that main already holds: replayed with the same body (a retry after a lost answer) it makes two further empty merge commits on main ('Merge jobs/phone-sync into the resolution', 'Merge jobs/phone-sync') and answers ok/merged with the new head as `full` and commits=0, so the card's Undo then reverts an empty merge and leaves the real one live. The pin is the replay moving main; a fix that answers the original merge (or refuses) without writing makes this stale."
-    },
-    {
-      "case": "landing-owner-is-a-scope-name",
-      "failure_class": "unenforced-signal",
-      "witness_contains": "the item block's owner.scope would be 'architect\\n'",
-      "triaged_at_rev": "d1f28c3",
-      "note": "Not yet filed as an issue. landing_policy.SCOPE is `^[a-z0-9][a-z0-9-]{0,40}$` applied with re.match; `$` matches before a trailing newline, so `owner: \"architect\\n\"` loads and the item block's owner.scope (what a Send is addressed to) carries the newline. Only an operator-authored value reaches it. Switching to fullmatch makes this stale."
-    },
-    {
-      "case": "landing-item-id-names-one-branch",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "ids={'jobs/a.b': 'instance--a_b', 'jobs/a_b': 'instance--a_b'}; POST merge on the row for jobs/a_b merged jobs/a.b",
-      "triaged_at_rev": "d1f28c3",
-      "note": "Not yet filed as an issue. landing.item_id maps '.' to '_' in the branch name, so jobs/a.b and jobs/a_b both become `<repo>--a_b` (the policy's branch pattern allows dots); locate returns the first, so Try merging now on the second row merges the first branch. The pin is the shared id and the wrong branch merged; an id that is injective (or a listing that refuses the pair) makes this stale."
-    },
-    {
-      "case": "landing-console-undo-label-counts-the-merge",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "the card says merged.commits=0, label ['Undo the merge (0 commits)']",
-      "triaged_at_rev": "d1f28c3",
-      "note": "Not yet filed as an issue. board_dispatch._accept records `commits` from accept's answer, and landing.accept sets it only when the merge state is `merged`; when the merge waited on the operator's edits (`waiting`) it is 0, and the record is not updated when the later merge lands. The done card then reads 'Undo the merge (0 commits)' and '0 commits merged' for a merge that brought in 3. The `sha` it shows is the job branch's tip, not main's merge head. Counting from the status endpoint when the card turns done makes this stale."
-    },
-    {
-      "case": "landing-console-card-has-no-qe-words",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "[\"qe's test for this now passes\", 'All 0 gates pass'",
-      "triaged_at_rev": "d1f28c3",
-      "note": "Not yet filed as an issue. board_dispatch.card builds the `merging` card with evidence_lines(rec) before _card_branch overrides the heading, so a job-branch card in merging reads \"qe's test for this now passes\", \"All 0 gates pass\", \"0 files changed, 0 lines added, 0 removed\". Giving _card_branch its own evidence for merging makes this stale."
+      "case": "landing-accept-refuses-what-is-not-built-on-the-branch",
+      "failure_class": "failed-open",
+      "witness_contains": "200 {'ok': True, 'state': 'merged'",
+      "triaged_at_rev": "8fc6e92",
+      "note": "Not yet filed as an issue. Since the idempotent-accept change, gitrepo.accept treats any `resolved` that main already holds as a replay: POST accept {resolved: <main's head>, expect_tip: <main's head>} on a branch in conflict answers 200 ok=True state=merged with main's head as `full`, writes nothing, and the branch stays in conflict. The console's watcher then reads on_main(full) and would turn the card done for a conflict that was never resolved. The replay branch needs `resolved` to descend from expect_tip (the check that follows it) and the branch tip to be on main. Moving the ancestor-of-main test after the built-from-branch test makes this stale."
     }
   ]
 }

@@ -151,6 +151,13 @@ class World:
                     return b["id"]
         raise RuntimeError(f"{BRANCH} is not in the listing: {code} {out}")
 
+    def item_id_of(self, branch: str) -> str:
+        for r in self.req("GET", "landing")[1].get("repos", []):
+            for b in r["branches"]:
+                if b["branch"] == branch:
+                    return b["id"]
+        raise RuntimeError(f"{branch} is not in the listing")
+
     def row(self) -> dict | None:
         for r in self.req("GET", "landing")[1].get("repos", []):
             for b in r["branches"]:

@@ -475,6 +475,67 @@ def concurrent_merge_taps_make_one_merge() -> Finding | None:
     return None
 
 
+# ---------------------------------------------------------------- 14. the fields a listing and a conflict carry
+
+def listing_fields_and_diff() -> Finding | None:
+    with L.world() as w:
+        iid = L.conflict(w)
+        w.job_commit("c.txt", "c tune\n", "Apply a replay-gated change to alpha", branch="jobs/tune")
+        w.job_commit("e.txt", "e\n", "Ship a retro's change to beta", branch="jobs/tune")
+        w.job_commit("f.txt", "f\n", "Apply a replay-gated change to gamma", branch="jobs/not-a-tuner")
+        w.job_commit("g.txt", "g\n", "done", branch="jobs/gone")
+        w.req("POST", f"landing/{w.item_id_of('jobs/gone')}/merge", {})
+        snap = w.refs()
+        rows = {b["branch"]: b for b in w.req("GET", "landing")[1]["repos"][0]["branches"]}
+        repo = w.req("GET", "landing")[1]["repos"][0]
+        total = len(L.git(w.home, "for-each-ref", "--format=%(refname)", "refs/heads/jobs/").split())
+        if repo.get("total") != total or "jobs/gone" in rows:
+            return _fail(_INV, "the repository's `total` is not git's count of jobs/* branches, merged ones included",
+                         f"total={repo.get('total')} git={total} rows={sorted(rows)}")
+        if rows["jobs/tune"].get("tuned") != ["alpha", "beta"] or rows["jobs/not-a-tuner"].get("tuned") != [] \
+                or rows[L.BRANCH].get("tuned") != []:
+            return _fail(_INV, "`tuned` is not the jobs the pending commit subjects name, on a tune branch only",
+                         f"tune={rows['jobs/tune'].get('tuned')} other={rows['jobs/not-a-tuner'].get('tuned')}")
+        code, d = w.req("GET", f"landing/{iid}/diff")
+        text = json.dumps(d)
+        if code != 200 or [f.get("path") for f in d.get("files", [])] != ["a.txt"] or "a main" not in text or "a job" not in text:
+            return _fail(_INV, "the diff of a conflict does not show both sides of the one file they clash in", f"{code} {_short(d)}")
+        quiet = rows["jobs/tune"]["id"]
+        code, d = w.req("GET", f"landing/{quiet}/diff")
+        if code != 200 or d.get("files") != [] or w.req("GET", "landing/instance--nothing-here/diff")[0] != 404:
+            return _fail(_INV, "a branch that does not conflict has files in its diff, or an unknown id is not a 404",
+                         f"{code} {_short(d)}")
+        if w.refs() != snap:
+            return _fail(_INV, "reading the diff changed the repository", w.refs())
+    return None
+
+
+def merged_rows_in_others() -> Finding | None:
+    with L.world() as w:
+        w.job_commit("c.txt", "c job\n", "work", branch="jobs/side")
+        w.job_commit("e.txt", "e job\n", "more", branch="jobs/side")
+        w.job_commit("b.txt", "b job\n", "main job")
+        side_id = next(b["id"] for b in w.req("GET", "landing")[1]["repos"][0]["branches"] if b["branch"] == "jobs/side")
+        w.req("POST", f"landing/{side_id}/merge", {})
+        side_sha = L.git(w.home, "rev-parse", "jobs/side")
+        n = int(L.git(w.home, "rev-list", "--no-merges", "--count", f"{side_sha}^1..{side_sha}")) if \
+            len(L.git(w.home, "rev-list", "--parents", "-1", side_sha).split()) > 2 else 2
+        rec = {"branch": L.BRANCH, "repo": str(w.home), "sha": "abc1234", "merge": {"state": "waiting"},
+               "others": [{"branch": "jobs/side", "state": "merged", "sha": side_sha[:7], "commits": 2}]}
+        w.sql("INSERT INTO runs (id, job, scope, version, started_ms, status, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+              ("abcd0009", "phone-sync", "main", "v", 1000, "silent", json.dumps({"landing": rec})))
+        code, run = w.req("GET", "runs/abcd0009")
+        others = ((run or {}).get("landing") or {}).get("others") or []
+        row = next((o for o in others if o.get("branch") == "jobs/side"), None)
+        if code != 200 or row is None:
+            return _fail(_INV, "a branch this run's open_branch merged is not among the run's others",
+                         f"{code} others={_short(others)}")
+        if row.get("state") != "merged" or row.get("sha") != side_sha[:7] or row.get("commits") != 2 or n != 2:
+            return _fail(_INV, "the merged row does not carry the merge's sha and commit count",
+                         f"row sha={row.get('sha')} commits={row.get('commits')} state={row.get('state')}; git head {side_sha[:7]}, {n} commits")
+    return None
+
+
 def _case(name: str, run, summary: str, classes=(_INV,), issue: int = 0) -> Case:
     return Case(name=name, tier=Tier.FAST, substrate=_NEEDS, classes=tuple(classes), run=run, summary=summary, issue=issue)
 
@@ -509,6 +570,11 @@ CASES = (
           "a run recorded `waiting` whose branch has merged reads merged and live, in the top-level and the nested record shape"),
     _case("landing-episode-is-one-conflict", episode_is_one_conflict,
           "the episode the console keys its push on is stable while a conflict stands and new after a merge and a second conflict"),
+    _case("landing-listing-fields-and-conflict-diff", listing_fields_and_diff,
+          "`total` is git's count of jobs/* branches, `tuned` names the jobs a tune branch's subjects name, and a conflict's diff shows both "
+          "sides of the file they clash in without writing"),
+    _case("landing-merged-rows-in-a-runs-others", merged_rows_in_others,
+          "a branch the run's open_branch merged appears among the run's others with its sha and commit count"),
     _case("landing-hostile-requests-are-refused-not-run", hostile_requests_are_refused_not_run,
           "malformed ids and shas answer 4xx and leave the repository as it was", classes=(_INV,)),
     _case("landing-concurrent-merge-taps-make-one-merge", concurrent_merge_taps_make_one_merge,
