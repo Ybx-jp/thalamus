@@ -162,6 +162,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_board_session_grant",
     "qe.cases.console_browser_board_rating_sheet",
     "qe.cases.console_browser_board_finding_cap",
+    "qe.cases.console_browser_board_finding_detail",
 )
 
 
