@@ -404,3 +404,151 @@ function renderTail(st) {
   }
   tickWorkTimes(tail);
 }
+
+// ---- Background (designer, "Console activity — the work line", frames 13–13c) ----
+//
+// What the session still has running: agents, shells and monitors launched and not
+// yet ended. The server reduces the transcript to the list (`background` on /api/read)
+// and composes the folded strip's counts (`background_words`); this draws them. The
+// strip shows only in the read view and only while the list has something in it.
+
+// How long ago, as a monitor row's second line says it: "40s", "3m", "2h".
+function fmtSince(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  return `${Math.floor(s / 3600)}h`;
+}
+
+// A row's second line, or null for none: an agent's name (mono) and what its own
+// transcript says it is doing, or a monitor's last event. A shell has none, and so does
+// an agent the server could say nothing about, whatever its name (designer, drift
+// review: "Not known: no second line").
+function bgSecond(row, now) {
+  if (row.kind === "monitor") {
+    return { name: "", text: row.last_event != null
+      ? `last event ${fmtSince(now - row.last_event)} ago` : "no events yet" };
+  }
+  if (row.kind === "agent" && row.sub) return { name: row.name || "", text: row.sub };
+  return null;
+}
+
+let bgOpen = false;
+
+function setBgOpen(open) {
+  bgOpen = open;
+  document.getElementById("bg-panel").classList.toggle("open", open);
+  document.getElementById("bg-sheet").hidden = !open;
+  document.getElementById("bg-head").setAttribute("aria-expanded", open ? "true" : "false");
+  // Folded it points up, the way the sheet opens; opened, down, the way it closes.
+  document.getElementById("bg-chev").textContent = open ? "⌄" : "⌃";
+}
+
+function bgRow(idx, row, now) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "bg-row";
+  const kind = document.createElement("span");
+  kind.className = "bg-kind";
+  kind.textContent = row.kind;
+  const main = document.createElement("span");
+  main.className = "bg-main";
+  const text = document.createElement("span");
+  text.className = "bg-text";
+  text.textContent = row.text || "";
+  main.appendChild(text);
+  const second = bgSecond(row, now);
+  if (second) {
+    b.classList.add("two");
+    const sub = document.createElement("span");
+    sub.className = "bg-sub";
+    if (second.name) {
+      const name = document.createElement("span");
+      name.className = "bg-name";
+      name.textContent = second.name;
+      sub.appendChild(name);
+    }
+    const said = document.createElement("span");
+    said.textContent = second.text;
+    if (row.kind === "monitor" && row.last_event != null) {
+      said.className = "bg-ago";
+      said.dataset.at = String(row.last_event);
+    }
+    sub.appendChild(said);
+    main.appendChild(sub);
+  }
+  const time = document.createElement("span");
+  time.className = "bg-time";
+  if (row.started != null) time.dataset.start = String(row.started);
+  b.append(kind, main, time);
+  b.addEventListener("click", () => {
+    setBgOpen(false);
+    if (row.item != null) jumpToCall(idx, row.item);
+  });
+  return b;
+}
+
+function renderBackground(idx) {
+  const strip = document.getElementById("bgstrip");
+  if (!strip) return;
+  const st = idx == null ? null : readState.get(idx);
+  const rows = (st && !st.reason && st.background) || [];
+  const show = readMode && idx === activeIdx && rows.length > 0;
+  // Another window's strip starts folded.
+  if (strip.dataset.idx !== String(idx)) { strip.dataset.idx = String(idx); setBgOpen(false); }
+  strip.hidden = !show;
+  if (!show) { if (bgOpen) setBgOpen(false); return; }
+  const counts = document.getElementById("bg-counts");
+  if (counts.textContent !== st.backgroundWords) counts.textContent = st.backgroundWords;
+  const list = document.getElementById("bg-rows");
+  const sig = JSON.stringify(rows);
+  if (list.dataset.sig !== sig) {
+    list.dataset.sig = sig;
+    list.textContent = "";
+    const now = Date.now() / 1000;
+    for (const row of rows) list.appendChild(bgRow(idx, row, now));
+  }
+  tickBackground();
+}
+
+// The rows' clocks: elapsed since launch in the run line's format, and a monitor's
+// "last event 3m ago".
+function tickBackground() {
+  const strip = document.getElementById("bgstrip");
+  if (!strip || strip.hidden) return;
+  const now = Date.now() / 1000;
+  for (const t of strip.querySelectorAll(".bg-time[data-start]")) {
+    t.textContent = fmtSpan(now - parseFloat(t.dataset.start));
+  }
+  for (const s of strip.querySelectorAll(".bg-ago[data-at]")) {
+    s.textContent = `last event ${fmtSince(now - parseFloat(s.dataset.at))} ago`;
+  }
+}
+setInterval(tickBackground, 1000);
+
+// The feed scrolled to the call that launched a task, the way the media list's "jump to
+// turn" lands on a turn: loading from that call on when it is older than what is held.
+// A call folded into a closed work line is found by its line.
+async function jumpToCall(idx, item) {
+  const st = readStateFor(idx);
+  if (!st.items.has(item)) {
+    try {
+      const r = await req(`api/read?index=${idx}&from=${item}`, { cache: "no-store" });
+      const d = await r.json();
+      for (const it of d.items || []) {
+        if (!st.items.has(it.id)) st.order.push(it.id);
+        st.items.set(it.id, it);
+      }
+      st.order.sort((a, b) => a - b);
+      renderRead(idx);
+    } catch (e) { /* nothing older is loaded; the scroll below finds nothing */ }
+  }
+  const node = st.nodes.get(item);
+  if (!node) return;
+  const it = st.items.get(item);
+  const wl = it && it.run ? st.runNodes.get(it.run) : null;
+  const target = node.offsetParent === null && wl ? wl.el : node;
+  target.scrollIntoView({ block: "start" });
+}
+
+document.getElementById("bg-head").addEventListener("click", () => setBgOpen(!bgOpen));

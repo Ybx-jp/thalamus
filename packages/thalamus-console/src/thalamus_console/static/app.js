@@ -377,6 +377,7 @@ function applyView() {
   // fresher content by a later `selectionchange`.
   if (!readMode) { els.readWait.hidden = true; renderedText = null; pendingScreen = null; }
   else { readShownIdx = null; }   // force a re-attach of this window's nodes
+  if (typeof renderBackground === "function") renderBackground(activeIdx);
   refreshPlaceholder();
 }
 
@@ -692,6 +693,8 @@ function renderRead(idx) {
   const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
   els.readWait.hidden = !wait;
   els.readWait.textContent = wait;
+  // The background strip (work.js) follows the same window and the same poll.
+  if (typeof renderBackground === "function") renderBackground(idx);
 
   if (st.reason) {
     els.read.className = "read read-note";
@@ -808,6 +811,7 @@ async function pollRead(idx) {
   if ((st.sid && d.session_id !== st.sid) || (st.epoch && d.epoch !== st.epoch)) {
     readState.delete(idx);
     readShownIdx = null;
+    if (typeof renderBackground === "function") renderBackground(idx);
     return;
   }
   st.sid = d.session_id;
@@ -828,6 +832,10 @@ async function pollRead(idx) {
   }
   st.waiting = d.waiting || null;
   st.queued = d.queued || [];
+  // What is still running in the background, and the strip's counts in words: both
+  // composed on the server, drawn as given.
+  st.background = d.background || [];
+  st.backgroundWords = d.background_words || "";
   if (typeof settleEchoes === "function") settleEchoes(st, newTurns);
   // Phrases that arrived for calls already held: set in place, so the row's media
   // and everything else on it stay as they are.

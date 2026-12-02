@@ -75,4 +75,22 @@ const st4 = { echoes: [{ text: "same", at: now, failed: false },
 settleEchoes(st4, ["same"]);
 check("one turn takes down one echo", st4.echoes.length === 1);
 
+suite("background strip — a row's second line (designer, frame 13b)");
+const bgNames = ["fmtSince", "bgSecond"];
+const { fmtSince, bgSecond } =
+  evaluate(bgNames.map((n) => extractFunction(n, src)).join("\n"), bgNames, {});
+check("ago is coarse: seconds, minutes, hours",
+  fmtSince(40) === "40s" && fmtSince(200) === "3m" && fmtSince(7300) === "2h");
+check("a monitor with an event says how long ago",
+  bgSecond({ kind: "monitor", last_event: 1000 }, 1180).text === "last event 3m ago");
+check("a monitor with none says so",
+  bgSecond({ kind: "monitor", last_event: null }, 1180).text === "no events yet");
+const ag = bgSecond({ kind: "agent", name: "thalamus-qe", sub: "waiting on 2 shells of its own" }, 0);
+check("an agent's line is its name and what its own transcript says",
+  ag.name === "thalamus-qe" && ag.text === "waiting on 2 shells of its own");
+check("an agent the server said nothing about has no second line, named or not",
+  bgSecond({ kind: "agent" }, 0) === null &&
+  bgSecond({ kind: "agent", name: "thalamus-qe" }, 0) === null);
+check("a shell has no second line", bgSecond({ kind: "shell", sub: "x" }, 0) === null);
+
 done();
