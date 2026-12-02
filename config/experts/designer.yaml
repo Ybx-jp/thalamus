@@ -133,7 +133,7 @@ docker:
 # (harness/spawn_broker.py): the agent files and tmux are written outside the
 # confinement, for the scopes named here and nothing else.
 spawn:
-  scopes: ["*"]
+  scopes: ["frontend", "architect", "qe"]
 
 # The capability opt-out, and the whole reason the expert default is stated once
 # rather than once per expert (contract/manifest.EXPERT_CAPABILITY_DEFAULT). Every
