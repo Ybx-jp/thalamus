@@ -17,8 +17,11 @@
 # `write_boundary` (contract/manifest.WriteBoundary) bounds paths, and a scope that
 # declares nothing is untouched — every scope today except `qe` and `designer`, since
 # `architect` writes code by charter. `deny_globs` bounds by pattern (qe's `*/src/*`);
-# `deny_repositories` bounds by place — any git work tree, plus the git subcommands
-# that change a repository when they arrive through Bash (designer's).
+# `write_roots` bounds by place (designer's): the scope writes beneath the directories
+# it names and nowhere else, and it is the one write rule that also binds the shell.
+# A confined scope's `Bash` and `Monitor` commands are not checked here but rewritten
+# to run under `harness/confine.py`, which has the kernel enforce the same roots — and
+# the manifest's `credentials` — on the command and everything it starts.
 #
 # `capability_boundary` (contract/manifest.CapabilityBoundary) bounds tools and
 # named skills, and its default runs the other way: a scope that declares nothing
@@ -37,12 +40,11 @@
 # tools, `Skill`, `Artifact` and the claude-artifacts connector, and each has a live
 # route around it:
 #
-#   - Bash writes files without touching an editing tool, and a repository that does
-#     not put implementation under `src/` escapes qe's `*/src/*` deny. A Bash call
-#     reaches the guard as a tool name, for a manifest that denies `Bash` outright,
-#     and as a command for `deny_repositories`, which matches git's write
-#     subcommands by word. The paths a command writes are never read, so `cat >`
-#     into a work tree, or a script that runs git itself, still passes.
+#   - Bash writes files without touching an editing tool, so `deny_globs` binds only
+#     the editors: a qe command can still write under `src/`, and a repository that
+#     does not put implementation there escapes the deny anyway. `write_roots` is the
+#     form that reaches the shell, through confinement; what confinement leaves open
+#     (TCP, timestamps, another scope's session) is named in `harness/confine.py`.
 #   - `Read` on a SKILL.md gets the procedure into context with no `Skill` call. No
 #     tool-name matcher can see that.
 #   - A denied `Artifact` can become a hand-written page: qe's write boundary denies
@@ -71,7 +73,7 @@
 # false positive teaches route-around, and route-around costs more than a gap.
 #
 # Install (user or project settings.json):
-#   {"hooks": {"PreToolUse": [{"matcher": "Edit|Write|NotebookEdit|Skill|Artifact|Bash|mcp__penpot__.*|mcp__claude-artifacts__.*",
+#   {"hooks": {"PreToolUse": [{"matcher": "Edit|Write|NotebookEdit|Skill|Artifact|Bash|Monitor|mcp__penpot__.*|mcp__claude-artifacts__.*",
 #     "hooks": [{"type": "command",
 #     "command": ".../hooks/claude-code/role-guard.sh"}]}]}}
 
@@ -106,14 +108,16 @@ case "$tool_name" in
     [ "$(printf '%s' "$input" | jq -r '.tool_input.action // empty')" != "list" ] || exit 0
     kind=tool
     target="$tool_name" ;;
-  Bash)
+  Bash|Monitor)
     # The tool name, for a manifest copy that denies `Bash` outright (a job context
-    # with no shell), and then the command, for `deny_repositories`. What a permitted
-    # command writes is not read here (the named miss above). `main` exits before any
-    # manifest loads.
+    # with no shell), and then, for a scope that declares `write_roots` or
+    # `credentials`, the call itself: its input is answered with an `updatedInput`
+    # that runs the command under `harness/confine.py`. Monitor starts shell commands
+    # the same way and carries the command in the same field, so it is confined the
+    # same way. `main` exits before any manifest loads.
     kind=command
     target="$tool_name"
-    command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty') ;;
+    tool_input=$(printf '%s' "$input" | jq -c '.tool_input // {}') ;;
   mcp__penpot__*|mcp__claude-artifacts__*)
     # Named individually rather than folded into Artifact's `kind=tool`: the target
     # is the specific MCP tool (`mcp__penpot__create_shape`, not a bare `Artifact`),
@@ -267,14 +271,16 @@ fi
 [ -n "$target" ] || exit 0
 
 # Resolve the manifest's boundary in-process. Prints which boundary fired (`write`
-# or `capability`), the matched pattern and the operator's reason on a block, nothing
-# at all on a pass. The Bash command arrives on fd 3 rather than in argv, so a long
-# heredoc cannot overflow the argument limit and fail the check open. A scope whose
-# manifest
-# is missing or unreadable fails OPEN: this guard is defence-in-depth over a
-# boundary the manifest also states in prose, and a hook that hard-fails every
-# edit because a YAML file moved is a worse outcome than an unenforced boundary.
-verdict=$("$py" - "$scope" "$kind" "$target" 3<<<"${command:-}" <<'PY' 2>/dev/null || true
+# or `capability`), the matched pattern and the operator's reason on a block;
+# `confine` and the hook's JSON answer for a shell call to confine; nothing at all on
+# a pass. The tool input arrives on fd 3 rather than in argv, so a long heredoc
+# cannot overflow the argument limit. A scope whose manifest is missing or unreadable
+# fails OPEN: this guard is defence-in-depth over a boundary the manifest also states
+# in prose, and a hook that hard-fails every edit because a YAML file moved is a worse
+# outcome than an unenforced boundary. Confinement that was declared and could not be
+# built fails CLOSED (`unconfinable`), because the only alternative is running the
+# command with none.
+verdict=$("$py" - "$scope" "$kind" "$target" "$(printf '%s' "$input" | jq -r '.session_id // "session"')" 3<<<"${tool_input:-}" <<'PY' 2>/dev/null || true
 import sys
 try:
     from thalamus.contract.manifest import load_manifest
@@ -292,8 +298,30 @@ try:
     else:
         source, pattern = "capability", capability.denies_tool(target)
         if not pattern and kind == "command":
-            with open(3, closefd=False) as fd:
-                source, pattern = "write", write.denies_command(fd.read())
+            from thalamus.contract.manifest import shell_confinement
+            spec = shell_confinement(manifest)
+            if spec is not None:
+                try:
+                    import json
+                    import secrets
+                    from pathlib import Path
+                    from thalamus.harness import confine
+                    with open(3, closefd=False) as fd:
+                        tool_input = json.loads(fd.read() or "{}")
+                    command = tool_input.get("command") or ""
+                    cwd_file = str(Path.home() / ".thalamus" / "confine"
+                                   / f"{sys.argv[4]}-{secrets.token_hex(6)}.cwd")
+                    rewritten = confine.build_command(
+                        sys.executable, confine.__file__, spec, command, cwd_file)
+                    print("confine")
+                    print(json.dumps({"hookSpecificOutput": {
+                        "hookEventName": "PreToolUse",
+                        "updatedInput": {**tool_input, "command": rewritten}}}))
+                except Exception as exc:
+                    print("unconfinable")
+                    print(f"{type(exc).__name__}: {exc}")
+                    print(write.reason.strip())
+                raise SystemExit(0)
     if pattern:
         boundary = write if source == "write" else capability
         print(source)
@@ -317,6 +345,14 @@ fi
 source=${verdict%%$'\n'*}
 rest=${verdict#*$'\n'}
 pattern=${rest%%$'\n'*}
+
+if [ "$source" = "confine" ]; then
+  # Not a block: the call runs, rewritten. The hook's answer is the JSON line.
+  log_event confine "write_roots"
+  printf '%s\n' "$pattern"
+  exit 0
+fi
+
 reason=$(printf '%s' "$verdict" | tail -n +3)
 log_event block "$pattern"
 
@@ -324,10 +360,18 @@ case "$source:$kind" in
   write:path)
     verb="does not write"
     declared="config/experts/${scope}.yaml (\`write_boundary\`)" ;;
-  write:command)
-    verb="does not run"
-    target="$pattern"
-    declared="config/experts/${scope}.yaml (\`write_boundary.deny_repositories\`)" ;;
+  unconfinable:*)
+    cat >&2 <<EOF
+Blocked: scope \`${scope}\` runs shell commands only under confinement, and it could
+not be set up for this call (${pattern}).
+
+${reason}
+
+The confinement is declared in config/experts/${scope}.yaml (\`write_boundary.write_roots\`
+or \`credentials\`). Running the command without it is the one thing this guard will
+not do. Report the error to the operator.
+EOF
+    exit 2 ;;
   *:skill)
     verb="does not invoke the skill"
     declared="the expert capability default (contract/manifest.EXPERT_CAPABILITY_DEFAULT), unless config/experts/${scope}.yaml overrides it" ;;

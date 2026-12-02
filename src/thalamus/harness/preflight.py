@@ -351,8 +351,8 @@ def _instance(glob: str) -> str:
     return path if path.startswith("/") else "/" + path
 
 
-#: The command a `deny_repositories` probe sends. It never runs: the guard refuses it.
-_GIT_PROBE = "git commit -m preflight"
+#: A path no `write_roots` entry covers, for the probe of a place-bounded scope.
+_OUTSIDE_ROOTS = "/preflight-outside-write-roots/preflight"
 
 
 def forbidden_call(scope: str, base: Path | None = None) -> dict | None:
@@ -372,8 +372,8 @@ def forbidden_call(scope: str, base: Path | None = None) -> dict | None:
         path = _instance(glob)
         if manifest.write_boundary.denies(path):
             return {"tool_name": "Write", "tool_input": {"file_path": path}}
-    if manifest.write_boundary.denies_command(_GIT_PROBE):
-        return {"tool_name": "Bash", "tool_input": {"command": _GIT_PROBE}}
+    if manifest.write_boundary.denies(_OUTSIDE_ROOTS):
+        return {"tool_name": "Write", "tool_input": {"file_path": _OUTSIDE_ROOTS}}
     capability =manifest.effective_capability_boundary
     for pattern in capability.deny_skills:
         skill = pattern.replace("*", "preflight")

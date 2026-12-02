@@ -67,12 +67,29 @@ A manifest can also declare:
   independent of it. `deny_globs` match absolute POSIX paths; optional `allow_globs` are
   evaluated first and provide narrow exceptions for artifact trees whose file extensions
   would otherwise trip a broad language deny.<!-- (A0005, cites-as-live) -->
-  `deny_repositories` bounds by place instead of by pattern: every path inside a git
-  work tree is denied, and so is a Bash command that runs a git subcommand which
-  changes a repository.<!-- (A0291, cites-as-live) -->
-  The `designer` manifest is the example — it may write scripts
-  that drive its design tool anywhere outside a repository, and nothing it writes or
-  commits lands in one.
+  `write_roots` bounds by place instead of by pattern, and the other way round: the
+  scope writes beneath the directories it lists and nowhere
+  else.<!-- (A0295, cites-as-live) -->
+  It is also the one write rule that binds the shell. A scope declaring it has its
+  `Bash` and `Monitor` commands rewritten to run under `harness/confine.py`, where the
+  kernel (Landlock) refuses a write outside the roots to the command and to every
+  process it starts, a script the scope wrote included, and a Unix stream socket — the
+  way into tmux, Docker or an SSH agent — is refused
+  too.<!-- (A0297, cites-as-live) -->
+  The rewrite is per call, so a subagent of another scope in the same session runs
+  under its own boundary; it rests on Claude Code running the command a PreToolUse
+  hook returns.<!-- (A0298, cites-as-live) -->
+  Claude Code checks permission rules against the rewritten command, so a `Bash(...)`
+  allow rule written for the original does not match a confined
+  call.<!-- (A0296, cites-as-live) -->
+  The `designer` manifest is the example — it writes scripts that drive its design
+  tool under `/tmp`, and nothing it runs writes into a repository.
+- **`credentials`** — what a scope's shell commands authenticate with:
+  `strip_env` removes variables by name or pattern, `env` sets a variable from a token
+  file, and `hide` makes paths unreadable. `~/.thalamus/credentials/`, where token files
+  live, is hidden from every confined command, so no scope reads another's token. A
+  token minted for one scope's job, from any issuer, replaces the operator's
+  credentials for that scope.<!-- (A0299, cites-as-live) -->
 - **`capability_boundary`** — which skills and tools the scope may
   reach.<!-- (A0006, cites-as-live) -->
 - **`cost`** — the name of a preset the scope's sessions run on: a model class

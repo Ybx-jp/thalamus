@@ -89,6 +89,13 @@ none
 - 2026-11-23T20:56:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:95646f6236406d8384815d944e2a8707a0ca9050065318a227a737548d91f0ed
   note: The class gains a rules field defaulting to the empty string and a private record of the config root it was loaded from. The assertion is unaffected.
+- 2026-12-02T00:09:44-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:95646f6236406d8384815d944e2a8707a0ca9050065318a227a737548d91f0ed
+  artifact: sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: propagated from a moved ground
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: ExpertManifest gained a credentials field and lost the shell_confinement method to a module function; it still declares claim kinds and no node types, so the assertion is unaffected
 
 ## References
 

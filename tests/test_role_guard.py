@@ -21,6 +21,7 @@ from thalamus.contract.manifest import (
     CapabilityBoundary,
     ExpertManifest,
     WriteBoundary,
+    shell_confinement,
     available_scopes,
     load_manifest,
 )
@@ -106,76 +107,78 @@ class TestWriteBoundary:
         assert boundary.denies("/r/src/App.tsx") == "*.tsx"
 
 
-class TestRepositoryBoundary:
-    """`deny_repositories`: bounded by place, so the file type stops mattering."""
+class TestWriteRoots:
+    """`write_roots`: bounded by place, and the other way round from the globs —
+    beneath a listed directory or nowhere."""
 
-    def test_a_path_inside_a_work_tree_is_denied_and_outside_is_not(self, tmp_path):
-        repo = tmp_path / "repo"
-        (repo / ".git").mkdir(parents=True)
-        boundary = WriteBoundary(deny_repositories=True)
-        assert boundary.denies(str(repo / "new" / "dir" / "app.py")) == f"git work tree {repo}"
-        assert boundary.denies(str(tmp_path / "scratch" / "drive_penpot.py")) is None
+    def test_only_paths_beneath_a_root_are_writable(self, tmp_path):
+        (tmp_path / "work").mkdir()
+        boundary = WriteBoundary(write_roots=[str(tmp_path / "work")])
+        assert boundary.denies(str(tmp_path / "work" / "new" / "drive_penpot.py")) is None
+        assert boundary.denies(str(tmp_path / "elsewhere.md")) == "outside write_roots"
+        assert boundary.denies(str(tmp_path / "work-sibling" / "x")) == "outside write_roots"
 
-    def test_a_linked_worktree_counts(self, tmp_path):
-        """A linked worktree or a submodule has a `.git` file, not a directory."""
-        tree = tmp_path / "wt"
-        tree.mkdir()
-        (tree / ".git").write_text("gitdir: /elsewhere\n")
-        assert WriteBoundary(deny_repositories=True).denies(str(tree / "x.md"))
+    def test_a_symlink_out_of_a_root_is_denied(self, tmp_path):
+        """Both spellings have to sit beneath a root, so a link inside one that points
+        out of it does not carry the write along."""
+        (tmp_path / "work").mkdir()
+        (tmp_path / "repo").mkdir()
+        (tmp_path / "work" / "into").symlink_to(tmp_path / "repo")
+        boundary = WriteBoundary(write_roots=[str(tmp_path / "work")])
+        assert boundary.denies(str(tmp_path / "work" / "into" / "a.js")) == "outside write_roots"
 
-    def test_a_symlink_out_of_scratch_into_a_repo_is_denied(self, tmp_path):
-        repo = tmp_path / "repo"
-        (repo / ".git").mkdir(parents=True)
-        scratch = tmp_path / "scratch"
-        scratch.mkdir()
-        (scratch / "into").symlink_to(repo)
-        assert WriteBoundary(deny_repositories=True).denies(str(scratch / "into" / "a.js"))
+    def test_tilde_and_star_are_expanded_and_absent_roots_grant_nothing(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        for project in ("a", "b"):
+            (tmp_path / ".claude" / "projects" / project / "memory").mkdir(parents=True)
+        boundary = WriteBoundary(write_roots=["~/.claude/projects/*/memory", "~/not-yet"])
+        assert boundary.roots() == [str(tmp_path / ".claude/projects" / p / "memory")
+                                    for p in ("a", "b")]
+        assert boundary.denies(str(tmp_path / "not-yet" / "x")) == "outside write_roots"
 
-    def test_an_allow_still_exempts_a_tree_inside_a_repo(self, tmp_path):
-        repo = tmp_path / "repo"
-        (repo / ".git").mkdir(parents=True)
-        boundary = WriteBoundary(deny_repositories=True, allow_globs=["*/videos/*"])
-        assert boundary.denies(str(repo / "videos" / "Film.tsx")) is None
-        assert boundary.denies(str(repo / "docs" / "x.md"))
-
-    def test_the_flag_is_off_by_default(self, tmp_path):
-        (tmp_path / ".git").mkdir()
+    def test_an_undeclared_root_list_denies_nothing(self, tmp_path):
         assert WriteBoundary().denies(str(tmp_path / "x.py")) is None
-        assert WriteBoundary().denies_command("git commit -m x") is None
+        assert not WriteBoundary().declared
 
-    @pytest.mark.parametrize("command,fired", [
-        ("git commit -m x", "git commit"),
-        ("cd /r && git add a.py", "git add"),
-        ("git -C /r push origin main", "git push"),
-        ("FOO=1 git -c user.name=x commit -m y", "git commit"),
-        ("/usr/bin/git rebase main", "git rebase"),
-        ("git diff | git apply", "git apply"),
-        ("git worktree add ../x", "git worktree add"),
-        ("true\ngit checkout -b feature", "git checkout"),
-    ])
-    def test_a_repository_changing_git_command_is_denied(self, command, fired):
-        assert WriteBoundary(deny_repositories=True).denies_command(command) == fired
 
-    @pytest.mark.parametrize("command", [
-        "git status", "git log --oneline -5", "git diff HEAD~1", "git show abc:f.py",
-        "git worktree list", "git -C /r branch -a", "git fetch origin",
-        'echo "git commit"', "gitk commit", "x=$(git rev-parse HEAD)",
-    ])
-    def test_reading_a_repository_stays_open(self, command):
-        """A scope bounded off repositories still has to read them."""
-        assert WriteBoundary(deny_repositories=True).denies_command(command) is None
+class TestShellConfinement:
+    def test_a_scope_declaring_neither_half_is_not_confined(self):
+        assert shell_confinement(ExpertManifest(scope="x", name="X")) is None
+
+    def test_write_roots_confine_and_always_hide_the_token_store(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        (tmp_path / ".thalamus" / "credentials").mkdir(parents=True)
+        (tmp_path / "work").mkdir()
+        manifest = ExpertManifest(scope="x", name="X",
+                                  write_boundary={"write_roots": ["~/work"]})
+        spec = shell_confinement(manifest)
+        assert spec["write"] == [str(tmp_path / "work")]
+        assert spec["hide"] == [str(tmp_path / ".thalamus" / "credentials")]
+
+    def test_credentials_alone_confine_reads_but_not_writes(self, tmp_path, monkeypatch):
+        """A scope can carry a scoped token without being bounded on writes."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        manifest = ExpertManifest(scope="x", name="X", credentials={
+            "env": {"GH_TOKEN": "~/.thalamus/credentials/x/github"},
+            "strip_env": ["*_TOKEN"]})
+        spec = shell_confinement(manifest)
+        assert spec["write"] is None
+        assert spec["env"] == {"GH_TOKEN": str(tmp_path / ".thalamus/credentials/x/github")}
+        assert spec["strip_env"] == ["*_TOKEN"]
 
 
 class TestShippedManifests:
-    def test_designer_is_bounded_off_repositories_not_off_file_types(self, tmp_path):
-        """Scripts outside a work tree are its working material; anything inside one,
-        a design file included, belongs to the repository's owner."""
-        boundary = load_manifest("designer").write_boundary
+    def test_designer_writes_only_beneath_its_roots(self, tmp_path):
+        """Scripts under /tmp are its working material; a repository, a design file
+        included, belongs to the repository's owner."""
+        manifest = load_manifest("designer")
+        boundary = manifest.write_boundary
         assert boundary.deny_globs == []
         for name in ("app.js", "drive_penpot.py", "mock.svg", "spec.md"):
             assert boundary.denies(str(REPO / name)), f"{name} is inside a repository"
-            assert boundary.denies(str(tmp_path / name)) is None, f"{name} is outside one"
-        assert boundary.denies_command("git commit -m mock") == "git commit"
+            assert boundary.denies(str(tmp_path / name)) is None, f"{name} is under /tmp"
+        assert boundary.denies(str(Path.home() / ".claude" / "settings.json"))
+        assert shell_confinement(manifest) is not None
 
     def test_architect_carries_no_boundary_by_charter(self):
         """It writes the changes it proposes; a path deny would block the work rather
@@ -384,7 +387,7 @@ class TestRoleGuardHook:
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
         assert result.returncode == 2
-        assert f"git work tree {REPO}" in result.stderr
+        assert "outside write_roots" in result.stderr
         assert "config/experts/designer.yaml" in result.stderr
 
     def test_it_routes_the_artifacts_connector_to_the_capability_boundary(self, tmp_path):
@@ -398,41 +401,15 @@ class TestRoleGuardHook:
         read = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-architect"})
         assert read.returncode == 0, read.stderr
 
-    def test_it_passes_a_script_outside_any_repository(self, tmp_path):
-        """What the repository boundary exists to permit: a designer script that
-        drives the design tool, written to scratch."""
+    def test_it_passes_a_script_beneath_a_root(self, tmp_path):
+        """What the boundary exists to permit: a designer script that drives the
+        design tool, written to scratch."""
         result = run_guard(
             write_payload(str(tmp_path / "scratch" / "drive_penpot.py")),
             tmp_path,
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
         assert result.returncode == 0, result.stderr
-
-    def test_it_blocks_a_commit_from_the_shell_and_names_the_subcommand(self, tmp_path):
-        """#490: a designer subagent with Edit and Write blocked committed code through
-        Bash. The command half closes that route."""
-        payload = {"session_id": "rg-1", "cwd": str(REPO), "tool_name": "Bash",
-                   "agent_type": "general-purpose",
-                   "tool_input": {"command": "git add app.py && git commit -m feature"}}
-        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-designer"})
-        assert result.returncode == 2, result.stderr
-        assert "does not run `git add`" in result.stderr
-        assert "deny_repositories" in result.stderr
-
-    def test_a_read_only_git_command_passes(self, tmp_path):
-        payload = {"session_id": "rg-1", "cwd": str(REPO), "tool_name": "Bash",
-                   "tool_input": {"command": "git status --short && git log -3"}}
-        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-designer"})
-        assert result.returncode == 0, result.stderr
-
-    def test_a_command_past_the_argument_limit_is_still_read(self, tmp_path):
-        """The command reaches Python on a file descriptor, not in argv, where one
-        string past 128 KiB would fail the exec and pass the call."""
-        command = "cat > /tmp/x <<'EOF'\n" + "x" * 200_000 + "\nEOF\ngit commit -am big"
-        payload = {"session_id": "rg-1", "cwd": str(REPO), "tool_name": "Bash",
-                   "tool_input": {"command": command}}
-        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-designer"})
-        assert result.returncode == 2, result.stderr
 
     def test_main_reaches_no_manifest_on_an_unowned_path(self, tmp_path):
         """`main` has no manifest by design, so the short-circuit still returns before
@@ -463,7 +440,7 @@ class TestRoleGuardHook:
         payload["agent_type"] = "thalamus-designer"
         result = run_guard(payload, tmp_path, {"THALAMUS_SCOPE": "main"})
         assert result.returncode == 2
-        assert "git work tree" in result.stderr
+        assert "outside write_roots" in result.stderr
 
     def test_a_generic_subagent_still_inherits_the_pin(self, tmp_path):
         """`Explore` and `general-purpose` name no manifest, so resolution falls
@@ -616,14 +593,14 @@ class TestRoleGuardHook:
         assert result.returncode == 2, result
         assert "mcp__penpot__*" in result.stderr
 
-    def test_what_a_shell_command_writes_is_not_read(self, tmp_path):
-        """Bash can still write into a work tree by redirection, and that miss is
-        deliberate — a miss is the cheaper error than a false positive. The guard
-        matches git's write subcommands and does not pretend to parse the shell."""
+    def test_a_glob_bounded_scope_shell_is_not_read(self, tmp_path):
+        """`deny_globs` binds the editors only: what a qe command writes is not read,
+        and the guard does not pretend to parse the shell."""
         payload = {"session_id": "rg-1", "cwd": str(REPO), "tool_name": "Bash",
                    "tool_input": {"command": f"echo x > {REPO}/src/x.py"}}
-        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-designer"})
+        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-qe"})
         assert result.returncode == 0
+        assert result.stdout == ""
 
     def test_notebook_edits_are_bounded_under_their_own_key(self, tmp_path):
         payload = {
@@ -677,7 +654,7 @@ class TestRoleGuardHook:
         assert {row["verdict"] for row in rows} == {"block", "pass"}
         assert all(row["guard"] == "role-boundary" for row in rows)
         blocked = next(row for row in rows if row["verdict"] == "block")
-        assert blocked["pattern"] == f"git work tree {REPO}"
+        assert blocked["pattern"] == "outside write_roots"
         assert blocked["scope"] == "designer"
 
 
@@ -692,7 +669,7 @@ def test_the_guard_is_wired_into_the_installer():
                 if (event, script) == ("PreToolUse", "role-guard.sh")]
     assert len(matchers) == 1, "the role guard should be wired exactly once"
     wired = set(matchers[0].split("|"))
-    for tool in ("Edit", "Write", "NotebookEdit", "Skill", "Artifact", "Bash",
+    for tool in ("Edit", "Write", "NotebookEdit", "Skill", "Artifact", "Bash", "Monitor",
                  "mcp__penpot__.*", "mcp__claude-artifacts__.*"):
         assert tool in wired, f"{tool} is bounded by the guard but never routed to it"
 

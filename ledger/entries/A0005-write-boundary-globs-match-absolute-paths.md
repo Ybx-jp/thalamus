@@ -56,6 +56,13 @@ none
 - 2026-12-01T22:30:02-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
   note: WriteBoundary gained deny_repositories, denies_command and a declared property; deny_globs still match the absolute POSIX path and allow_globs are still evaluated ahead of every deny, so the assertion is unaffected
+- 2026-12-02T00:09:44-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  artifact: sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: propagated from a moved ground
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: WriteBoundary lost deny_repositories and denies_command and gained write_roots, applied after allow_globs and deny_globs; deny_globs still match the absolute POSIX path and allow_globs are still evaluated ahead of every deny, so the assertion is unaffected
 
 ## References
 
