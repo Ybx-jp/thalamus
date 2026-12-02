@@ -114,6 +114,11 @@ const els = {
 
 let windows = [];          // last known window list
 let activeIdx = null;      // selected window index
+// `?session=<id>`: the board's "Open in console" and "Watch the session" (contract 2). The
+// window is opened once it is in the list; a board-started session's ledger row can lag its
+// window by a few seconds, so the link waits up to DEEP_LINK_WAIT_MS before giving up.
+const DEEP_LINK_WAIT_MS = 15000;
+let deepLink = deepLinkTarget(location.search, Date.now(), DEEP_LINK_WAIT_MS);
 let rosterSig = "";        // last drawn roster, so a 1.2s poll does not rebuild it
 let openRow = null;        // the one row showing its controls, by window index
 let lastDistill = [];      // last served records, for a redraw between polls
@@ -922,6 +927,14 @@ async function poll() {
       const newest = windows.reduce((a, b) => (b.index > a.index ? b : a));
       selectNewestOnNextPoll = false;
       activeIdx = newest.index;
+    }
+    if (deepLink) {
+      const hit = windows.find((w) => w.session_id === deepLink.id);
+      if (hit || Date.now() > deepLink.until) {
+        deepLink = null;
+        history.replaceState(history.state, "", location.pathname + location.hash);
+        if (hit) openSession(hit.index);
+      }
     }
     if (activeIdx === null || !windows.some((w) => w.index === activeIdx)) {
       const vis = visibleWindows();
@@ -2006,6 +2019,15 @@ function terminalBand(r, st) {
     top.appendChild(x);
   }
   return band;
+}
+
+/**
+ * The session a `?session=` link names, as {id, until}, or null. A session id is a UUID; the
+ * link is matched whole so it can carry nothing else.
+ */
+function deepLinkTarget(search, nowMs, waitMs) {
+  const m = /(?:^\?|&)session=([0-9a-f-]{8,64})(?:&|$)/.exec(search || "");
+  return m ? { id: m[1], until: nowMs + waitMs } : null;
 }
 
 /** Roster → one session's mirror. The marker under the pane is the way back. */
