@@ -76,7 +76,7 @@ const HOUR = 3600e3, DAY = 86400e3;
 const NOW = new Date(2026, 11, 1, 20, 4).getTime();   // Tue Dec 1 2026, 20:04 local
 const row = (o) => F.landingModel(Object.assign({
   id: "resume-workbench--career-library-refine", branch: "jobs/career-library-refine",
-  repo: { id: "resume-workbench", name: "resume-workbench", path: "/home/ybx/Documents/resume-workbench" },
+  repo: { id: "resume-workbench", name: "resume-workbench", path: "/home/op/Documents/resume-workbench" },
   job: "career-library-refine", owner: "career-evidence", state: "conflict", files: ["experience-library.md"],
   reason: null, ahead: 3, oldest_ms: NOW - 2 * DAY, tip: "a91e0d2", needs_you: true, can_send: true, can_merge: false,
 }, o));
@@ -179,7 +179,7 @@ suite("job branches — merged");
 }
 
 suite("job branches — the paths and times");
-check("the home directory is ~", F.homePath("/home/ybx/code/sensorium-home") === "~/code/sensorium-home"
+check("the home directory is ~", F.homePath("/home/op/code/sensorium-home") === "~/code/sensorium-home"
   && F.homePath("/srv/x") === "/srv/x");
 check("today is a time, another day a date", F.whenWords(NOW - HOUR, NOW, true) === "19:04"
   && F.whenWords(new Date(2026, 10, 30, 10, 2).getTime(), NOW, false) === "Mon Nov 30"
@@ -308,7 +308,7 @@ suite("job branches — See both changes shows each file's two sides (J4's block
 suite("job branches — J5's change that shipped by itself, not live yet (L3b)");
 {
   const m = row({ id: "sensorium-home--ab-review", branch: "jobs/ab-review", state: "waiting", can_send: false, can_merge: true,
-    needs_you: false, files: ["prompts/qe-dive.md"], repo: { name: "sensorium-home", path: "/home/ybx/code/sensorium-home" } });
+    needs_you: false, files: ["prompts/qe-dive.md"], repo: { name: "sensorium-home", path: "/home/op/code/sensorium-home" } });
   const t = F.notLiveBlock(m, "qe dive runs the old setup until this merges.", NOW).textContent;
   check("Not live yet, the file and checkout, then what still runs", t.startsWith("Not live yet: waiting to merge into main")
     && t.includes("prompts/qe-dive.md has edits in progress in ~/code/sensorium-home. qe dive runs the old setup until this merges."), t);
@@ -341,7 +341,7 @@ suite("job branches — the change page (L3)");
     && bare.el.textContent.includes("Not live yet: waiting to merge into main"));
   const cur = F.branchEntry(row({ id: "sensorium-home--tune", branch: "jobs/tune", job: "tune-from-ratings", state: "waiting",
     can_send: false, can_merge: true, needs_you: false, files: ["prompts/career-discover-plan.md"],
-    repo: { name: "sensorium-home", path: "/home/ybx/code/sensorium-home" }, tip: "43ade4c" }), true);
+    repo: { name: "sensorium-home", path: "/home/op/code/sensorium-home" }, tip: "43ade4c" }), true);
   cur.lead = "career-discover keeps running the old setup until this merges.";
   F.paintBranch("sensorium-home--tune");
   const t = cur.el.textContent;
