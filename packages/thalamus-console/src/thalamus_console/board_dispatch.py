@@ -36,6 +36,11 @@ from thalamus_console import board_sessions as bs
 from thalamus_console.board_sessions import Host, Refused
 
 STATES = ("working", "needs_you", "fix_ready", "merging", "done", "stopped")
+# Where a card stands on the board's findings widget (designer ruling, 2026-12-01): a card in a
+# dispatch state sits above every found card and is never hidden by the widget's cap, needs you
+# first. Done and stopped are not dispatch states here; they sit with the found cards (None).
+RANK = {"needs_you": 0, "working": 1, "fix_ready": 1, "merging": 1}
+ACTIVE_MAX = 20                              # as many ids as the source's `dispatched` binding takes
 TRANSITIONS = {
     (None, "working"), ("stopped", "working"), ("needs_you", "working"),
     ("working", "needs_you"), ("merging", "needs_you"), ("fix_ready", "needs_you"),
@@ -631,7 +636,8 @@ def _elapsed(host: Host, rec: dict) -> str:
 def card(host: Host, rec: dict) -> dict:
     s, sc = rec["state"], rec["scope"]
     out: dict = {"state": s, "scope": sc, "elapsed": _elapsed(host, rec) if s in ("working", "needs_you", "fix_ready") else "",
-                 "heading": "", "now": "", "evidence": [], "needs": None, "actions": [], "session": {"id": None}, "pr": rec.get("pr")}
+                 "heading": "", "now": "", "evidence": [], "needs": None, "actions": [], "session": {"id": None}, "pr": rec.get("pr"),
+                 "rank": RANK.get(s)}
     try:
         flip = rec.get("flip") or {}
         st = bs.resolve(host, bs.get_binding(flip["binding"] if flip.get("state") == "working" else rec["binding"]))
@@ -663,6 +669,17 @@ def card(host: Host, rec: dict) -> dict:
         out.update(heading=f"Stopped · {sc}")
         out["actions"] = [{"id": "retry", "label": "Send again", "side_effect": True}]
     return out
+
+
+def active(host: Host) -> dict:
+    """Every finding in a dispatch state, as `cards` composes it: needs you first, then the most
+    recently changed. The board sends these ids to the source so the cap never hides one."""
+    recs = []
+    for p in (bs.board_dir() / "dispatch").glob("*.json"):
+        rec = bs._read_json(p)
+        if isinstance(rec, dict) and RANK.get(rec.get("state")) is not None and FINDING.match(p.stem):
+            recs.append((RANK[rec["state"]], -int(rec.get("updated_ms") or 0), p.stem, rec))
+    return {fid: card(host, rec) for _, _, fid, rec in sorted(recs, key=lambda r: r[:3])[:ACTIVE_MAX]}
 
 
 def cards(host: Host, ids: list[str]) -> dict:

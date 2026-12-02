@@ -561,6 +561,22 @@ def test_routes_are_pure_and_report_refusals_as_statuses(disp):
     assert st == 200 and list(body) == [FID]
 
 
+def test_dispatch_without_ids_lists_every_card_in_a_dispatch_state_needs_you_first(disp):
+    """The board passes these ids to the source, which serves each whatever the widget's cap."""
+    env, _ = disp
+    h = env.host()
+    assert board_routes.handle("GET", "/api/board/dispatch", "", {}, h) == (200, {})
+    bd.send(h, FID)
+    other = bd.get(FID) | {"finding": {"id": "f2"}, "state": "needs_you",
+                           "needs": {"headline": "architect needs you", "text": "t", "actions": []}}
+    bs._write_json(bd._path("f2"), other)
+    bs._write_json(bd._path("f3"), bd.get(FID) | {"finding": {"id": "f3"}, "state": "done"})
+    st, body = board_routes.handle("GET", "/api/board/dispatch", "", {}, h)
+    assert st == 200 and list(body) == ["f2", FID]                     # done is not a dispatch state
+    assert body["f2"]["rank"] == 0 and body[FID]["rank"] == 1
+    assert board_routes.handle("GET", "/api/board/dispatch", "ids=f3", {}, h)[1]["f3"]["rank"] is None
+
+
 def test_a_need_that_changes_inside_one_episode_sends_no_second_push(disp):
     env, _ = disp
     h = env.host()

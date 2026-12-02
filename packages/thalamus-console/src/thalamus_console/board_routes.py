@@ -77,7 +77,8 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
                 fn = bd.tool if tname in ("note", "needs_you") else bs.tool
                 return 200, {"ok": True, "result": fn(host, b, tname, body)}
             if name == "cards":
-                return 200, bd.cards(host, [i for i in one("ids").split(",") if i])
+                ids = [i for i in one("ids").split(",") if i]
+                return 200, bd.cards(host, ids) if ids else bd.active(host)
             if name == "send":
                 fid = body.get("finding")
                 if not isinstance(fid, str):

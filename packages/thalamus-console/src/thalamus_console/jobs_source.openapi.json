@@ -6738,7 +6738,8 @@
      "limit": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 50
+      "maximum": 50,
+      "description": "table, tail and inbox: the most rows to show (inbox 1–20). finding: the most cards to show that are not named in `dispatched`, sendable first (1–50, default 3)."
      },
      "group": {
       "type": "string"
@@ -6786,6 +6787,15 @@
      "assignment": {
       "type": "string",
       "description": "A finding widget: the qe assignment whose findings it lists; absent lists every assignment."
+     },
+     "dispatched": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "finding: the findings the console has in a dispatch state (working, needs you, fix ready, merging), from the console's GET /api/board/dispatch. Each one that is still an open finding is served whatever `limit` is, in addition to the `limit` cards; an id that is not is skipped, never refused. Sent on evaluation only; never saved."
      }
     },
     "required": [],
@@ -7579,7 +7589,7 @@
      {
       "type": "object",
       "additionalProperties": false,
-      "description": "finding: the found state of each finding that can be sent to a scope. Later states come from the console's /api/board/dispatch.",
+      "description": "finding: the found state of each finding that can be sent to a scope, at most `limit` of them plus every one named in `dispatched`. Later states come from the console's /api/board/dispatch.",
       "properties": {
        "cards": {
         "type": "array",
@@ -7695,11 +7705,23 @@
        },
        "widget": {
         "const": "finding-v1"
+       },
+       "more": {
+        "anyOf": [
+         {
+          "type": "string",
+          "description": "\"18 more\": the open findings not served. Printed as text."
+         },
+         {
+          "type": "null"
+         }
+        ]
        }
       },
       "required": [
        "cards",
-       "widget"
+       "widget",
+       "more"
       ]
      }
     ],
