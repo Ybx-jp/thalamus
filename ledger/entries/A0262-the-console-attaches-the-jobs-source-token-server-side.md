@@ -41,6 +41,13 @@ none
 - 2026-11-24T01:58:33-08:00 · corroborated · grade: argued · author: main
   evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:88b7034e31b48af1445912b0272092bfae471d20ee72e046688e482748ad01b0
   note: forward moved for the proxy fixes: the token is now added with add_unredirected_header, redirects are refused through _NoRedirects and answered 502, and the reply is built by _relay, which 502s a short or oversized body and otherwise keeps only PASSED_HEADERS. The token is still read and attached in the console process, no relayed header and no 502 message carries it, so it still never reaches the browser
+- 2026-12-01T17:43:36-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:88b7034e31b48af1445912b0272092bfae471d20ee72e046688e482748ad01b0
+  artifact: sha256:51f5a31fa9906ab34240688b871ef1f93c5bf7038ba575122f2407a652cd0703
+  note: propagated from a moved ground
+- 2026-12-01T18:10:00-08:00 · corroborated · grade: measured · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:51f5a31fa9906ab34240688b871ef1f93c5bf7038ba575122f2407a652cd0703
+  note: A new optional timeout parameter changes how long the request waits; the Authorization header is still attached in-process and unredirected.
 
 ## References
 - docs/console.md · standing · cites-as-live
