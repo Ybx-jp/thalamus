@@ -23,7 +23,7 @@ from ._board_rig import Finding_, Source, absent, board_rig, surface_served
 from ._console_browser import browser, collapsed
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/board.js finding widget evaluation"
-FID = "f-cap-0001"
+FID = "0123456789ab"
 
 
 def run() -> Finding | None:
