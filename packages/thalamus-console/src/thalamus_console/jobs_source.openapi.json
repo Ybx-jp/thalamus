@@ -7628,7 +7628,18 @@
           },
           "plain": {
            "type": "string",
-           "description": "Display text the source composed for this place. Printed as text."
+           "description": "The finding's first whole sentence, in plain words. The card always prints it. Printed as text."
+          },
+          "detail": {
+           "anyOf": [
+            {
+             "type": "string"
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "The rest of the finding's description after `plain`, as whole sentences, or null when `plain` is all of it. The card prints it under `plain` only after a tap on Read more. Printed as text."
           },
           "repro": {
            "type": "string",
@@ -7696,6 +7707,7 @@
           "repo",
           "title",
           "plain",
+          "detail",
           "repro",
           "sendable",
           "owner",

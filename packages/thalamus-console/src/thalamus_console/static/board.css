@@ -489,6 +489,11 @@ body.b-editing .b-card { cursor: pointer; }
 .fc-line { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .fc-title { margin: 4px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 .fc-plain { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* The rest of the finding, opened by "Read more": the sentence's own type, so it reads as one text. */
+.fc-detail { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* "Read more" is "Someone else ›"'s type as rendered (button.s-link: 600 .9rem, --accent) at the
+   44 px target the ruling asks for. Two classes, because button.s-link outranks one. */
+.fc .fc-more { min-height: 44px; }
 .fc-reg { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .fc-reg-a { font-family: var(--ui); font-size: 13px; }
 .fc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
