@@ -2413,6 +2413,10 @@ def _report_expert_boundaries():
             print(f"    credentials env: {', '.join(creds.env) or '(none)'}; "
                   f"stripped: {', '.join(creds.strip_env) or '(none)'}; "
                   f"hidden: {', '.join(creds.hide) or '(none)'}")
+        docker = manifest.docker
+        if docker.declared:
+            print(f"    docker     {', '.join(docker.actions)} on: "
+                  f"{', '.join(docker.containers)} (through the gate)")
         tools = capability.deny_tools
         skills = capability.deny_skills
         allowed = capability.allow_tools

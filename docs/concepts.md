@@ -90,6 +90,14 @@ A manifest can also declare:
   live, is hidden from every confined command, so no scope reads another's token. A
   token minted for one scope's job, from any issuer, replaces the operator's
   credentials for that scope.<!-- (A0299, cites-as-live) -->
+- **`docker`** — the containers a write-confined scope's shell may reach, and the
+  actions granted on them (`read`, `exec`, `restart`). The Docker socket itself stays
+  out of reach — it would undo the confinement with one `docker run -v /:/host` — so
+  each confined command gets its own gate on a loopback port, started outside the
+  confinement, and `DOCKER_HOST` points at it. The gate forwards a call only when its
+  action is granted and the container it names, resolved by the daemon, matches the
+  manifest's patterns; create, run, build, volumes and images are never
+  forwarded.<!-- (A0300, cites-as-live) -->
 - **`capability_boundary`** — which skills and tools the scope may
   reach.<!-- (A0006, cites-as-live) -->
 - **`cost`** — the name of a preset the scope's sessions run on: a model class

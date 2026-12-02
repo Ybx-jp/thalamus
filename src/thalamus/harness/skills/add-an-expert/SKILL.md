@@ -79,6 +79,9 @@ tmux windows from the console is `docs/console.md`'s, not this skill's.
    directories it maintains. A missing root is a command that fails with
    `Permission denied`, not a silent pass. Pair it with `credentials.hide` on the
    operator's GitHub and SSH stores, or a clone under `/tmp` can still push.
+   A confined scope that operates a containerised tool gets `docker: {containers,
+   actions}` rather than the socket; grant `exec` only on containers that bind-mount
+   nothing writable from the host.
 
    `allow_globs` is the escape hatch for a scope whose *artifact* is source code —
    a named tree where the file constitutes the deliverable rather than implementing

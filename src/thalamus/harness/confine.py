@@ -10,14 +10,18 @@ shells out. A seccomp filter refuses Unix stream sockets, which is how a confine
 command would otherwise reach a process that is not confined (tmux, the Docker
 daemon, an SSH agent, the session bus).
 
+A scope granted Docker access reaches the daemon only through `docker_gate.py`,
+which this file starts before confining the command: the containers the manifest
+names, and the calls on them it grants.
+
 What it does not bound is named here rather than discovered: TCP (a localhost
 service, or a push to a remote from a clone under a write root), a timestamp change
 (`utimensat` is not a Landlock right), and anything reached through another scope's
 session, which runs under that scope's own boundary.
 
-Stdlib only, and nothing from the rest of the package: it runs on every confined
-shell call, and it reads only the spec it is handed — the guard has already resolved
-the manifest. It refuses to run the command at all when the kernel cannot confine it,
+Stdlib only, and nothing from the rest of the package but the docker gate, imported
+only for a scope granted Docker: it runs on every confined shell call, and it reads
+only the spec it is handed — the guard has already resolved the manifest. It refuses to run the command at all when the kernel cannot confine it,
 because the alternative is running it unconfined while the boundary reads as held.
 
     python3 -I confine.py <spec> 3<<'EOF'
@@ -243,9 +247,27 @@ def refuse_unix_streams() -> None:
         raise Unconfinable(f"seccomp: {os.strerror(ctypes.get_errno())}")
 
 
+def open_docker_gate(policy: dict) -> dict[str, str]:
+    """Start `docker_gate.py` for this command and return the variables that point the
+    docker CLI at it. The guard runs this file on the interpreter that resolved the
+    manifest, so the package is importable here even under `-I`."""
+    try:
+        from thalamus.harness import docker_gate
+
+        return docker_gate.start(policy)
+    except (ImportError, OSError) as exc:
+        raise Unconfinable(f"cannot start the docker gate: {exc}") from exc
+
+
 def confine(spec: dict) -> dict[str, str]:
     """Apply `spec` to this process and return the environment to exec under."""
     env = environment(spec, dict(os.environ))
+    if spec.get("docker"):
+        # Before the confinement, so the gate is outside it. Any other daemon the
+        # session's settings name is out of reach anyway: its socket is a Unix one.
+        for name in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
+            env.pop(name, None)
+        env.update(open_docker_gate(spec["docker"]))
     write = spec.get("write")
     if write is not None:
         cache = scope_cache(spec["scope"])

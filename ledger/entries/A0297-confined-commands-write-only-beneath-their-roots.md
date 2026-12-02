@@ -38,6 +38,14 @@ none
 
 ## Verdicts
 
+- 2026-12-02T00:45:46-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:a37ad484a5d68cfb05a2e9692b1c159241ed0ddd773512ae1207491d80846b9e
+  artifact: sha256:d1e915560416dfa8f48e39f0504156eb642562ab392f427120c299cbd78fc837
+  note: propagated from a moved ground
+- 2026-12-02T01:30:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:d1e915560416dfa8f48e39f0504156eb642562ab392f427120c299cbd78fc837
+  note: confine now starts the docker gate before confining when the spec grants docker; write roots, /dev and the scope cache are still the only write grants and the Unix-socket refusal still follows, so the assertion is unaffected
+
 ## References
 
 - docs/concepts.md · standing · cites-as-live

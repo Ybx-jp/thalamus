@@ -21,7 +21,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
 from thalamus.contract.capabilities import (
     BUDGET,
@@ -239,6 +239,46 @@ class Credentials(BaseModel):
         return bool(self.strip_env or self.env or self.hide)
 
 
+DockerAction = Literal["read", "exec", "restart"]
+
+
+def _read_only() -> list[DockerAction]:
+    return ["read"]
+
+
+class DockerAccess(BaseModel):
+    """The containers a write-confined scope's shell commands may reach, and what they
+    may do there.
+
+    A confined command cannot open the Docker socket, and handing it the socket would
+    hand it every write the confinement refuses (`docker run -v /:/host`). So
+    `harness/confine.py` starts `harness/docker_gate.py` for each command of a scope
+    that declares this, and the docker CLI reaches the daemon only through it. The gate
+    forwards a call only when its action is in `actions` and the container it names —
+    resolved by the daemon, so an ID or a prefix counts as the name it belongs to —
+    matches one of `containers`. Create, run, build, volumes, images and networks are
+    never forwarded.
+
+    - `read`: list containers, inspect, logs, top, stats.
+    - `exec`: run a process inside a container. Grant it only for containers that
+      bind-mount nothing writable from the host, or the exec is a write outside the
+      roots.
+    - `restart`: restart, start, stop or kill.
+
+    Only meaningful under `write_boundary.write_roots`: an unconfined shell already
+    holds the socket, so a manifest that declares this without the roots is refused.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    containers: list[str] = Field(default_factory=list)
+    actions: list[DockerAction] = Field(default_factory=_read_only)
+    socket: str = "/var/run/docker.sock"
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.containers)
+
+
 class CapabilityBoundary(BaseModel):
     """Tools and named skills a scope's sessions may not invoke.
 
@@ -420,6 +460,11 @@ class ExpertManifest(BaseModel):
         description="What this scope's shell commands authenticate with: environment "
         "stripped, tokens injected from files, credential stores hidden. Absent means "
         "the session's own environment, unchanged.",
+    )
+    docker: DockerAccess = Field(
+        default_factory=DockerAccess,
+        description="Containers this scope's confined shell may reach through the "
+        "docker gate, and the actions granted on them. Absent means none.",
     )
     cost: str = Field(
         INHERIT,
@@ -630,6 +675,15 @@ class ExpertManifest(BaseModel):
         return issues
 
 
+    @model_validator(mode="after")
+    def _docker_needs_confinement(self) -> ExpertManifest:
+        if self.docker.declared and not self.write_boundary.write_roots:
+            raise ValueError(
+                "docker access is granted to a confined shell only: declare "
+                "write_boundary.write_roots, or drop `docker`")
+        return self
+
+
 def shell_confinement(manifest: ExpertManifest) -> dict | None:
     """What `harness/confine.py` applies to a scope's shell commands, or None when the
     scope declares neither `write_boundary.write_roots` nor `credentials`.
@@ -650,6 +704,7 @@ def shell_confinement(manifest: ExpertManifest) -> dict | None:
         "hide": expand_paths(hide),
         "env": {name: os.path.expanduser(path) for name, path in creds.env.items()},
         "strip_env": list(creds.strip_env),
+        "docker": manifest.docker.model_dump() if manifest.docker.declared else None,
     }
 
 
