@@ -13,9 +13,8 @@ cases, each hermetic or on the console rig, none needing the dispatch scenario t
 - `board-tools-exist-only-in-a-board-session`: the five `board_*` MCP tools register when
   `THALAMUS_BOARD_BINDING` is in the server's environment and not otherwise; the 12 older
   tools are there either way.
-- `board-seed-delivered-on-startup-never-resume`: the SessionStart hook prints the
-  seed file named by the binding as context on `startup` (`clear` is read and not asserted: the
-  contract says startup or clear and the hook seeds startup), and prints no seed on
+- `board-seed-delivered-on-startup-and-clear-never-resume`: the SessionStart hook prints the
+  seed file named by the binding as context on `startup` and `clear`, and prints no seed on
   `resume` or `compact`; a session with no binding is given no seed; a binding that names a
   path (`../../x`) reads nothing outside the seeds directory.
 
@@ -227,11 +226,10 @@ def seed_on_startup_and_clear_never_resume() -> Finding | None:
     outside = home / ".thalamus" / "board" / "outside.md"
     outside.write_text(f"OUTSIDE {MARK}\n")
     got = {s: MARK in _hook(home, s, BIND) for s in ("startup", "clear", "resume", "compact")}
-    # `clear` is reported, not asserted: contract 2.8 says startup or clear, the hook seeds
-    # startup only, and what a cleared session should hold is the operator's to say.
-    if not got["startup"]:
+    # a board session that is cleared still needs its item (ruling 2026-12-01)
+    if not (got["startup"] and got["clear"]):
         return Finding(FailureClass.UNENFORCED_SIGNAL,
-                       "the SessionStart hook does not deliver the board seed on startup "
+                       "the SessionStart hook does not deliver the board seed on both startup and clear "
                        "(the session starts without the item it was dispatched about)",
                        witness=f"seed seen by source={got}", site=str(_HOOKS / "session-start.sh"))
     if got["resume"] or got["compact"]:
@@ -260,7 +258,7 @@ CASES = (
     Case(name="board-tools-exist-only-in-a-board-session", tier=Tier.FAST,
          substrate=(Substrate.HERMETIC,), classes=_ALL, run=tools_only_in_a_board_session,
          summary="the five board_* MCP tools register only when THALAMUS_BOARD_BINDING is set"),
-    Case(name="board-seed-delivered-on-startup-never-resume", tier=Tier.FAST,
+    Case(name="board-seed-delivered-on-startup-and-clear-never-resume", tier=Tier.FAST,
          substrate=(Substrate.NEEDS_JQ,), classes=_ALL, run=seed_on_startup_and_clear_never_resume,
          summary="the SessionStart hook delivers the board seed on startup and clear, never on "
                  "resume, never without a binding, never from outside the seeds directory"),

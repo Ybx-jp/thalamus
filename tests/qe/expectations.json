@@ -223,7 +223,7 @@
       "note": "Written from board-claude-contract.md before the build carries this piece. The pin is the current absence; delete the entry when the piece lands."
     },
     {
-      "case": "board-seed-delivered-on-startup-never-resume",
+      "case": "board-seed-delivered-on-startup-and-clear-never-resume",
       "failure_class": "unenforced-signal",
       "witness_contains": "seed seen by source={'startup': False, 'clear': False, 'resu",
       "triaged_at_rev": "bc538b8",
@@ -235,6 +235,13 @@
       "witness_contains": "board surface not served: board.js has no session/* message",
       "triaged_at_rev": "bc538b8",
       "note": "Written from board-claude-contract.md 4.2/4.7 before the board page handles session/* messages. Delete this entry in the commit that lands them."
+    },
+    {
+      "case": "board-waiting-over-90-seconds-is-needs-you",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "board surface not served: GET /api/board/dispatch -> 404",
+      "triaged_at_rev": "bc538b8",
+      "note": "Written from board-claude-contract.md before the console serves /api/board/*. The pin is the absent surface; delete this entry in the commit that lands the surface."
     }
   ]
 }

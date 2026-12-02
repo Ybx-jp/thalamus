@@ -202,6 +202,8 @@ def qe_flip_rides_the_fix_branch_and_is_qes() -> Finding | None:
 # ---- 2. no push on expected states, one per needs-you ----
 
 def _needs_entries(F, n: str) -> int:
+    """Episodes: moves INTO needs_you from another state. A need that changes while he has not
+    answered is the same episode (ruling 2026-12-01: it updates the card and sends no second push)."""
     return sum(1 for e in F.events.get(n, []) if e.get("to") == "needs_you")
 
 
@@ -258,7 +260,7 @@ def one_push_per_needs_you_idempotent() -> Finding | None:
     if (g := _gate()):
         return g
     F = facts()
-    for n in ("red", "gate", "weak", "owned", "badflip", "base", "tool", "guardblk"):
+    for n in ("red", "gate", "weak", "owned", "badflip", "base", "tool", "guardblk", "wait"):
         k = _needs_entries(F, n)
         mine = [p for p in F.posts if f":{FID[n]}:" in (p["body"].get("key") or "")]
         ok = [p for p in mine if p["status"] == 200]
@@ -288,6 +290,20 @@ def one_push_per_needs_you_idempotent() -> Finding | None:
                                f"{n}: the push body and the card heading differ",
                                witness=f"body={body!r} heading={card.get('heading')!r}",
                                site=_SITE)
+    # one episode, two needs: `tool` changed its need while he had not answered (decision -> stuck),
+    # then he replied and it needed him again (refused). Two episodes, two pushes; the in-place
+    # change is a card update.
+    card = F.tool.get("changed_card") or {}
+    if F.tool.get("changed") != 200 or "two questions" not in json.dumps(card.get("needs")):
+        return Finding(FailureClass.UNENFORCED_SIGNAL,
+                       "a need that changed while still in needs-you did not update the card",
+                       witness=f"status={F.tool.get('changed')} card={_short(card)}", site=_SITE)
+    tool_posts = [p for p in F.posts if f":{FID['tool']}:" in (p["body"].get("key") or "") and p["status"] == 200]
+    if len(tool_posts) != 2:
+        return Finding(FailureClass.INVARIANT_FALSIFIED,
+                       "one push per needs-you episode: two episodes (a changed need in between) were "
+                       f"pushed {len(tool_posts)} time(s)",
+                       witness=f"keys={[p['body'].get('key') for p in tool_posts]}", site=_SITE)
     # the source went down for three posts; whichever entry's push met it must have retried under
     # its one key and been accepted once (the loop above already checked one 2xx per key)
     down = [p for p in F.posts if p["status"] == 503]
@@ -297,13 +313,8 @@ def one_push_per_needs_you_idempotent() -> Finding | None:
                        "outage' was not measured",
                        witness=f"posts={[(p['body'].get('key'), p['status']) for p in F.posts]}",
                        site=_SITE)
-    keys = {p["body"].get("key") for p in down}
-    for k in keys:
-        mine = [p["status"] for p in F.posts if p["body"].get("key") == k]
-        if mine.count(200) != 1 or mine[-1] != 200:
-            return Finding(FailureClass.INVARIANT_FALSIFIED,
-                           "a push that met the outage was not delivered exactly once afterwards",
-                           witness=f"key={k} statuses={mine}", site=_SITE)
+    # (each finding's accepted count equalled its episodes above, so the push that met the outage
+    # was delivered once, under its key or under the key its card moved to)
     return None
 
 
@@ -472,8 +483,39 @@ def say_refuses_on_a_waiting_window() -> Finding | None:
     return None
 
 
+def waiting_over_90s_is_needs_you() -> Finding | None:
+    """A window waiting at a permission prompt for more than 90 s becomes needs-you (`permission`).
+
+    `wait`'s session descriptor says `waiting` from the moment its session started. The entry to
+    needs-you must not come before 90 s (a prompt he is about to answer is not unexpected) and must
+    come soon after, worded as what it is waiting for, with exactly one push (the idempotence case
+    counts it).
+    """
+    if (g := _gate()):
+        return g
+    F = facts()
+    ev = [e for e in F.events.get("wait", []) if e.get("to") == "needs_you"]
+    if not ev:
+        return Finding(FailureClass.FAILED_OPEN,
+                       "a window waiting at a permission prompt never became needs-you",
+                       witness=f"wait visited {F.visited.get('wait')} (descriptor waiting for the run)", site=_SITE)
+    dt = ev[0]["t"] - F.wait_since
+    need = F.needs_at.get("wait") or (F.records.get("wait") or {}).get("needs") or {}
+    if not 88 <= dt <= 160:
+        return Finding(FailureClass.INVARIANT_FALSIFIED,
+                       "the wait became needs-you outside the 90 s rule",
+                       witness=f"{dt:.0f} s after the window began waiting", site=_SITE)
+    if need.get("kind") != "permission" or "permission" not in (need.get("text") or "").lower():
+        return Finding(FailureClass.UNENFORCED_SIGNAL,
+                       "the wait is not worded as what it is waiting for",
+                       witness=f"needs={_short(need)}", site=_SITE)
+    return None
+
+
 def _case(name, fn, classes, summary):
-    return Case(name=name, tier=Tier.FAST, substrate=_SUBSTRATE, classes=classes,
+    # DEEP: the scenario runs about eight minutes (the watcher ticks every ten seconds and a
+    # permission wait lasts ninety). No workflow runs this tier yet; `run.py --all-tiers` does.
+    return Case(name=name, tier=Tier.DEEP, substrate=_SUBSTRATE, classes=classes,
                 summary=summary, run=fn)
 
 
@@ -507,6 +549,9 @@ CASES = (
           "Merge runs a push and a pull request and calls nothing that deploys"),
     _case("board-private-finding-has-no-item", private_finding_has_no_item, _ALL,
           "a private qe finding cannot be sent"),
+    _case("board-waiting-over-90-seconds-is-needs-you", waiting_over_90s_is_needs_you, _ALL,
+          "a window waiting at a permission prompt for more than 90 s becomes needs-you, worded "
+          "as what it waits for"),
     _case("board-say-refuses-on-a-waiting-window", say_refuses_on_a_waiting_window, _ALL,
           "say does not type into a window waiting at a permission prompt"),
 )

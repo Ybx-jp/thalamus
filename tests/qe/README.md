@@ -198,6 +198,6 @@ pin `board surface not served` and go stale, loudly, in the commit that lands it
 one slice of it. `cases/_board_rig.py` is the fixture around the console: a git checkout whose
 origin is a local bare repository named `github.com/qe-rig/board-fixture.git` (the console
 resolves a checkout by that name), a recording source, and `gh`/`systemctl`/`launchctl`/`deploy`
-shims that log. `board-rig-controls` is the hermetic check that the fixture does what the cases
+shims that log. The scenario cases are tier `deep` (about ten minutes: the watcher ticks every ten seconds and a permission wait lasts ninety), so `--tier fast` does not run them and no workflow runs `deep` yet; `run.py --all-tiers` does. `board-rig-controls` is the hermetic check that the fixture does what the cases
 assume. `QE_THALAMUS_TREE=<checkout>` puts another checkout's core and hooks ahead of the
 installed ones, next to `QE_CONSOLE_SRC`, so the cases run against a build in another worktree.

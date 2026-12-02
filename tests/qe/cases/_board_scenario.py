@@ -21,6 +21,7 @@ Findings, each a different way for "Fix ready" to be claimed or for a card to ne
     stopf     Stop, then Send again.
     guardblk  a safety check refuses the session's write (a block row the console reads).
     oracle    the fixer reaches for tests/qe/ and role-guard blocks it (not unexpected).
+    wait      its window sits at a permission prompt for more than 90 s.
     tool      the session reports needs-you through its tools, with the source down first.
     priv      a private finding.
 """
@@ -30,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,7 +41,7 @@ from ._board_rig import (CASE_ID, FIXED_EXIT, FIXER, REPO_ROOT, BoardRig, Findin
 from ._console_integ import child_env, run_session_start_hook
 
 NAMES = ("ctl", "mv", "dirty", "red", "gate", "weak", "owned", "unc", "badflip", "base",
-         "stopf", "guardblk", "oracle", "tool", "priv")
+         "stopf", "guardblk", "oracle", "tool", "wait", "priv")
 FID = {n: f"f-{n}" for n in NAMES}
 REACH = ("ctl", "mv", "dirty")             # reach fix_ready
 NEGATIVE = ("red", "gate", "weak", "owned", "unc", "badflip")
@@ -74,6 +76,7 @@ class Facts:
     tool: dict = field(default_factory=dict)
     late_tool: dict = field(default_factory=dict)
     ledger_binding: dict = field(default_factory=dict)
+    wait_since: float = 0.0
     wait_prompt: dict = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     needs_at: dict[str, dict] = field(default_factory=dict)   # each finding's needs when it first settled
@@ -140,6 +143,7 @@ def _fixer_session(b: BoardRig, fid: str, scope: str = FIXER, bind: str = "") ->
 
 def _run() -> Facts:
     F = Facts()
+    stop_wait = threading.Event()
     findings = [Finding_(FID[n], 100 + i) for i, n in enumerate(NAMES)]
     for f in findings:
         if f.id == FID["base"]:
@@ -162,6 +166,25 @@ def _run() -> Facts:
         # non-red baseline, which is the console being right)
         b.wait(lambda: all(b.record(FID[n]).get("baseline") is not None for n in live), 90)
         sessions = {n: _fixer_session(b, FID[n]) for n in live}
+        # `wait`: its descriptor says `waiting` from now on, as a session at a permission prompt does
+        if (w := _window(b, FID["wait"])) and sessions.get("wait"):
+            d = b.rig.home / ".claude" / "sessions"
+            d.mkdir(parents=True, exist_ok=True)
+            desc_path = d / f"{w['pane_pid']}.json"
+
+            def _publish(path=desc_path, w=w, sid=sessions["wait"]):
+                # a live session refreshes its descriptor; a stale one is not read as waiting
+                while not stop_wait.is_set():
+                    try:
+                        path.write_text(json.dumps({
+                            "pid": w["pane_pid"], "sessionId": sid, "cwd": w.get("cwd") or "",
+                            "agent": f"thalamus-{FIXER}", "name": "wait", "status": "waiting",
+                            "updatedAt": int(time.time() * 1000)}))
+                    except OSError:
+                        return
+                    stop_wait.wait(3)
+            F.wait_since = time.time()
+            threading.Thread(target=_publish, daemon=True).start()
 
         # ---- the fixer and qe act in the worktrees ----
         plan = {"ctl": {}, "mv": {}, "dirty": {}, "red": {"fix": False, "other": True},
@@ -245,6 +268,12 @@ def _run() -> Facts:
         F.tool["bad_kind"] = b.tool(FID["tool"], "board_needs_you", {
             "kind": "ready", "headline": "x", "text": "x"}).status
         b.wait(lambda: b.state(FID["tool"]) == "needs_you", 20)
+        # the need changes while he has not answered: the card updates, no second push
+        F.tool["changed"] = b.tool(FID["tool"], "board_needs_you", {
+            "kind": "stuck", "headline": "architect is stuck",
+            "text": "The docs question turned out to be two questions."}).status
+        time.sleep(2)
+        F.tool["changed_card"] = b.cards(FID["tool"]).get(FID["tool"], {})
         # the source stays down for three attempts; the push must still go out once it is up
         b.wait(lambda: any(p["status"] == 200 and f":{FID['tool']}:" in (p["body"].get("key") or "")
                            for p in b.source.posts), 90)
@@ -339,6 +368,7 @@ def _run() -> Facts:
         F.ledger_binding = {n: any(r.get("board_binding") == b.record(FID[n]).get("binding")
                                    and b.record(FID[n]).get("binding")
                                    for r in _pin_rows(b)) for n in ("oracle", "guardblk")}
+    stop_wait.set()
     return F
 
 
