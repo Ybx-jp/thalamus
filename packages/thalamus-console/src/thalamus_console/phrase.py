@@ -5,9 +5,10 @@ IN PLAIN WORDS, and the call-description spec of 2026-11-30): a call row is the 
 name and a colon, then what the call does. The raw input stays one tap away in the
 call's details.
 
-A call whose input carries its own `description` (every Bash call, and Agent calls)
-shows that text, verbatim and at any length, the moment it is served; it is never sent
-to the model. Every other call gets a phrase written by Haiku from its input. A phrase
+A call whose input carries its own `description` (Bash and Agent calls) shows that
+text, verbatim and at any length, the moment it is served; it is never sent to the
+model. Bash's `description` is optional, and the plugin's PreToolUse hook refuses a main
+agent's Bash call without one (A0302, cites-as-live). Every other call gets a phrase written by Haiku from its input. A phrase
 starts with an -ing verb, is at most 28 characters, carries no code, does not repeat the
 tool's name, and says what the call does: not why, and not how it went, since the row's
 time and dot say that.

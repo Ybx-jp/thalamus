@@ -115,10 +115,11 @@ def is_our_hook(command: str) -> bool:
 
 #: `install.claude_wiring()` on the matrix box: core's `HOOK_WIRING` (21 entries) plus
 #: the 4 entries of `thalamus_reflex.plugin.register_hooks` (reflex.sh on two events and
-#: reflex-pointer-tap.sh on two). The documented sequence is `uv sync` — whose default
-#: groups install the thalamus-reflex plugin — then `thalamus init`, so the plugin's
-#: rows are written and counted; a box without the plugin would carry 21.
-EXPECTED_HOOK_ENTRIES = 25
+#: reflex-pointer-tap.sh on two) plus the 1 of `thalamus_console.plugin.register_hooks`
+#: (bash-description.sh on PreToolUse). The documented sequence is `uv sync` — whose
+#: default groups install both plugins — then `thalamus init`, so the plugins' rows are
+#: written and counted; a box without them would carry 21.
+EXPECTED_HOOK_ENTRIES = 26
 
 #: The rendering a HEALTHY MCP registration produces: a backticked server name, the
 #: word `in`, one location, and nothing after it. Every unhealthy branch appends a

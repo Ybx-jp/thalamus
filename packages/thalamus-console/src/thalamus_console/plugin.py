@@ -1,6 +1,7 @@
 """The surfaces this plugin adds to core: `spawn`, `room`, `ceremony`, `dispatch` and
-`console`, the `--room` option on core's `pin`, `--by-occasion` on `eval cost`, and the
-room-member rows of `contract check --capabilities`.
+`console`, the `--room` option on core's `pin`, `--by-occasion` on `eval cost`, the
+room-member rows of `contract check --capabilities`, and the Claude Code hook that
+refuses a Bash call with no `description`.
 
 Registered through core's hooks (`thalamus.plugins`). `register_commands` runs on every
 `thalamus` invocation, so this module builds parsers and nothing else; the handlers in
@@ -14,7 +15,7 @@ import os
 from pathlib import Path
 
 from thalamus.harness import agents
-from thalamus.plugins import hookimpl
+from thalamus.plugins import Hook, hookimpl
 from thalamus_console import commands as handlers
 from thalamus_console.ceremonies import CEREMONY_KINDS, COMPARATOR_ARMS, RESOLUTION_OUTCOMES
 from thalamus_console.server import DEFAULT_PORT as CONSOLE_PORT
@@ -25,6 +26,8 @@ ROOM_FLAG_HELP = (
     "partitions peer discovery, so members see only each other. Created on first "
     "use. Default: $THALAMUS_ROOM, else no room."
 )
+
+CLAUDE_HOOKS = Path(__file__).resolve().parent / "hooks" / "claude-code"
 
 
 def _bound(handler, parser):
@@ -384,3 +387,15 @@ def capability_rows():
     # are different claims, and the record that carried both reported one wrongly.
     return [(f"{row.label} [{row.state.value}]", outcome, detail)
             for row, outcome, detail in check_rooms()]
+
+
+@hookimpl
+def register_hooks() -> list[Hook]:
+    """Claude Code only: the read view's call rows are built from Claude Code
+    transcripts, and the `description` a row shows is a Claude Code Bash field.
+
+    `bash-description.sh` is wired on `Bash|Monitor`, not `Bash`: a `Bash` matcher also
+    runs on Monitor's commands, handed to the hook as a Bash call, and the script lets
+    every tool but Bash through.
+    """
+    return [Hook("claude", "PreToolUse", "Bash|Monitor", CLAUDE_HOOKS / "bash-description.sh")]

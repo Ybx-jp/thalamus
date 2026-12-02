@@ -334,9 +334,12 @@ in the call's details. The name is in lowercase words (`SendMessage` is
 `send message`), an MCP call's is its server's (`penpot`), and the work line counts a
 tool with no kind word of its own by the same words. A picture a tool returns has no
 file name, so it is listed as `picture from claude-in-chrome`, with its size and
-dimensions read from its own bytes. A call whose input carries a `description` (every
-Bash call, and Agent calls) shows it exactly as the agent wrote it, at any length, as
-soon as the call is served. Every other call's phrase is written by Haiku from its
+dimensions read from its own bytes. A call whose input carries a `description` (Bash and
+Agent calls) shows it exactly as the agent wrote it, at any length, as soon as the call
+is served. Bash's `description` is optional, so the console plugin wires a PreToolUse
+hook, `bash-description.sh`, that refuses a main agent's Bash call without one and
+tells the model to run it again with one; a subagent's call, a Cursor call and any
+other tool's call go through untouched.<!-- (A0302, cites-as-live) --> Every other call's phrase is written by Haiku from its
 input (`phrase.py`): it starts with an -ing verb, runs to at most 28 characters,
 carries no code, and does not repeat the tool's name. A phrase that breaks a rule is
 asked for again once with the reason and then shown anyway. Until it arrives the row
