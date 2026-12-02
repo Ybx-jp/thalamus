@@ -39,6 +39,15 @@ none
 
 ## Verdicts
 
+- 2026-12-02T12:11:04-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:d1e915560416dfa8f48e39f0504156eb642562ab392f427120c299cbd78fc837
+  artifact: sha256:70dd601248d3f406a88dda581488cca84134d2c8b2208c29f208dd2106048e83
+  note: propagated from a moved ground
+
+- 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:70dd601248d3f406a88dda581488cca84134d2c8b2208c29f208dd2106048e83
+  note: confine starts the spawn broker after the docker gate; the gate is started the same way and docker_gate.start now forks through the shared fork_server, so the assertion is unaffected
+
 ## References
 
 - docs/concepts.md · standing · cites-as-live

@@ -12,15 +12,18 @@ daemon, an SSH agent, the session bus).
 
 A scope granted Docker access reaches the daemon only through `docker_gate.py`,
 which this file starts before confining the command: the containers the manifest
-names, and the calls on them it grants.
+names, and the calls on them it grants. A scope granted `spawn` opens sessions only
+through `spawn_broker.py`, started the same way: tmux and the agent files stay out of
+reach, and the broker runs the one ordinary `thalamus spawn` for a scope the manifest
+names.
 
 What it does not bound is named here rather than discovered: TCP (a localhost
 service, or a push to a remote from a clone under a write root), a timestamp change
 (`utimensat` is not a Landlock right), and anything reached through another scope's
 session, which runs under that scope's own boundary.
 
-Stdlib only, and nothing from the rest of the package but the docker gate, imported
-only for a scope granted Docker: it runs on every confined shell call, and it reads
+Stdlib only, and nothing from the rest of the package but the docker gate and spawn broker, imported
+only for a scope granted Docker or spawn: it runs on every confined shell call, and it reads
 only the spec it is handed — the guard has already resolved the manifest. It refuses to run the command at all when the kernel cannot confine it,
 because the alternative is running it unconfined while the boundary reads as held.
 
@@ -287,6 +290,17 @@ def open_docker_gate(policy: dict) -> dict[str, str]:
         raise Unconfinable(f"cannot start the docker gate: {exc}") from exc
 
 
+def open_spawn_broker(policy: dict) -> dict[str, str]:
+    """Start `spawn_broker.py` for this command and return the variable that points
+    `thalamus spawn` at it, on the same terms as the docker gate."""
+    try:
+        from thalamus.harness import spawn_broker
+
+        return spawn_broker.start(policy)
+    except (ImportError, OSError) as exc:
+        raise Unconfinable(f"cannot start the spawn broker: {exc}") from exc
+
+
 def confine(spec: dict) -> dict[str, str]:
     """Apply `spec` to this process and return the environment to exec under."""
     env = environment(spec, dict(os.environ))
@@ -296,6 +310,8 @@ def confine(spec: dict) -> dict[str, str]:
         for name in ("DOCKER_CONTEXT", "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"):
             env.pop(name, None)
         env.update(open_docker_gate(spec["docker"]))
+    if spec.get("spawn"):
+        env.update(open_spawn_broker(spec["spawn"]))
     write = spec.get("write")
     if write is not None:
         cache = scope_cache(spec["scope"])

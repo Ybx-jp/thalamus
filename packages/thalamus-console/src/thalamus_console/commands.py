@@ -35,9 +35,23 @@ def spawn(args):
     import subprocess
 
     from thalamus.contract.paths import default_project_dir
+    from thalamus.harness import spawn_broker
     from thalamus_console.windows import spawn
 
     cwd = args.dir if args.dir is not None else default_project_dir()
+    broker = spawn_broker.broker_address()
+    if broker:
+        # A write-confined shell can write neither the agent files nor reach tmux; the
+        # broker its confinement started does both for a scope the manifest grants.
+        try:
+            status, output = spawn_broker.request_spawn(broker, {
+                "scope": args.scope, "dir": str(cwd), "session": args.session,
+                "room": args.room, "harness": args.harness})
+        except (OSError, ValueError, KeyError) as e:
+            print(f"Spawn failed: the spawn broker did not answer ({e})", file=sys.stderr)
+            sys.exit(1)
+        print(output.rstrip("\n"), file=sys.stdout if status == 0 else sys.stderr)
+        sys.exit(status)
     try:
         spawn(args.scope, cwd, session=args.session, room=args.room,
               harness=args.harness)

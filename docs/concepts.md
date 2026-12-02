@@ -98,6 +98,16 @@ A manifest can also declare:
   action is granted and the container it names, resolved by the daemon, matches the
   manifest's patterns; create, run, build, volumes and images are never
   forwarded.<!-- (A0300, cites-as-live) -->
+- **`spawn`** — the scopes a write-confined scope's shell may open a session for with
+  `thalamus spawn`. Spawning writes the derived agent files under `~/.claude/agents/`
+  and opens a tmux window, and a confined command can do neither, so each confined
+  command gets its own broker on a loopback port, started outside the confinement, and
+  `THALAMUS_SPAWN_BROKER` points at it. `thalamus spawn` sends the broker its arguments
+  instead of acting; the broker runs the ordinary spawn only for a scope matching the
+  manifest's patterns that has a manifest, in a directory that exists, in the roster
+  session, with a launchable harness and a plain room name, and refuses every other
+  request. The request has no field for a kickoff, a command or a tmux argument, and the
+  window opens under the spawned scope's own boundary.<!-- (A0304, cites-as-live) -->
 - **`capability_boundary`** — which skills and tools the scope may
   reach.<!-- (A0006, cites-as-live) -->
 - **`cost`** — the name of a preset the scope's sessions run on: a model class

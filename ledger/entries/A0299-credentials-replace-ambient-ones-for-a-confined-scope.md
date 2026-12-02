@@ -44,6 +44,14 @@ none
 - 2026-12-02T01:30:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "shell_confinement" =sha256:9541f35338b32c55a364ad2d88a33076d6ea6fc7385bf3773b545d5f1a5dcfb1
   note: shell_confinement now also carries the docker grant; the credentials root is still added to the hide list and token paths still expanded, so the assertion is unaffected
+- 2026-12-02T12:11:04-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "shell_confinement" =sha256:9541f35338b32c55a364ad2d88a33076d6ea6fc7385bf3773b545d5f1a5dcfb1
+  artifact: sha256:e54995f3d18958d388bef699118494413cf11e39f21d2f899e8f76506e9ad7b0
+  note: propagated from a moved ground
+
+- 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "shell_confinement" =sha256:e54995f3d18958d388bef699118494413cf11e39f21d2f899e8f76506e9ad7b0
+  note: shell_confinement returns one more key, spawn; the credentials fields are resolved as before, so the assertion is unaffected
 
 ## References
 

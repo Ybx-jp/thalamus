@@ -241,23 +241,17 @@ def serve(listener: socket.socket, token: str, policy: dict, socket_path: str) -
                          daemon=True).start()
 
 
-def start(policy: dict) -> dict[str, str]:
-    """Fork the gate for the command this process is about to become, and return the
-    environment that points the docker CLI at it.
+def fork_server(listener: socket.socket, serve_forever) -> None:
+    """Fork `serve_forever()` as the helper of the command this process is about to
+    become, and close `listener` in the parent.
 
-    Called before the confinement is applied, so the gate itself is not confined. It
-    dies with the command: the kernel signals it when its parent — the command, after
-    the exec — exits.
+    Called before the confinement is applied, so the helper is not confined. It dies
+    with the command: the kernel signals it when its parent (the command, after the
+    exec) exits. Its stdio is /dev/null and it holds no descriptor but `listener`.
     """
-    socket_path = policy.get("socket") or "/var/run/docker.sock"
-    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    listener.bind(("127.0.0.1", 0))
-    listener.listen(16)
-    port = listener.getsockname()[1]
-    token = secrets.token_hex(16)
     parent = os.getpid()
     pid = os.fork()
-    if pid == 0:  # the gate
+    if pid == 0:  # the helper
         try:
             libc = ctypes.CDLL(None, use_errno=True)
             libc.prctl(1, signal.SIGKILL, 0, 0, 0)  # PR_SET_PDEATHSIG
@@ -268,8 +262,20 @@ def start(policy: dict) -> dict[str, str]:
                 os.dup2(devnull, fd)
             os.closerange(3, listener.fileno())
             os.closerange(listener.fileno() + 1, 1024)
-            serve(listener, token, policy, socket_path)
+            serve_forever()
         finally:
             os._exit(0)
     listener.close()
+
+
+def start(policy: dict) -> dict[str, str]:
+    """Fork the gate for the command this process is about to become, and return the
+    environment that points the docker CLI at it."""
+    socket_path = policy.get("socket") or "/var/run/docker.sock"
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(16)
+    port = listener.getsockname()[1]
+    token = secrets.token_hex(16)
+    fork_server(listener, lambda: serve(listener, token, policy, socket_path))
     return {"DOCKER_HOST": f"tcp://127.0.0.1:{port}/{token}"}
