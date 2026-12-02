@@ -62,6 +62,14 @@ down to `-`, so `$HOME` also appears as `-home-<user>`, which no search for a sl
 ever return. Both spellings are derived from `Path.home()` at runtime, for the same
 reason the addresses are: this file names neither.
 
+## The one exemption inside our own tree
+
+A claims-ledger entry's region above its APPEND marker is immutable once committed, and
+a committed entry cannot be removed, so a home path that reached one cannot be edited out
+here. `_FROZEN_LEAK` names each such file with its reason, and the scan skips only that
+file's frozen region. What is appended below the marker is still scanned, and a control
+checks that on every run.
+
 ## Shown capable of going red, against the defect as it shipped
 
 The mutation cannot live in the case, because the case's subject is the tracked tree and
@@ -136,6 +144,21 @@ _NAMES_NOTHING = re.compile(r"^(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0"
 #: resolver's lock file both carry address-shaped text that no edit here should change.
 _NOT_OURS = ("src/thalamus/harness/skills/gremlin-python/gremlin-docs/", "uv.lock")
 
+#: Claims-ledger entries whose frozen region names this machine and cannot be edited.
+#: claims-ledger makes the region above `APPEND` immutable once committed, and removing a
+#: committed entry fails `claims-ledger validate`, so the leak cannot be removed from
+#: inside this repository. Only these files' frozen regions are skipped. The region below the
+#: marker stays scanned, because it is the only place in the file a new line can be added.
+#: A file that has lost its marker is scanned whole. Each entry carries its reason; the
+#: way out is a redaction in claims-ledger itself, filed upstream.
+_FROZEN_LEAK = {
+    "ledger/entries/A0292-console-reads-background-task-launches-and-ends.md":
+        "its Grounds cite a search corpus by Claude Code's flattened project-directory "
+        "name, which spells the home directory (2026-12-01, before PR #507's pre-commit "
+        "scan of staged bytes existed)",
+}
+_APPEND = "<!-- APPEND BELOW THIS LINE ONLY -->"
+
 
 def _tracked() -> list[str]:
     out = subprocess.run(["git", "ls-files", "-z"], cwd=str(_REPO),
@@ -198,6 +221,14 @@ def _machine_identity() -> tuple[set[str], list[str]]:
 
 def _exempt(path: str) -> bool:
     return any(path == n or path.startswith(n) for n in _NOT_OURS)
+
+
+def _scannable(path: str, body: str) -> str:
+    """The part of `body` this case polices: all of it, except a `_FROZEN_LEAK` entry's
+    frozen region."""
+    if path in _FROZEN_LEAK and _APPEND in body:
+        return body.split(_APPEND, 1)[1]
+    return body
 
 
 def _placeholder_tailnet(host: str) -> bool:
@@ -282,6 +313,25 @@ def run() -> Finding | None:
             site="tests/qe/cases/published_host_addresses.py:_DOC_RANGES",
         )
 
+    # CONTROL 2b: a frozen-region exemption skips the region above the marker and nothing
+    # else. A leak appended below it in the same file must still be found, or the
+    # exemption has become a file-wide mute.
+    frozen_path = next(iter(_FROZEN_LEAK))
+    frozen_body = (f"## Grounds\n- search: corpus={_flatten(synthetic_home)}-x\n{_APPEND}\n"
+                   f"## Verdicts\n- {synthetic_home}/later\n")
+    frozen_hits = scan_text(frozen_path, _scannable(frozen_path, frozen_body),
+                            {synthetic_home, _flatten(synthetic_home)})
+    # The flattened spelling sits only above the marker, the path spelling only below.
+    if len(frozen_hits) != 1 or repr(synthetic_home) not in frozen_hits[0]:
+        return Finding(
+            failure_class=FailureClass.COLLAPSED_SENTINEL,
+            summary="the frozen-region exemption does not skip exactly the region above "
+                    "the APPEND marker, so it either mutes appended lines or exempts "
+                    "nothing",
+            witness=f"exempted path, one leak on each side of the marker -> {frozen_hits}",
+            site="tests/qe/cases/published_host_addresses.py:_scannable",
+        )
+
     leaks: list[str] = []
     read = 0
     undecodable = 0
@@ -295,7 +345,7 @@ def run() -> Finding | None:
             undecodable += 1
             continue
         read += 1
-        leaks.extend(scan_text(name, body, identity))
+        leaks.extend(scan_text(name, _scannable(name, body), identity))
 
     # CONTROL 3: the scan must have reached the tree. A checkout that moved, a git that
     # returned nothing, or a working directory this case guessed wrong would all produce
