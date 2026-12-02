@@ -70,11 +70,18 @@ tmux windows from the console is `docs/console.md`'s, not this skill's.
    Write the denies narrow: a quality-engineering scope denies `*/src/*` and leaves
    the test tree open, because its campaign findings graduate into the green suite.
 
-   `deny_repositories: true` is the other shape, for a scope whose output may include
-   scripts so long as none of it lands in a repository (`designer`): it denies every
-   path inside a git work tree, and Bash commands running a git subcommand that
-   changes a repository (`commit`, `add`, `push`, `checkout`, …). Git reads stay
-   open. A shell redirection into a work tree is not read and still passes.
+   `write_roots` is the other shape, for a scope whose output may include scripts so
+   long as none of it lands in a repository (`designer`): it lists the directories the
+   scope writes beneath, and every other path is denied. It is the only write rule
+   that binds the shell — the scope's `Bash` and `Monitor` commands run under
+   `harness/confine.py`, where the kernel refuses writes outside the roots — so list
+   everything its working commands write: `/tmp`, its memory folder, the skill
+   directories it maintains. A missing root is a command that fails with
+   `Permission denied`, not a silent pass. Pair it with `credentials.hide` on the
+   operator's GitHub and SSH stores, or a clone under `/tmp` can still push.
+   A confined scope that operates a containerised tool gets `docker: {containers,
+   actions}` rather than the socket; grant `exec` only on containers that bind-mount
+   nothing writable from the host.
 
    `allow_globs` is the escape hatch for a scope whose *artifact* is source code —
    a named tree where the file constitutes the deliverable rather than implementing

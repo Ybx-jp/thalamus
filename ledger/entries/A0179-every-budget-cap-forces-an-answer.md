@@ -75,6 +75,13 @@ none
 - 2026-11-24T22:02:43-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/install.py § "HOOK_WIRING" =sha256:7d488f5e8bc9ff56563eaa24ea1bfbfc0cd23a7e321667d3dfd8894e059ccf0f
   note: `role-guard.sh`'s PreToolUse matcher gained `Bash`; every other row of the table is unchanged, so the assertion is unaffected
+- 2026-12-02T00:09:44-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/install.py § "HOOK_WIRING" =sha256:7d488f5e8bc9ff56563eaa24ea1bfbfc0cd23a7e321667d3dfd8894e059ccf0f
+  artifact: sha256:6a05db7ccc12a35f760a61b914e393bf5b7f4b4e481748c085d0f64cb8079b27
+  note: propagated from a moved ground
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/harness/install.py § "HOOK_WIRING" =sha256:6a05db7ccc12a35f760a61b914e393bf5b7f4b4e481748c085d0f64cb8079b27
+  note: the role-guard.sh row's matcher gained Monitor; budget.sh's rows are unchanged, so the assertion is unaffected
 
 ## References
 

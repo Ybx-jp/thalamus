@@ -12,7 +12,8 @@ can write.
 
 from __future__ import annotations
 
-import re
+import glob
+import os
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
@@ -20,7 +21,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
 from thalamus.contract.capabilities import (
     BUDGET,
@@ -119,15 +120,15 @@ class WriteBoundary(BaseModel):
     exception: a deny that already matched has nothing left to exempt it. That makes
     an allow entry strictly widening, so it is written per scope and never defaulted.
 
-    `deny_repositories` bounds by place rather than by file type: any path inside a
-    git work tree is denied, and so is a `Bash` command that runs a git subcommand
-    which changes a repository (`denies_command`). It is for a scope whose output is
-    allowed to include scripts as long as nothing it writes lands in a repository: the
-    scripts it needs stay outside any work tree, and what it hands over is applied by
-    the scope that owns the code. The command half is a command-word match, not a
-    parse of what the shell writes: `cat > repo/file` and a script that runs git for
-    it both pass, so it closes the commit route and leaves working-tree writes through
-    Bash a named miss.
+    `write_roots` bounds by place, and the other way round from the globs: when it is
+    declared, a scope writes only beneath the directories it names, and everything
+    else is denied. It is the one form of this boundary that also binds the shell.
+    `role-guard.sh` checks the editing tools against it, and runs the scope's `Bash`
+    and `Monitor` commands under `harness/confine.py`, which has the kernel refuse a
+    write outside the same directories for the command and everything it starts — a
+    script it wrote, a `cp`, a `git commit`. An entry may start with `~` and may hold
+    a `*`, which is expanded when the boundary is read; a directory that does not exist
+    yet grants nothing until it does.
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -136,18 +137,18 @@ class WriteBoundary(BaseModel):
         default_factory=list,
         description=(
             "fnmatch patterns over the absolute POSIX path; a match exempts the "
-            "path from deny_globs"
+            "path from deny_globs and write_roots"
         ),
     )
     deny_globs: list[str] = Field(
         default_factory=list,
         description="fnmatch patterns over the absolute POSIX path; a match blocks the write",
     )
-    deny_repositories: bool = Field(
-        False,
+    write_roots: list[str] = Field(
+        default_factory=list,
         description=(
-            "deny every path inside a git work tree, and every Bash command that runs "
-            "a repository-changing git subcommand; allow_globs still exempt a path"
+            "directories this scope may write beneath, and nowhere else; binds the "
+            "editing tools and, through confinement, every shell command"
         ),
     )
     reason: str = Field(
@@ -157,7 +158,11 @@ class WriteBoundary(BaseModel):
     @property
     def declared(self) -> bool:
         """Whether this boundary denies anything at all."""
-        return bool(self.deny_globs) or self.deny_repositories
+        return bool(self.deny_globs) or bool(self.write_roots)
+
+    def roots(self) -> list[str]:
+        """`write_roots` as the directories that exist now, resolved."""
+        return expand_paths(self.write_roots)
 
     def denies(self, file_path: str) -> str | None:
         """The pattern that blocks this path, or None. Empty globs deny nothing.
@@ -165,7 +170,8 @@ class WriteBoundary(BaseModel):
         Both spellings of the file are matched (`paths.write_spellings`): the path as
         given and the file it resolves to. A deny on either blocks, and an allow
         exempts only when it covers both, so neither a `..` nor a symlink reads a
-        denied file as an allowed one.
+        denied file as an allowed one. Under `write_roots` the same holds: both
+        spellings have to sit beneath a root.
         """
         if not file_path:
             return None
@@ -176,61 +182,101 @@ class WriteBoundary(BaseModel):
         for pattern in self.deny_globs:
             if any(fnmatch(t, pattern) for t in targets):
                 return pattern
-        if self.deny_repositories:
-            for target in targets:
-                root = repository_root(target)
-                if root is not None:
-                    return f"git work tree {root}"
+        if self.write_roots:
+            roots = self.roots()
+            if not all(any(_beneath(t, root) for root in roots) for t in targets):
+                return "outside write_roots"
         return None
 
-    def denies_command(self, command: str) -> str | None:
-        """The git subcommand in this Bash command that changes a repository, or None.
 
-        Only under `deny_repositories`. Spelled `git <subcommand>` so a blocked session
-        sees which word fired.
-        """
-        if not self.deny_repositories or not command:
-            return None
-        match = _GIT_WRITE.search(command)
-        return f"git {match.group('sub')}" if match else None
+def _beneath(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
 
 
-#: The git subcommands that change a repository's history, index, refs or working
-#: tree. Reads (`status`, `log`, `diff`, `show`, `grep`, `blame`, `fetch`, `branch`,
-#: `tag`, `worktree list`) are absent, because a scope bounded off repositories still
-#: needs to read them.
-_GIT_WRITE_SUBCOMMANDS = (
-    "add", "am", "apply", "checkout", "cherry-pick", "clean", "commit", "commit-tree",
-    "merge", "mv", "pull", "push", "rebase", "reset", "restore", "revert", "rm",
-    "stash", "switch", "update-index", "update-ref",
-)
-
-#: `git` at a command position (start of line, or after `;`, `&`, `|`, `(`, a
-#: backtick, `$(`, or leading `VAR=value` assignments), then any global options, then
-#: a write subcommand. `worktree` is matched only with a verb that changes something.
-_GIT_WRITE = re.compile(
-    r"(?:^|[;&|(`\n]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
-    r"(?:\S*/)?git"
-    r"(?:\s+(?:-C|-c|--git-dir|--work-tree|--namespace)\s+\S+"
-    r"|\s+--?[A-Za-z][\w-]*(?:=\S+)?)*"
-    r"\s+(?P<sub>" + "|".join(re.escape(s) for s in _GIT_WRITE_SUBCOMMANDS)
-    + r"|worktree\s+(?:add|remove|move|prune|repair))(?=\s|$|[;&|)])",
-    re.MULTILINE,
-)
+def expand_paths(entries: list[str]) -> list[str]:
+    """Each entry with `~` expanded and any `*` matched against the filesystem,
+    resolved, deduplicated in order. An entry naming nothing that exists yields
+    nothing."""
+    out: list[str] = []
+    for entry in entries:
+        pattern = os.path.expanduser(entry)
+        matches = sorted(glob.glob(pattern)) if glob.has_magic(pattern) else [pattern]
+        for match in matches:
+            if os.path.exists(match):
+                resolved = os.path.realpath(match)
+                if resolved not in out:
+                    out.append(resolved)
+    return out
 
 
-def repository_root(path: str) -> str | None:
-    """The git work tree containing `path`, or None.
+class Credentials(BaseModel):
+    """What a scope's shell commands authenticate with — scoped tokens in place of the
+    operator's own.
 
-    A `.git` entry in the path's own directory or any ancestor marks one: a directory
-    for a main checkout, a file for a linked worktree or a submodule. The path need
-    not exist yet; a file about to be created is inside the tree its parent is in.
+    Applied by `harness/confine.py` to every `Bash` and `Monitor` command of a scope
+    that declares it, the same place `write_roots` is enforced, so a script the
+    command starts carries it too. Three parts, applied in this order:
+
+    - `strip_env`: fnmatch patterns over environment variable names, removed from what
+      the command inherits (`*_TOKEN`, `SSH_AUTH_SOCK`).
+    - `env`: variable name to token file. The file is read before the command starts
+      and its contents (trailing newline removed) become the variable, so a scope can
+      hold a token minted for exactly its job — any token, for any tool that reads
+      one from the environment.
+    - `hide`: paths the command may not read (`~/.config/gh`, `~/.ssh`), so the
+      operator's stored credentials are out of reach. `~/.thalamus/credentials`, where
+      scope token files live, is hidden from every confined command, so one scope's
+      command cannot read another scope's token.
     """
-    current = Path(path)
-    for directory in (current, *current.parents):
-        if (directory / ".git").exists():
-            return directory.as_posix()
-    return None
+    model_config = ConfigDict(extra="forbid")
+
+    strip_env: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    hide: list[str] = Field(default_factory=list)
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.strip_env or self.env or self.hide)
+
+
+DockerAction = Literal["read", "exec", "restart"]
+
+
+def _read_only() -> list[DockerAction]:
+    return ["read"]
+
+
+class DockerAccess(BaseModel):
+    """The containers a write-confined scope's shell commands may reach, and what they
+    may do there.
+
+    A confined command cannot open the Docker socket, and handing it the socket would
+    hand it every write the confinement refuses (`docker run -v /:/host`). So
+    `harness/confine.py` starts `harness/docker_gate.py` for each command of a scope
+    that declares this, and the docker CLI reaches the daemon only through it. The gate
+    forwards a call only when its action is in `actions` and the container it names —
+    resolved by the daemon, so an ID or a prefix counts as the name it belongs to —
+    matches one of `containers`. Create, run, build, volumes, images and networks are
+    never forwarded.
+
+    - `read`: list containers, inspect, logs, top, stats.
+    - `exec`: run a process inside a container. Grant it only for containers that
+      bind-mount nothing writable from the host, or the exec is a write outside the
+      roots.
+    - `restart`: restart, start, stop or kill.
+
+    Only meaningful under `write_boundary.write_roots`: an unconfined shell already
+    holds the socket, so a manifest that declares this without the roots is refused.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    containers: list[str] = Field(default_factory=list)
+    actions: list[DockerAction] = Field(default_factory=_read_only)
+    socket: str = "/var/run/docker.sock"
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.containers)
 
 
 class CapabilityBoundary(BaseModel):
@@ -408,6 +454,17 @@ class ExpertManifest(BaseModel):
         default_factory=WriteBoundary,
         description="Paths this scope's sessions may not edit. Absent means "
         "unbounded — the honest default for a scope whose role is to write code.",
+    )
+    credentials: Credentials = Field(
+        default_factory=Credentials,
+        description="What this scope's shell commands authenticate with: environment "
+        "stripped, tokens injected from files, credential stores hidden. Absent means "
+        "the session's own environment, unchanged.",
+    )
+    docker: DockerAccess = Field(
+        default_factory=DockerAccess,
+        description="Containers this scope's confined shell may reach through the "
+        "docker gate, and the actions granted on them. Absent means none.",
     )
     cost: str = Field(
         INHERIT,
@@ -616,6 +673,39 @@ class ExpertManifest(BaseModel):
                         f"`{self.scope}` manifest ({', '.join(sorted(declared))})"
                     )
         return issues
+
+
+    @model_validator(mode="after")
+    def _docker_needs_confinement(self) -> ExpertManifest:
+        if self.docker.declared and not self.write_boundary.write_roots:
+            raise ValueError(
+                "docker access is granted to a confined shell only: declare "
+                "write_boundary.write_roots, or drop `docker`")
+        return self
+
+
+def shell_confinement(manifest: ExpertManifest) -> dict | None:
+    """What `harness/confine.py` applies to a scope's shell commands, or None when the
+    scope declares neither `write_boundary.write_roots` nor `credentials`.
+
+    Resolved here, where the manifest is already loaded, so the launcher stays
+    stdlib-only and reads nothing it could be pointed at. `write` is None when the
+    scope is not write-confined — its commands then write wherever the session could —
+    and a list (possibly empty) when it is.
+    """
+    boundary, creds = manifest.write_boundary, manifest.credentials
+    if not boundary.write_roots and not creds.declared:
+        return None
+    # Every confined command, so no scope's command reads another scope's token.
+    hide = [*creds.hide, str(paths.credentials_root())]
+    return {
+        "scope": manifest.scope,
+        "write": boundary.roots() if boundary.write_roots else None,
+        "hide": expand_paths(hide),
+        "env": {name: os.path.expanduser(path) for name, path in creds.env.items()},
+        "strip_env": list(creds.strip_env),
+        "docker": manifest.docker.model_dump() if manifest.docker.declared else None,
+    }
 
 
 def config_root(base: Path | None = None) -> Path:

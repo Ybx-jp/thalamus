@@ -113,7 +113,8 @@ class BoundaryRow:
 # the re-ask — our own tables, checked against our own claim.
 WIRING_REQUIREMENT: dict[str, tuple[str, str]] = {
     "write_boundary.path": ("role-guard.sh", "Write"),
-    "write_boundary.command": ("role-guard.sh", "Bash"),
+    "write_boundary.shell": ("role-guard.sh", "Bash"),
+    "write_boundary.monitor": ("role-guard.sh", "Monitor"),
     "path_ownership.path": ("role-guard.sh", "Write"),
     "capability_boundary.tool": ("role-guard.sh", "Artifact"),
     "capability_boundary.mcp_tool": ("role-guard.sh", "mcp__penpot__.*"),
@@ -174,18 +175,26 @@ BOUNDARY_ROWS: tuple[BoundaryRow, ...] = (
     BoundaryRow(
         "write_boundary.path", "claude", Provision.PROVIDED, _WIRED,
         "role-guard.sh resolves the pin, then fnmatches the path against the "
-        "manifest's allow_globs and, failing those, its deny_globs, then, under "
-        "deny_repositories, looks for a `.git` in the path's ancestry. A repo that "
+        "manifest's allow_globs and, failing those, its deny_globs, then, when "
+        "write_roots is declared, refuses a path beneath none of them. A repo that "
         "keeps implementation outside `src/` is a named miss, not a gap in the "
         "wiring.",
     ),
     BoundaryRow(
-        "write_boundary.command", "claude", Provision.PROVIDED, _WIRED,
-        "Under deny_repositories, role-guard.sh matches the Bash command for a git "
-        "subcommand that changes a repository (commit, add, push, checkout, ...) at "
-        "a command position. It closes the commit route a subagent of a bounded "
-        "scope took in #490; what a command writes by redirection or through a "
-        "script is not read, and passes.",
+        "write_boundary.shell", "claude", Provision.PROVIDED, _WIRED,
+        "For a scope declaring write_roots or credentials, role-guard.sh answers a "
+        "Bash call with an updatedInput that runs the command under "
+        "harness/confine.py: Landlock bounds writes to the roots for the command and "
+        "every process it starts, and Unix stream sockets are refused. Rests on "
+        "Claude Code running the updatedInput command, measured on 2.1.334. Per "
+        "call, so a subagent of another scope in the same session is not confined.",
+    ),
+    BoundaryRow(
+        "write_boundary.monitor", "claude", Provision.PROVIDED, _WIRED,
+        "The same confinement for commands the Monitor tool starts. Its payload "
+        "carries tool_name `Monitor` and the command in `tool_input.command`, and an "
+        "updatedInput from a hook matched on `Monitor` replaced the command, "
+        "measured on 2.1.334.",
     ),
     BoundaryRow(
         "path_ownership.path", "claude", Provision.PROVIDED, _WIRED,
