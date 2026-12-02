@@ -39,8 +39,12 @@
 # naming a fixed issue is a regression at exit 1. See tests/qe/install/README.md.
 name: qe-macos
 
+# A push runs this only on master. A commit pushed to a PR branch is covered by the
+# pull_request run; running both queues two jobs on macos-15 for one commit, and the
+# second can sit without a runner until it is cancelled, blocking the merge (#512).
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
