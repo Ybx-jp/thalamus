@@ -254,5 +254,5 @@ def test_the_jobs_pages_draw_a_scope_in_the_rosters_hue():
 def test_every_jobs_page_asset_is_served(tmp_path):
     from thalamus_console.server import STATIC
 
-    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js"):
+    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "dispatch.js"):
         assert f"/{name}" in STATIC and (Path(STATIC_DIR) / name).exists(), name

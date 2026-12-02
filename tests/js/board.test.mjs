@@ -19,15 +19,19 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
-  "httpsUrl", "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
+  "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
-  "sessionItem", "sessionContext", "sessionGranted", "userJustActed", "sessionState", "pointCommands", "consoleLink",
-  "foundModel", "dispatchModel", "dispatchMoving", "foundOrder"];
+  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands",
+  "foundModel", "foundOrder"];
+// The dispatch card's pure parts live in dispatch.js, shared with the jobs pages.
+const DISPATCH_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "dispatchModel", "dispatchMoving"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
+const dispatch = fs.readFileSync(path.join(STATIC, "dispatch.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   extractRegion("const SESSION_ITEMS", "\n\n/**", src),
-  ...NAMES.map((n) => extractFunction(n, src)), extractFunction("findingShape", surface)].join("\n"), NAMES);
+  ...NAMES.map((n) => extractFunction(n, src)), ...DISPATCH_NAMES.map((n) => extractFunction(n, dispatch)),
+  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...DISPATCH_NAMES]);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };
@@ -466,6 +470,11 @@ suite("board — what qe found (S3)");
   check("a test still in a pull request is linked, https only",
     F.foundModel({ item, pr: { url: "https://github.com/o/r/pull/2", state: "OPEN" } }).regression.url === "https://github.com/o/r/pull/2"
     && F.foundModel({ item, pr: { url: "javascript:alert(1)", state: "OPEN" } }).regression.url === null);
+  check("a card's detail is the source's rest, kept apart from its sentence",
+    F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).detail === "Two. Three."
+    && F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).plain === "One sentence.");
+  check("no detail, a null one or an empty one is no Read more", F.foundModel({ item }).detail === null
+    && F.foundModel({ item, detail: null }).detail === null && F.foundModel({ item, detail: "" }).detail === null);
   check("a finding with no owner row is sent by picking a scope", F.foundModel({ item, owner: null }).owner === null);
   check("a finding is sendable only when the source says so", F.foundModel({ item }).sendable === false);
   check("a card for another kind or id shape is dropped", F.foundModel({ item: { kind: "journal-entry", id: "0a1b2c3d4e5f" } }) === null
@@ -475,8 +484,10 @@ suite("board — what qe found (S3)");
       { id: "reply", label: "Reply" }, { id: "say:1", label: "third" }] },
     actions: [{ id: "watch", label: "Watch the session", side_effect: false }, { id: "x" }], session: { id: "s-1" } });
   check("a dispatch record keeps the console's words", d.heading === "architect needs you" && d.needs.text.startsWith("Changing"));
-  check("at most two needs-you actions, each with its side effect", d.needs.actions.length === 2 && d.needs.actions[0].side_effect
-    && !d.needs.actions[1].side_effect);
+  check("at most two needs-you answers as buttons, each with its side effect", d.needs.actions.length === 2
+    && d.needs.actions.every((a) => a.side_effect && a.id !== "reply"));
+  check("Reply is always offered while the session waits on him, as a link", d.needs.reply === true
+    && F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [] } }).needs.reply === true);
   check("an answer is side-effecting even when the record does not say so",
     F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [{ id: "say:0", label: "Yes" }] } }).needs.actions[0].side_effect);
   check("the pull request is linked https only", F.dispatchModel({ state: "done", pr: { url: "https://github.com/o/r/pull/3" } }).pr

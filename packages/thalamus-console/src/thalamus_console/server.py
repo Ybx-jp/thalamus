@@ -52,6 +52,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
 from thalamus_console import board_dispatch, board_routes, board_sessions, panes
+from thalamus_console.background import counts_words as background_counts
+from thalamus_console.background import outlived
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
@@ -808,6 +810,8 @@ STATIC = {
     "/board.css": ("board.css", "text/css; charset=utf-8"),
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
+    # The dispatch card and the job-branch card, shared by the board and the jobs pages.
+    "/dispatch.js": ("dispatch.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
     # URL as immutable (Chrome 144 on), so an installed app's icon is updated only
@@ -2996,6 +3000,13 @@ class Handler(BaseHTTPRequestHandler):
                 phrase_version = phraser().version
                 wired = _name_senders(self.cfg, tr.wire(items))
                 phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                # What is still running in the background, for the strip (designer,
+                # frames 13–13c): reduced here, drawn as given. The whole transcript
+                # feeds it, not the cold-open tail, so a monitor armed hours ago is
+                # still listed.
+                background = feed.background(lambda s: phraser().lookup(s)[0])
+                background = outlived(background,
+                                      tr.pane_started_at(window.get("pane_pid", 0)))
                 # The stretch after a prompt (or prose, or an answer) before any call
                 # comes back: a working session whose newest main-thread item is in no
                 # run holds a live line under it, timed from that item. Not under a
@@ -3022,6 +3033,10 @@ class Handler(BaseHTTPRequestHandler):
                     # The operator's prompts Claude Code holds until the turn takes
                     # them: text and the epoch second each was queued.
                     "queued": feed.queued,
+                    # Background tasks launched and not yet ended, agents then shells
+                    # then monitors, and the folded strip's counts in words.
+                    "background": background,
+                    "background_words": background_counts(background),
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,

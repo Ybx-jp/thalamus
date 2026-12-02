@@ -257,6 +257,25 @@
   <div class="read" id="read" hidden></div>
 </div>
 
+<!-- What the session still has running in the background (designer, frames 13–13c):
+     read view only, and only while something is out. Folded it is one button; opened,
+     the panel grows upward over the feed with that button as its header. -->
+<div class="bgstrip" id="bgstrip" hidden>
+  <div class="bg-panel" id="bg-panel">
+    <button type="button" class="bg-head" id="bg-head" aria-expanded="false"
+      aria-controls="bg-sheet">
+      <span class="bg-dot" aria-hidden="true"></span>
+      <span class="bg-word">background</span>
+      <span class="bg-counts" id="bg-counts" aria-live="polite"></span>
+      <span class="bg-chev" id="bg-chev" aria-hidden="true">⌃</span>
+    </button>
+    <div class="bg-sheet" id="bg-sheet" hidden>
+      <div class="bg-rows" id="bg-rows"></div>
+      <div class="bg-foot">tap a row to find where it started</div>
+    </div>
+  </div>
+</div>
+
 <!-- A session's media, newest first, grouped by the turn that made it. A sheet over
      the feed on a phone; a 400 px panel docked beside it on a desktop. -->
 <aside class="media" id="media" hidden aria-label="Media">
