@@ -1689,6 +1689,12 @@ function pointCommands(items, seen) {
 //   otherwise the console's diff, in a sheet. "Reply" opens a one-line composer in a sheet.
 // - A tap that the console refuses keeps the card as it was and prints the console's sentence
 //   under it in --danger.
+// - A found card prints `plain`, the source's first whole sentence, and keeps `detail`, the rest,
+//   behind "Read more" (designer ruling, 2026-12-01). Taken here: the detail opens between the
+//   sentence and the button, so the button stays under the text it governs and reads "Show less"
+//   where the reading ended; the toggle flips the open card in place rather than repainting it,
+//   so focus stays on the button; the open state lives in FOUND for as long as the page does and
+//   is written nowhere else. A dispatch state draws its own lines and neither field.
 
 const DISPATCH_IDS_MAX = 20;
 const FOUND = new Map();      // finding id -> {model, dispatch, el, busy, error, picking}
@@ -1708,7 +1714,7 @@ function foundModel(x) {
   const pr = x.pr && typeof x.pr === "object" ? x.pr : null;
   return {
     id: item.id, line: ["qe", str(x.repo), str(x.kind_label)].filter(Boolean).join(" · "),
-    title: str(x.title), plain: str(x.plain),
+    title: str(x.title), plain: str(x.plain), detail: x.detail ? str(x.detail) : null,
     regression: { text: str(x.repro), url: pr && pr.state === "OPEN" ? httpsUrl(pr.url) : null, label: "qe's pull request" },
     sendable: x.sendable === true, owner,
   };
@@ -1727,7 +1733,7 @@ function foundOrder(cards) {
 }
 
 function foundEntry(id) {
-  const cur = FOUND.get(id) || { dispatch: null, busy: false, error: null, picking: false, at: 0 };
+  const cur = FOUND.get(id) || { dispatch: null, busy: false, error: null, picking: false, open: false, at: 0 };
   if (!cur.el) cur.el = h("article.fc", { "data-finding": id });
   FOUND.set(id, cur);
   return cur;
@@ -1811,6 +1817,7 @@ function paintFound(id) {
   const kids = [h("p.fc-line.mono", f.line), h("h3.fc-title", f.title)];
   if (!d) {
     kids.push(h("p.fc-plain", f.plain));
+    if (f.detail) kids.push(...detailFold(id, cur, f.detail));
     if (f.regression.text) {
       kids.push(h("p.fc-reg.mono", f.regression.text,
         f.regression.url ? [" ", h("a.s-link.fc-reg-a", { href: f.regression.url, target: "_blank", rel: "noopener noreferrer" },
@@ -1833,6 +1840,19 @@ function paintFound(id) {
   }
   if (cur.error) kids.push(h("p.fc-err", { role: "status" }, cur.error));
   el.replaceChildren(...kids.filter(Boolean));
+}
+
+/** The found card's detail and the "Read more" / "Show less" button under it. */
+function detailFold(id, cur, text) {
+  const body = h("p.fc-detail", { id: "fc-detail-" + id, hidden: !cur.open }, text);
+  const btn = h("button.s-link.fc-more", { type: "button", "aria-expanded": String(cur.open), "aria-controls": body.id,
+    onclick: () => {
+      cur.open = !cur.open;
+      body.hidden = !cur.open;
+      btn.setAttribute("aria-expanded", String(cur.open));
+      btn.textContent = cur.open ? "Show less" : "Read more";
+    } }, cur.open ? "Show less" : "Read more");
+  return [body, btn];
 }
 
 function scopePicker(id) {

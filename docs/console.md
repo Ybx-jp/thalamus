@@ -381,6 +381,22 @@ The waiting state reads the newest item on the *main* thread rather than the
 newest item outright, because a subagent writes into the same transcript — its
 traffic would otherwise look like progress while the session is stopped.
 
+**What is still running.** A session's background work (agents, shells and monitors it
+launched and that have not ended) shows in a strip above the session bar, in the read
+view only and only while there is some: `background` and the counts in words, which
+opens upward into one row per task, agents then shells then monitors, oldest first,
+each with its description and a time counting from its launch. An agent has a second
+line when its own transcript says what it is doing (its background work, or a call with
+a description or phrase), led by its name or agent type; a monitor's says how long ago
+its last event came. Tapping a row scrolls to the call that launched it.
+The server reads the list from the whole transcript: a task is out from its launching
+call's result until a task notification for it carries a status, a monitor expires, or
+a TaskStop names it; an agent that reports it is waiting on its own background work is
+still out. An agent launched before the window's process started is left out: a
+background agent runs inside the Claude Code process, so it died with the process that
+launched it, and Claude Code writes no end for it.<!-- (A0292, cites-as-live) -->
+Nothing is inferred from elapsed time and nothing is read from the pane.
+
 It is a second view, not a replacement, for one specific reason: **a pending
 permission prompt is never written to the transcript.** Nothing is recorded while
 the dialog is on screen, so a tool call with no result is either still running or
@@ -860,8 +876,10 @@ the repository refuses says so on the card, in red, with its reason. The same ca
 the run page. The widget is not part of the layout and shows under every scope.
 
 A findings widget lists what qe found and reproduced, one card each: the finding in
-plain words, whether qe's test is on master or still in a pull request, and **Send to
-<scope>** with the reason that scope owns it (**Someone else ›** picks another). After
+one plain sentence, whether qe's test is on master or still in a pull request, and **Send
+to <scope>** with the reason that scope owns it (**Someone else ›** picks another). When
+the source has more to say than that sentence, **Read more** opens the rest under it and
+**Show less** folds it again.<!-- (A0294, cites-as-live) --> After
 Send the card changes in place: the scope at work and what it is doing now, with **Watch
 the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
 **Merge** and **See the change**; or **<scope> needs you** with the decision that is

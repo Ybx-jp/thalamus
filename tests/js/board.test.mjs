@@ -470,6 +470,11 @@ suite("board — what qe found (S3)");
   check("a test still in a pull request is linked, https only",
     F.foundModel({ item, pr: { url: "https://github.com/o/r/pull/2", state: "OPEN" } }).regression.url === "https://github.com/o/r/pull/2"
     && F.foundModel({ item, pr: { url: "javascript:alert(1)", state: "OPEN" } }).regression.url === null);
+  check("a card's detail is the source's rest, kept apart from its sentence",
+    F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).detail === "Two. Three."
+    && F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).plain === "One sentence.");
+  check("no detail, a null one or an empty one is no Read more", F.foundModel({ item }).detail === null
+    && F.foundModel({ item, detail: null }).detail === null && F.foundModel({ item, detail: "" }).detail === null);
   check("a finding with no owner row is sent by picking a scope", F.foundModel({ item, owner: null }).owner === null);
   check("a finding is sendable only when the source says so", F.foundModel({ item }).sendable === false);
   check("a card for another kind or id shape is dropped", F.foundModel({ item: { kind: "journal-entry", id: "0a1b2c3d4e5f" } }) === null

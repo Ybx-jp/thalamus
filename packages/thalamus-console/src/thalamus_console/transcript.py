@@ -47,6 +47,8 @@ from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
+from thalamus_console.background import Background
+from thalamus_console.background import counts_words as background_counts
 from thalamus_console import voices
 from thalamus_console.phrase import label as tool_label
 
@@ -430,6 +432,10 @@ class Feed:
     _agent_titles: dict = field(default_factory=dict)
     # The notice the last compaction boundary drew, waiting for its summary.
     _compaction: dict | None = None
+    # What is still running in the background (the read view's strip), and a tail on
+    # each running subagent's own transcript for the strip row's second line.
+    _bg: Background | None = None
+    _subtails: dict = field(default_factory=dict)
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -458,6 +464,42 @@ class Feed:
         for item in reversed(self.items):
             if not item.get("sidechain"):
                 return item
+
+    @property
+    def tasks(self) -> Background:
+        """This session's background tasks, fed by `refresh` with every main-thread
+        record (`background.py`)."""
+        if self._bg is None:
+            self._bg = Background(
+                lambda tid: (self._by_tool_id.get(tid) or {}).get("id"))
+        return self._bg
+
+    def background(self, phrase_of=lambda summary: None) -> list[dict]:
+        """The strip's rows (`/api/read`'s `background`), each agent's with its second
+        line, `sub`, when its own transcript says something (designer, frame 13b).
+
+        `sub` is the agent's own background work while it has any ("waiting on 2
+        shells of its own"), or else its newest call the way a call row says it: the
+        tool's name and the call's description or its cached phrase
+        (`phrase_of(summary)`). A subagent's calls are never sent to be phrased
+        (phrase.py), so a call with neither gives no `sub`: the tool's name alone tells
+        the reader nothing. Nor does an agent whose transcript is not on disk.
+        """
+        rows = self.tasks.running()
+        live = {r["id"] for r in rows if r["kind"] == "agent"}
+        for gone in set(self._subtails) - live:
+            del self._subtails[gone]
+        for row in rows:
+            if row["kind"] != "agent":
+                continue
+            tail = self._subtails.get(row["id"])
+            if tail is None:
+                path = self.path.with_suffix("") / "subagents" / f"agent-{row['id']}.jsonl"
+                tail = self._subtails[row["id"]] = SubagentTail(path)
+            sub = tail.sub(self.cwd, phrase_of)
+            if sub:
+                row["sub"] = sub
+        return rows
         return None
 
     def _join_run(self, item: dict) -> None:
@@ -582,6 +624,8 @@ class Feed:
             self._turn_paths = set()
             self.turn = 0
             self._queue = []
+            self._bg = None
+            self._subtails = {}
         if size == self.offset:
             return
         try:
@@ -611,6 +655,8 @@ class Feed:
             if now is not None and (self._latest is None or now > self._latest):
                 self._latest = now
             self._ingest(record)
+            if isinstance(record, dict) and not record.get("isSidechain"):
+                self.tasks.ingest(record, now)
 
     def _ingest(self, record: dict) -> None:
         if not isinstance(record, dict):
@@ -1279,6 +1325,58 @@ class Feed:
             if item["id"] == item_id:
                 return item.get("result") or ""
         return None
+
+
+class SubagentTail:
+    """A running subagent's own transcript, tailed for the strip row's second line.
+
+    Read from the end it reached, so each poll costs only what the agent wrote since;
+    every record of a subagent's file is its own (`isSidechain` throughout), so none is
+    skipped. A missing file is no line, and is looked for again on the next poll.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.offset = 0
+        self.buffer = b""
+        self.tasks = Background()
+
+    def refresh(self) -> None:
+        try:
+            size = self.path.stat().st_size
+            if size < self.offset:
+                self.offset, self.buffer, self.tasks = 0, b"", Background()
+            if size == self.offset:
+                return
+            with self.path.open("rb") as fh:
+                fh.seek(self.offset)
+                chunk = fh.read()
+        except OSError:
+            return
+        self.offset += len(chunk)
+        lines = (self.buffer + chunk).split(b"\n")
+        self.buffer = lines.pop()
+        for raw in lines:
+            try:
+                record = json.loads(raw.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict):
+                self.tasks.ingest(record, _epoch(record.get("timestamp") or ""))
+
+    def sub(self, cwd: str, phrase_of) -> str:
+        self.refresh()
+        own = self.tasks.running()
+        if own:
+            return f"waiting on {background_counts(own)} of its own"
+        call = self.tasks.newest_call
+        if call is None:
+            return ""
+        block = {"name": call["name"], "input": call["input"]}
+        said = _description(block) or phrase_of(shorten(call_line(block), cwd)) or ""
+        # A tool's name alone says nothing about the work (designer, drift review of
+        # 13b: "Not known: no second line"), so an undescribed, unphrased call has none.
+        return f"{tool_label(call['name'])}: {said}" if said else ""
 
 
 def mirror_queue(queue: list, record: dict, now: float | None) -> None:

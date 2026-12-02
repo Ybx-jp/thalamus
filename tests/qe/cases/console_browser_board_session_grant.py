@@ -82,7 +82,10 @@ def _script(messages: list[dict], *, on_click: bool) -> str:
               " parent.postMessage({thalamus: 'app/open'}, '*'); });")
     if on_click:
         return send + "\nwindow.__ran = true;" + opener + "document.getElementById('go').addEventListener('click', send);"
-    return send + "\nwindow.__ran = true;" + opener + "setTimeout(send, 8000); setTimeout(send, 10000);"
+    # No page timer: the case sends from outside, once the activation window of the last tap has
+    # provably closed (see `_row`). A timer from page load lands inside the window whenever the
+    # tap that opened the page was retried late, which a slow runner does.
+    return send + "\nwindow.__ran = true;" + opener
 
 
 def _messages(item: dict, text: str = "QE-ASK") -> list[dict]:
@@ -165,7 +168,13 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
                         pass
                 time.sleep(2.5)
             else:
-                time.sleep(11)
+                # wait out the stubbed activation window (5 s from the last stamp) measured on the page's
+                # own clock, then send; the send is a script, with no input event behind it
+                wait = page.evaluate("Math.max(0, window.__gesture_at + 5800 - Date.now())")
+                time.sleep(wait / 1000)
+                for f in frames:
+                    f.evaluate("send()")
+                time.sleep(2.5)
             sent = sum(f.evaluate("window.__sent || 0") for f in frames)
             asks = page.evaluate("window.__asks")
             inbox = [json.dumps(f.evaluate("window.__in || []"))[:300] for f in frames]

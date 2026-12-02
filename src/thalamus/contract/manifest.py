@@ -12,6 +12,7 @@ can write.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
@@ -117,6 +118,16 @@ class WriteBoundary(BaseModel):
     Evaluated **before** the denies, because the other order cannot express an
     exception: a deny that already matched has nothing left to exempt it. That makes
     an allow entry strictly widening, so it is written per scope and never defaulted.
+
+    `deny_repositories` bounds by place rather than by file type: any path inside a
+    git work tree is denied, and so is a `Bash` command that runs a git subcommand
+    which changes a repository (`denies_command`). It is for a scope whose output is
+    allowed to include scripts as long as nothing it writes lands in a repository: the
+    scripts it needs stay outside any work tree, and what it hands over is applied by
+    the scope that owns the code. The command half is a command-word match, not a
+    parse of what the shell writes: `cat > repo/file` and a script that runs git for
+    it both pass, so it closes the commit route and leaves working-tree writes through
+    Bash a named miss.
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -132,9 +143,21 @@ class WriteBoundary(BaseModel):
         default_factory=list,
         description="fnmatch patterns over the absolute POSIX path; a match blocks the write",
     )
+    deny_repositories: bool = Field(
+        False,
+        description=(
+            "deny every path inside a git work tree, and every Bash command that runs "
+            "a repository-changing git subcommand; allow_globs still exempt a path"
+        ),
+    )
     reason: str = Field(
         "", description="Shown to the blocked session — why this scope does not write here"
     )
+
+    @property
+    def declared(self) -> bool:
+        """Whether this boundary denies anything at all."""
+        return bool(self.deny_globs) or self.deny_repositories
 
     def denies(self, file_path: str) -> str | None:
         """The pattern that blocks this path, or None. Empty globs deny nothing.
@@ -153,7 +176,61 @@ class WriteBoundary(BaseModel):
         for pattern in self.deny_globs:
             if any(fnmatch(t, pattern) for t in targets):
                 return pattern
+        if self.deny_repositories:
+            for target in targets:
+                root = repository_root(target)
+                if root is not None:
+                    return f"git work tree {root}"
         return None
+
+    def denies_command(self, command: str) -> str | None:
+        """The git subcommand in this Bash command that changes a repository, or None.
+
+        Only under `deny_repositories`. Spelled `git <subcommand>` so a blocked session
+        sees which word fired.
+        """
+        if not self.deny_repositories or not command:
+            return None
+        match = _GIT_WRITE.search(command)
+        return f"git {match.group('sub')}" if match else None
+
+
+#: The git subcommands that change a repository's history, index, refs or working
+#: tree. Reads (`status`, `log`, `diff`, `show`, `grep`, `blame`, `fetch`, `branch`,
+#: `tag`, `worktree list`) are absent, because a scope bounded off repositories still
+#: needs to read them.
+_GIT_WRITE_SUBCOMMANDS = (
+    "add", "am", "apply", "checkout", "cherry-pick", "clean", "commit", "commit-tree",
+    "merge", "mv", "pull", "push", "rebase", "reset", "restore", "revert", "rm",
+    "stash", "switch", "update-index", "update-ref",
+)
+
+#: `git` at a command position (start of line, or after `;`, `&`, `|`, `(`, a
+#: backtick, `$(`, or leading `VAR=value` assignments), then any global options, then
+#: a write subcommand. `worktree` is matched only with a verb that changes something.
+_GIT_WRITE = re.compile(
+    r"(?:^|[;&|(`\n]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
+    r"(?:\S*/)?git"
+    r"(?:\s+(?:-C|-c|--git-dir|--work-tree|--namespace)\s+\S+"
+    r"|\s+--?[A-Za-z][\w-]*(?:=\S+)?)*"
+    r"\s+(?P<sub>" + "|".join(re.escape(s) for s in _GIT_WRITE_SUBCOMMANDS)
+    + r"|worktree\s+(?:add|remove|move|prune|repair))(?=\s|$|[;&|)])",
+    re.MULTILINE,
+)
+
+
+def repository_root(path: str) -> str | None:
+    """The git work tree containing `path`, or None.
+
+    A `.git` entry in the path's own directory or any ancestor marks one: a directory
+    for a main checkout, a file for a linked worktree or a submodule. The path need
+    not exist yet; a file about to be created is inside the tree its parent is in.
+    """
+    current = Path(path)
+    for directory in (current, *current.parents):
+        if (directory / ".git").exists():
+            return directory.as_posix()
+    return None
 
 
 class CapabilityBoundary(BaseModel):
