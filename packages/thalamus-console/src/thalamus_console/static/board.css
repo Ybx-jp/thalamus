@@ -441,7 +441,8 @@ body.b-editing .b-card { cursor: pointer; }
   .b-card { overflow: visible; }
   .b-card-b { overflow: hidden; }
   .b-card[data-kind="table"] .b-card-b, .b-card[data-kind="inbox"] .b-card-b,
-  .b-card[data-kind="pair"] .b-card-b, .b-card[data-kind="changes"] .b-card-b { overflow: auto; }
+  .b-card[data-kind="pair"] .b-card-b, .b-card[data-kind="changes"] .b-card-b,
+  .b-card[data-kind="finding"] .b-card-b { overflow: auto; }
   .b-drop-desk { display: inline; }
   .b-drop-phone { display: none; }
   .b-handle { min-width: 32px; min-height: 32px; margin: -.5rem -.5rem -.4rem 0; }
@@ -485,7 +486,6 @@ body.b-editing .b-card { cursor: pointer; }
    words always say the same thing in text, so the colour is never the only carrier. */
 .b-found { display: flex; flex-direction: column; }
 .b-found > .fc + .fc { border-top: 1px solid var(--hair); margin-top: 14px; padding-top: 14px; }
-.b-found-more { margin-top: 12px; font-size: 13px; }
 .fc-line { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .fc-title { margin: 4px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 .fc-plain { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }

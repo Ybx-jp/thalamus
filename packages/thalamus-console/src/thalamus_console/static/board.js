@@ -78,11 +78,12 @@ const KIND_FIELDS = {
   pair: ["title"],
   // A changes widget lists one scope's (N10 §1); the source refuses one without a scope.
   changes: ["title", "scope"],
-  // A findings widget binds nothing: the source serves qe's open findings, as it serves pairs.
-  finding: ["title"],
+  // A findings widget binds how many found cards it shows; the source serves qe's open findings.
+  finding: ["title", "limit"],
 };
-// Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20).
-const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20] };
+// Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20, finding
+// 1–50). The second of each is the source's default, which the editor starts from.
+const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20], finding: [1, 3, 5, 10] };
 // The periods a series spans, and how many earlier periods a number sums to compare.
 const COUNTS = [4, 6, 8, 12, 18, 26, 52];
 const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
@@ -92,8 +93,9 @@ const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // found"); every other kind starts untitled and prints its kind until he names it.
 const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested",
                         finding: "What qe found" };
-// How many findings an inbox shows once "N more to rate ›" is tapped: the source's cap.
-const INBOX_OPEN_LIMIT = 20;
+// How many rows a widget shows once its "N more ›" is tapped: the source's cap for its kind.
+// The findings widget opens the way the inbox does (designer ruling, 2026-12-01).
+const OPEN_LIMIT = { inbox: 20, finding: 50 };
 // The pair card's version, sent with every pick (N9 §9). A change to what the card shows
 // or how it measures takes a new one, so picks made on different cards are told apart.
 const PAIR_WIDGET = "pair-v1";
@@ -342,7 +344,7 @@ function evalModel(kind, r) {
       // The source's cards are the found state (contract, change 10); `widget` is the card's
       // version, the edit-mode footer as a pair's is.
       return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
-        items: arr(res.cards).map(foundModel).filter(Boolean) });
+        items: arr(res.cards).map(foundModel).filter(Boolean), more: res.more ? str(res.more) : null });
     default:
       return Object.assign(base, { unknown: true });
   }
@@ -725,9 +727,12 @@ async function evalWidget(w) {
   // (J3): the source serves it again, pick filled, when the binding names it.
   const held = w.kind === "pair" ? heldPair(w.id) : null;
   try {
-    // An opened inbox asks for more rows; the saved widget keeps its own limit.
-    const extra = S.opened.has(w.id) ? { limit: INBOX_OPEN_LIMIT } : held ? { pair: held } : null;
-    const asked = extra ? Object.assign({}, w, { binding: Object.assign({}, w.binding, extra) }) : w;
+    // An opened inbox or findings widget asks for more rows; the saved widget keeps its own
+    // limit. A findings widget also names every finding in a dispatch state, which the source
+    // serves whatever the limit, so the cap never hides one (`dispatched`, never saved).
+    const extra = Object.assign({}, S.opened.has(w.id) ? { limit: OPEN_LIMIT[w.kind] } : null,
+      held ? { pair: held } : null, w.kind === "finding" ? { dispatched: await activeDispatch() } : null);
+    const asked = Object.keys(extra).length ? Object.assign({}, w, { binding: Object.assign({}, w.binding, extra) }) : w;
     const r = await apiPost("board/eval", { widget: asked, range: S.range, scope: S.scope });
     model = evalModel(w.kind, r);
   } catch (e) {
@@ -971,11 +976,12 @@ function paintFoot(s, w, model) {
 
 // A card's last line. Editing: the table and column names, in mono (D2). Viewing: where
 // the numbers come from, in words, linking the job that writes them (C1 "from chess.com
-// games ›"); an inbox instead offers the findings it is not showing (B1 "3 more to rate ›").
+// games ›"); an inbox instead offers the findings it is not showing (B1 "3 more to rate ›"),
+// and a findings widget its found cards the same way, the same line and the same tap.
 function cardFoot(w, m) {
   if (!m || m.error) return null;
   if (editing()) return m.foot ? h("span.b-foot-names.mono", m.foot) : null;
-  if (w.kind === "inbox") {
+  if (w.kind === "inbox" || w.kind === "finding") {
     if (!m.more) return null;
     return h("button.s-link.b-more", { type: "button", onclick: () => { S.opened.add(w.id); evalWidget(w); } },
       m.more + " ›");
@@ -1750,40 +1756,94 @@ function dispatchModel(d) {
     session: d.session && typeof d.session.id === "string" && d.session.id ? d.session.id : null,
     // The fix's pull request once there is one: done links it ("Merged · not deployed").
     pr: d.pr && httpsUrl(d.pr.url) ? httpsUrl(d.pr.url) : null,
+    // Where the card stands (see foundOrder): 0 needs you, 1 another dispatch state, null otherwise.
+    rank: Number.isInteger(d.rank) && d.rank >= 0 ? d.rank : null,
   };
+}
+
+/**
+ * The order the cards stand in (designer ruling, 2026-12-01): every card in a dispatch state
+ * above every found card, needs you first, so a needs-you card never sits under the "N more"
+ * line. The console says which is which by `rank`, so the page sorts on a number and names no
+ * state. Within a rank the source's order stands (`at`: sendable first, then newest); the
+ * ruling orders the ranks only, and keeping the source's order adds no precedence of the page's.
+ */
+function foundOrder(cards) {
+  const r = (c) => (typeof c.rank === "number" ? c.rank : 2);
+  return cards.slice().sort((a, b) => r(a) - r(b) || a.at - b.at);
 }
 
 /** Does the console's watcher move this card on by itself? Then the page asks again soon. */
 function dispatchMoving(d) { return !!d && (d.state === "working" || d.state === "merging"); }
 
+function foundEntry(id) {
+  const cur = FOUND.get(id) || { dispatch: null, busy: false, error: null, picking: false, at: 0 };
+  if (!cur.el) cur.el = h("article.fc", { "data-finding": id });
+  FOUND.set(id, cur);
+  return cur;
+}
+
+/**
+ * Every finding the console has in a dispatch state, asked before the widget is evaluated: the
+ * ids go to the source as `dispatched`, which serves each whatever the limit, and each card's
+ * state is known before its first paint, so it is drawn in its place rather than moved there.
+ */
+async function activeDispatch() {
+  let got;
+  try { got = await consoleApi("board/dispatch"); } catch (_) { return []; }
+  const ids = [];
+  for (const [id, d] of Object.entries(got && typeof got === "object" ? got : {})) {
+    const next = sessionItem({ kind: "qe-finding", id }) ? dispatchModel(d) : null;
+    if (!next || ids.length >= DISPATCH_IDS_MAX) continue;
+    foundEntry(id).dispatch = next;
+    ids.push(id);
+  }
+  return ids;
+}
+
 function findingsBody(w, m) {
   if (!m.items.length) return h("div.muted.b-none", "qe has nothing open");
-  const list = h("div.b-found", m.items.map((f) => {
-    const cur = FOUND.get(f.id) || { dispatch: null, busy: false, error: null, picking: false };
+  const cards = m.items.map((f, at) => {
+    const cur = foundEntry(f.id);
     cur.model = f;
-    if (!cur.el) cur.el = h("article.fc");
-    FOUND.set(f.id, cur);
+    cur.at = at;
     paintFound(f.id);
-    return cur.el;
-  }));
+    return cur;
+  });
+  const list = h("div.b-found", foundOrder(cards.map((c) => ({ rank: c.dispatch && c.dispatch.rank, at: c.at, el: c.el })))
+    .map((c) => c.el));
   // After the card has put the list in the document: loadDispatch asks only for cards on the page.
   setTimeout(loadDispatch, 0);
-  return m.more ? [list, h("p.b-found-more.muted", m.more)] : list;
+  return list;
+}
+
+/** Put a list's cards back in foundOrder after a card's rank changed (sent, or now needs you). */
+function reorderFound(list) {
+  const cards = [...list.children].map((el) => FOUND.get(el.dataset.finding)).filter(Boolean)
+    .map((c) => ({ rank: c.dispatch && c.dispatch.rank, at: c.at, el: c.el }));
+  const order = foundOrder(cards).map((c) => c.el);
+  if (order.some((el, i) => list.children[i] !== el)) list.append(...order);
 }
 
 async function loadDispatch() {
   clearTimeout(dispatchTimer);
   const ids = [...FOUND.keys()].filter((id) => FOUND.get(id).el.isConnected).slice(0, DISPATCH_IDS_MAX);
-  for (const id of [...FOUND.keys()]) if (!FOUND.get(id).el.isConnected) FOUND.delete(id);
+  for (const id of [...FOUND.keys()]) if (FOUND.get(id).model && !FOUND.get(id).el.isConnected) FOUND.delete(id);
   if (!ids.length) return;
   try {
     const got = await consoleApi("board/dispatch?ids=" + ids.map(encodeURIComponent).join(","));
+    const moved = new Set();
     for (const id of ids) {
       const cur = FOUND.get(id);
       if (!cur) continue;
       const next = dispatchModel(got && got[id]);
-      if (JSON.stringify(next) !== JSON.stringify(cur.dispatch)) { cur.dispatch = next; paintFound(id); }
+      if (JSON.stringify(next) !== JSON.stringify(cur.dispatch)) {
+        if ((next && next.rank) !== (cur.dispatch && cur.dispatch.rank)) moved.add(cur.el.parentElement);
+        cur.dispatch = next;
+        paintFound(id);
+      }
     }
+    for (const list of moved) if (list) reorderFound(list);
   } catch (_) {
     // No dispatch records (a console without them answers 404): every card stays as found.
   }
@@ -1894,7 +1954,7 @@ function dispatchAct(id, a) {
   if (/^say:\d{1,2}$/.test(a.id)) return dispatchPost(id, "board/dispatch/" + enc + "/say", { action: a.id });
 }
 
-function findingSheet(label, body, foot) {
+function dispatchSheet(label, body, foot) {
   const before = document.activeElement;
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const close = () => {
@@ -1924,14 +1984,14 @@ async function openDiff(id) {
   const url = httpsUrl(got && got.url);
   if (url) { window.open(url, "_blank", "noopener,noreferrer"); return; }
   const text = got && typeof got.diff === "string" ? got.diff : "The change did not load: " + ((got && got.error) || "no diff");
-  findingSheet("The change", h("div.fc-diff-wrap", h("pre.fc-diff", text)));
+  dispatchSheet("The change", h("div.fc-diff-wrap", h("pre.fc-diff", text)));
 }
 
 function openReply(id) {
   const cur = FOUND.get(id);
   const ta = h("textarea.fc-reply", { rows: "3", maxlength: String(ASK_MAX_CHARS), "aria-label": "Your reply" });
   const send = h("button.s-btn.primary", { type: "button" }, "Send");
-  const close = findingSheet((cur && cur.dispatch && cur.dispatch.heading) || "Reply", h("div.fc-reply-wrap", ta),
+  const close = dispatchSheet((cur && cur.dispatch && cur.dispatch.heading) || "Reply", h("div.fc-reply-wrap", ta),
     h("div.fc-reply-foot", send));
   send.addEventListener("click", async () => {
     const text = ta.value.trim();
@@ -2753,7 +2813,9 @@ async function openEditor(kind, existing, slot) {
       } else if (f === "limit") {
         const opts = LIMITS[kind];
         if (b.limit == null) b.limit = opts[1];
-        rows.push(field("Rows", select(opts.map((n) => ({ id: n, label: n + " rows" })), b.limit,
+        // A findings widget counts cards, not rows; the cards in a dispatch state come on top.
+        const unit = kind === "finding" ? ["Found cards", (n) => n + (n === 1 ? " card" : " cards")] : ["Rows", (n) => n + " rows"];
+        rows.push(field(unit[0], select(opts.map((n) => ({ id: n, label: unit[1](n) })), b.limit,
           (v) => { b.limit = Number(v); })));
       } else if (f === "text") {
         const t = h("textarea.b-in.b-ta", { rows: 3, maxlength: 500, placeholder: "a question, or something to keep in view" });

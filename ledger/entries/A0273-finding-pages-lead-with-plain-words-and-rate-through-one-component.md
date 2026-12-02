@@ -47,6 +47,13 @@ none
 - 2026-11-28T23:26:31-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingCard" =sha256:3733db4da487fafee1c49bbcf347f8f993d4d99eeec9bd54dab6ba1da5a6a7b0
   note: findingCard now also draws the evidence strip (A0276) and draws the source link only when a finding carries no evidence; it still prints the meta, headline and why without branching on their values, opens the sheet for the rest, and draws its verdicts through ratingBlock from the rating set it is handed. The assertion is unaffected.
+- 2026-12-01T22:20:30-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:ec8c5e06805554941f0b34ecc310184420213ae1a72a334451e37d0a283e49ef
+  artifact: sha256:346a58bb64c0ddec77c08804929cd12e51af57c36b2a3d9e315c8550a9491b3f
+  note: propagated from a moved ground
+- 2026-12-01T22:20:38-08:00 · corroborated · grade: argued · author: main
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:346a58bb64c0ddec77c08804929cd12e51af57c36b2a3d9e315c8550a9491b3f
+  note: cardFoot now also gives the findings widget the inbox's "N more ›" line outside edit mode; it still prints the source line outside edit mode and the foot's table names inside it. The assertion is unaffected.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

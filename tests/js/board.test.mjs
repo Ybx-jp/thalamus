@@ -23,7 +23,7 @@ const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normaliz
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
   "sessionItem", "sessionContext", "sessionGranted", "userJustActed", "sessionState", "pointCommands", "consoleLink",
-  "foundModel", "dispatchModel", "dispatchMoving"];
+  "foundModel", "dispatchModel", "dispatchMoving", "foundOrder"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   extractRegion("const SESSION_ITEMS", "\n\n/**", src),
@@ -489,6 +489,16 @@ suite("board — what qe found (S3)");
     && !F.dispatchMoving(null));
   const ev = F.evalModel("finding", { widget: "finding-v1", cards: [{ item, title: "t" }, { item: { kind: "qe-finding", id: "nope" } }] });
   check("a findings result keeps the cards it can draw, and its version for edit mode", ev.items.length === 1 && ev.foot === "finding-v1");
+  check("a findings result carries the source's \"N more\" as sent, or null",
+    F.evalModel("finding", { widget: "finding-v1", cards: [], more: "18 more" }).more === "18 more" && ev.more === null);
+  check("a dispatch card's rank is the console's number, else null",
+    F.dispatchModel({ state: "needs_you", rank: 0 }).rank === 0 && F.dispatchModel({ state: "done", rank: null }).rank === null
+    && F.dispatchModel({ state: "working", rank: "0" }).rank === null && F.dispatchModel({ state: "working", rank: -1 }).rank === null);
+  // The source's order is sendable first, then newest; a dispatch rank lifts a card above every found one.
+  const order = F.foundOrder([{ n: "found-a", at: 0 }, { n: "working", rank: 1, at: 1 }, { n: "done", rank: null, at: 2 },
+    { n: "needs-you", rank: 0, at: 3 }, { n: "found-b", at: 4 }, { n: "fix-ready", rank: 1, at: 5 }]).map((c) => c.n).join(",");
+  check("needs you first, then the other dispatch states, then found cards, each in the source's order",
+    order === "needs-you,working,fix-ready,found-a,done,found-b", order);
 }
 
 suite("board — the sandbox and the page policy");

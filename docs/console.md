@@ -832,7 +832,11 @@ Send the card changes in place: the scope at work and what it is doing now, with
 the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
 **Merge** and **See the change**; or **<scope> needs you** with the decision that is
 yours. A merged fix reads **Merged · not deployed**. Send, Stop, Merge and an answer run
-only from your tap.
+only from your tap. The widget shows three found cards unless edit sets another number,
+the ones that can be sent first, and says how many it is leaving out (**18 more ›**), which
+opens the rest the way the inbox's line does. A card that is working, needs you, has a fix
+ready or is merging is never left out: those sit above the found cards, the one that needs
+you first.<!-- (A0290, cites-as-live) -->
 
 ### Claude sessions from the board
 
@@ -853,7 +857,7 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
-| `GET dispatch?ids=` | the card text of each dispatched finding, composed here |
+| `GET dispatch?ids=` | the card text of each dispatched finding, composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, null otherwise); with no `ids`, every finding whose rank is not null |
 | `POST dispatch`, `dispatch/<f>/stop`, `/merge`, `/say` | send a finding, stop it, merge its fix, answer it |
 | `GET dispatch/<f>/diff` | the change as unified diff, or the pull request once there is one |
 
