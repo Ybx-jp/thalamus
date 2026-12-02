@@ -455,13 +455,17 @@ def tick(host: Host, rec: dict) -> None:
             return _needs(host, rec, "refused", f"{rec['scope']} was refused something",
                           f"A safety check refused {b.get('tool')} on {b.get('path') or b.get('pattern')}. It was not routed around.")
     if st["live"] and st["waiting"]:
-        rec["waiting_since"] = rec.get("waiting_since") or host.now()
+        if not rec.get("waiting_since"):
+            # Saved: the watcher re-reads each record from disk every tick, so a clock kept only in memory is always "now".
+            rec["waiting_since"] = host.now()
+            _save(rec, host)
         if host.now() - rec["waiting_since"] > WAIT_S:
             what = host.waiting_text(st["window"]["index"]) if host.waiting_text else ""
             return _needs(host, rec, "permission", f"{rec['scope']} is waiting for permission",
                           f"{rec['scope']} is waiting for permission to {what or 'continue'}.")
-    else:
+    elif rec.get("waiting_since"):
         rec["waiting_since"] = None
+        _save(rec, host)
     if not st["live"] and st["session_id"]:
         return _needs(host, rec, "stuck", f"{rec['scope']} stopped",
                       f"The {rec['scope']} session ended before qe's test and the gates passed.")

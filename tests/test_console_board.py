@@ -582,3 +582,25 @@ def test_a_need_that_changes_inside_one_episode_sends_no_second_push(disp):
 def test_the_hook_seeds_on_startup_and_clear_and_not_on_resume():
     src = (Path(__file__).resolve().parents[1] / "src/thalamus/harness/hooks/claude-code/session-start.sh").read_text()
     assert '[ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]' in src and "board_binding" in src
+
+
+def test_the_waiting_clock_survives_a_reread_from_disk(disp):
+    env, sc = disp
+    h = env.host()
+    bd.send(h, FID)
+    sc.rules[("check", "ref_case")] = (0, "")
+    h.waiting_text = lambda idx: "run it"
+    env.panes["%1"]["waiting"] = True
+    bd.tick_all(h)                                         # the watcher re-reads the record each tick
+    assert bd.get(FID)["waiting_since"] is not None and bd.get(FID)["state"] == "working"
+    env.clock += 91
+    bd.tick_all(h)
+    assert bd.get(FID)["state"] == "needs_you" and len(env.pushes) == 1
+    # a window that stops waiting clears the clock
+    env.panes["%1"]["waiting"] = False
+    bd.say(h, FID, "reply", "ok")
+    env.panes["%1"]["waiting"] = True
+    bd.tick_all(h)
+    env.panes["%1"]["waiting"] = False
+    bd.tick_all(h)
+    assert bd.get(FID)["waiting_since"] is None
