@@ -110,12 +110,19 @@ def transition(host: Host, rec: dict, to: str, by: str, why: str = "") -> dict:
 
 
 def _needs(host: Host, rec: dict, kind: str, headline: str, text: str, actions: list | None = None, by: str = "watcher") -> None:
-    """Enter needs_you once, and push once."""
-    if rec.get("state") == "needs_you" and (rec.get("needs") or {}).get("kind") == kind:
+    """Enter needs_you once, and push once per episode. A need that changes while the record is already in
+    needs_you (another kind) updates the card and sends nothing: a new push waits until it has left needs_you
+    and entered again."""
+    prior = rec.get("needs") or {}
+    if rec.get("state") == "needs_you" and prior.get("kind") == kind:
         return
+    in_episode = rec.get("state") == "needs_you"
     rec["needs"] = {"kind": kind, "headline": headline[:80], "text": text[:300],
-                    "actions": (actions or [])[:2], "since_ms": int(host.now() * 1000), "notified": False}
-    if rec.get("state") == "needs_you":
+                    "actions": (actions or [])[:2], "since_ms": int(host.now() * 1000),
+                    "notified": bool(in_episode and prior.get("notified", False))}
+    if in_episode:
+        if not prior.get("notified"):
+            rec["needs"]["notified"] = False          # the episode's push has not landed yet: it still goes, once
         _save(rec, host)
         _event(rec["finding"]["id"], note="needs changed", kind=kind)
     else:

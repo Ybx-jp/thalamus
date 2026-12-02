@@ -559,3 +559,26 @@ def test_routes_are_pure_and_report_refusals_as_statuses(disp):
     assert st == 200 and body["state"] == "working"
     st, body = board_routes.handle("GET", "/api/board/dispatch", f"ids={FID},../x", {}, h)
     assert st == 200 and list(body) == [FID]
+
+
+def test_a_need_that_changes_inside_one_episode_sends_no_second_push(disp):
+    env, _ = disp
+    h = env.host()
+    b = bd.send(h, FID)["binding"]
+    bd.tool(h, b, "needs_you", {"kind": "decision", "headline": "First", "text": "t"})
+    assert len(env.pushes) == 1
+    bd.tool(h, b, "needs_you", {"kind": "stuck", "headline": "Second", "text": "t2"})
+    rec = bd.get(FID)
+    assert len(env.pushes) == 1 and rec["needs"]["kind"] == "stuck" and rec["needs"]["headline"] == "Second"
+    assert rec["needs"]["notified"] is True
+    bd.tick_all(h)
+    assert len(env.pushes) == 1
+    bd.say(h, FID, "reply", "ok")                          # leaves needs_you
+    bd.tool(h, b, "needs_you", {"kind": "decision", "headline": "Third", "text": "t3"})
+    assert len(env.pushes) == 2                            # a new episode, a new push
+    assert len({p["key"] for p in env.pushes}) == 2
+
+
+def test_the_hook_seeds_on_startup_and_clear_and_not_on_resume():
+    src = (Path(__file__).resolve().parents[1] / "src/thalamus/harness/hooks/claude-code/session-start.sh").read_text()
+    assert '[ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]' in src and "board_binding" in src

@@ -314,10 +314,11 @@ if [ "$session_context" = "none" ]; then
 fi
 
 # A session started from a board item is handed the item: the seed the console wrote
-# for its binding. Startup only: a `clear` or a resume is not the session the console
-# seeded, and measured 2026-12-01 that a startup hook's additionalContext reaches the
-# model while a resume fires the hook with source=resume.
-if [ "$source_kind" = "startup" ] && [ -n "${board_binding:-}" ]; then
+# for its binding. On startup and on clear, not on resume: measured 2026-12-01 on Claude
+# Code 2.1.334 that additionalContext reaches the model on both, that after a /clear the
+# model holds the clear-time injection and not the startup one (so a cleared session needs
+# its item again), and that a resume fires the hook with source=resume.
+if { [ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]; } && [ -n "${board_binding:-}" ]; then
   seed_file="${THALAMUS_BOARD_DIR:-$HOME/.thalamus/board}/seeds/${board_binding}.md"
   if [ -r "$seed_file" ]; then
     context="$(cat "$seed_file")
