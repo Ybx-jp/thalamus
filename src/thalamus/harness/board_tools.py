@@ -74,6 +74,21 @@ def register(mcp) -> list[str]:
         return call("scratch", {"title": title, "rests_on": rests_on, "files": files, "data": data if data is not None else {}})
 
     @mcp.tool
+    def board_draw(position: dict | None = None, play: list[str] | None = None, arrows: list[dict] | None = None,
+                   squares: list[dict] | None = None, clear: str = "") -> str:
+        """Show the operator something on the chess board he is reviewing the game on. position: {"fen": ...} or
+        {"ply": n} (a ply of this game, 0 the start); play: up to 40 UCI moves (e2e4, e7e8q) played from there and
+        drawn as yours, not the game's; arrows: up to 16 {from, to, role}; squares: up to 16 {square, role}; role is
+        good, bad, idea or warn; clear: all, arrows or squares, applied first. Name at least one."""
+        args: dict[str, Any] = {}
+        for key, val in (("position", position), ("play", play), ("arrows", arrows), ("squares", squares)):
+            if val is not None:
+                args[key] = val
+        if clear:
+            args["clear"] = clear
+        return call("draw", args)
+
+    @mcp.tool
     def board_note(now: str) -> str:
         """Say in one sentence (at most 160 characters) what you are doing now; the operator's card shows it."""
         return call("note", {"now": now})
@@ -84,5 +99,5 @@ def register(mcp) -> list[str]:
         80 characters; text at most 300. actions: up to two {label (<=24), say (<=200)}; tapping one types `say` to you."""
         return call("needs_you", {"kind": kind, "headline": headline, "text": text, "actions": actions or []})
 
-    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_note.__name__,
-            board_needs_you.__name__]
+    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_draw.__name__,
+            board_note.__name__, board_needs_you.__name__]

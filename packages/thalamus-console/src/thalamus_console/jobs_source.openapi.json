@@ -3592,6 +3592,7 @@
        "enum": [
         "journal-entry",
         "qe-finding",
+        "chess-game",
         "job-branch"
        ],
        "pattern": "^[a-z-]{1,20}$"
@@ -8660,7 +8661,8 @@
             "type": "string",
             "enum": [
              "journal-entry",
-             "qe-finding"
+             "qe-finding",
+             "chess-game"
             ]
            },
            "description": "The item kinds this app may start or watch a Claude session for (apps.toml `sessions`). Absent means none."
@@ -10433,6 +10435,7 @@
         "enum": [
          "journal-entry",
          "qe-finding",
+         "chess-game",
          "job-branch"
         ]
        },

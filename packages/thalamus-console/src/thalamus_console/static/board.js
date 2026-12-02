@@ -579,7 +579,12 @@ function routeAppMessage(registry, source, data) {
 
 // The kinds of board item a session can be started for, and the shape of each id, matched
 // whole so neither can carry a path (contract 1; a qe finding's id is qe_findings.id, 12 hex).
-const SESSION_ITEMS = { "journal-entry": /^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$/, "qe-finding": /^[0-9a-f]{12}$/ };
+const SESSION_ITEMS = {
+  "journal-entry": /^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$/,
+  "qe-finding": /^[0-9a-f]{12}$/,
+  // a chess.com game's uuid, then `_<ply>` when asked from a move (board_chess.py GAME_ID)
+  "chess-game": /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:_(?:0|[1-9][0-9]{0,2}))?$/,
+};
 const ASK_MAX_CHARS = 2000;
 const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -1636,6 +1641,9 @@ async function pollWatch(w) {
         w.items = w.items.concat(fresh);
         tellWatchers(w, { thalamus: "session/items", item: w.item, items: fresh });
         for (const cmd of pointCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/command", item: w.item }, cmd));
+        if (w.item.kind === "chess-game") {
+          for (const cmd of drawCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/draw", item: w.item }, cmd));
+        }
       }
     }
   } catch (e) {
@@ -1668,6 +1676,69 @@ function pointCommands(items, seen) {
 }
 
 
+
+const DRAW_SQUARE = /^[a-h][1-8]$/;
+const DRAW_UCI = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+const DRAW_ROLES = ["good", "bad", "idea", "warn"];
+const DRAW_CLEARS = ["all", "arrows", "squares"];
+const DRAW_MAX = { fen: 100, play: 40, marks: 16, ply: 999 };
+
+/** A FEN's shape (eight ranks of eight, one king a side, six fields), the check board_chess.fen_ok makes. */
+function fenShape(fen) {
+  if (typeof fen !== "string" || !fen || fen.length > DRAW_MAX.fen) return false;
+  const f = fen.split(" ");
+  if (f.length !== 6) return false;
+  const ranks = f[0].split("/");
+  if (ranks.length !== 8) return false;
+  for (const r of ranks) {
+    let width = 0, prevDigit = false;
+    for (const ch of r) {
+      if (ch >= "1" && ch <= "8") { if (prevDigit) return false; width += Number(ch); prevDigit = true; }
+      else if ("pnbrqkPNBRQK".indexOf(ch) >= 0) { width += 1; prevDigit = false; }
+      else return false;
+    }
+    if (width !== 8) return false;
+  }
+  const count = (c) => f[0].split(c).length - 1;
+  if (count("K") !== 1 || count("k") !== 1) return false;
+  return (f[1] === "w" || f[1] === "b") && /^(-|K?Q?k?q?)$/.test(f[2]) && f[2] !== "" && /^(-|[a-h][36])$/.test(f[3])
+    && /^(0|[1-9][0-9]{0,4})$/.test(f[4]) && /^[1-9][0-9]{0,4}$/.test(f[5]);
+}
+
+/**
+ * The coach's board commands among `items` not yet relayed, each re-checked field by field
+ * (the console checked them once; a frame is handed only what survives this too). A command is
+ * {by: "coach", clear?, position?: {fen}|{ply}, play?, arrows?, squares?}; one with nothing
+ * valid left is dropped. Ids are added to `seen`.
+ */
+function drawCommands(items, seen) {
+  const out = [];
+  for (const it of items) {
+    if (!it || it.role !== "draw" || it.id == null || seen.has("d" + String(it.id))) continue;
+    seen.add("d" + String(it.id));
+    const cmd = { by: "coach" };
+    if (DRAW_CLEARS.indexOf(it.clear) >= 0) cmd.clear = it.clear;
+    const p = it.position;
+    if (p && typeof p === "object") {
+      if (fenShape(p.fen)) cmd.position = { fen: p.fen };
+      else if (Number.isInteger(p.ply) && p.ply >= 0 && p.ply <= DRAW_MAX.ply) cmd.position = { ply: p.ply };
+    }
+    if (Array.isArray(it.play) && it.play.length && it.play.length <= DRAW_MAX.play
+        && it.play.every((m) => typeof m === "string" && DRAW_UCI.test(m) && m.slice(0, 2) !== m.slice(2, 4))) cmd.play = it.play.slice();
+    if (Array.isArray(it.arrows)) {
+      const a = it.arrows.slice(0, DRAW_MAX.marks).filter((x) => x && DRAW_SQUARE.test(x.from) && DRAW_SQUARE.test(x.to)
+        && x.from !== x.to && DRAW_ROLES.indexOf(x.role) >= 0).map((x) => ({ from: x.from, to: x.to, role: x.role }));
+      if (a.length) cmd.arrows = a;
+    }
+    if (Array.isArray(it.squares)) {
+      const s = it.squares.slice(0, DRAW_MAX.marks).filter((x) => x && DRAW_SQUARE.test(x.square)
+        && DRAW_ROLES.indexOf(x.role) >= 0).map((x) => ({ square: x.square, role: x.role }));
+      if (s.length) cmd.squares = s;
+    }
+    if (Object.keys(cmd).length > 1) out.push(cmd);
+  }
+  return out;
+}
 
 // ------------------------------------------------- what qe found (S3; contract 5)
 //
