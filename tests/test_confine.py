@@ -14,6 +14,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -190,3 +191,22 @@ def test_grant_beneath_spells_everything_but_the_excluded_paths(tmp_path):
     (tmp_path / "a" / "link").symlink_to(tmp_path / "a" / "secret")
     granted = confine.grant_beneath(str(tmp_path), [str(tmp_path / "a" / "secret")])
     assert sorted(granted) == sorted([str(tmp_path / "a" / "open"), str(tmp_path / "b")])
+
+
+@needs_landlock
+def test_a_spec_past_the_argument_limit_still_runs(tmp_path):
+    """One argv string is capped at 128 KiB; `~/.claude/projects/*/memory` expanded to
+    ~1,500 roots on the operator's box, past it, and the command would not start."""
+    roots = []
+    for i in range(1500):
+        root = tmp_path / "projects" / f"-home-user-code-a-long-project-name-{i:04d}" / "memory"
+        root.mkdir(parents=True)
+        roots.append(str(root))
+    spec = {"scope": "wide", "write": roots, "hide": [], "env": {}, "strip_env": []}
+    assert len(json.dumps(spec)) > 128 * 1024
+    command = confine.build_command(
+        sys.executable, confine.__file__, spec,
+        f"echo ok > {roots[-1]}/note && cat {roots[-1]}/note", str(tmp_path / "cwd"))
+    out = subprocess.run(["bash", "-c", command], capture_output=True, text=True,
+                         env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]}, timeout=60)
+    assert out.stdout == "ok\n", out.stderr

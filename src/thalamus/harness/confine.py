@@ -24,14 +24,13 @@ only for a scope granted Docker: it runs on every confined shell call, and it re
 only the spec it is handed — the guard has already resolved the manifest. It refuses to run the command at all when the kernel cannot confine it,
 because the alternative is running it unconfined while the boundary reads as held.
 
-    python3 -I confine.py <spec> 3<<'EOF'
+    python3 -I confine.py <spec file> 3<<'EOF'
     <command>
     EOF
 """
 
 from __future__ import annotations
 
-import base64
 import ctypes
 import fnmatch
 import json
@@ -81,19 +80,48 @@ def build_command(python: str, script: str, spec: dict, command: str, cwd_file: 
     command handed over verbatim on fd 3, then the working directory it ended in
     carried back out so a `cd` still persists between calls.
 
+    The spec is written to a file beside `cwd_file`, outside every write root, and
+    read and removed by the launcher. Carried in the text it would count against the
+    128 KiB a single argument may hold, and the shell runs this text as one: a root
+    pattern such as `~/.claude/projects/*/memory` expands to enough paths to pass it,
+    and the command would not start at all.
+
     The original stays readable in the rewrite, so a permission check that reads the
     command — auto mode's classifier — still sees what will run.
     """
-    spec = {**spec, "cwd_file": cwd_file}
-    encoded = shlex.quote(base64.b64encode(json.dumps(spec).encode()).decode())
+    spec_file = f"{cwd_file}.spec"
+    directory = os.path.dirname(spec_file)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    _sweep(directory)
+    fd = os.open(spec_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        json.dump({**spec, "cwd_file": cwd_file}, stream)
     marker = f"THALAMUS_CONFINED_{secrets.token_hex(8)}"
     cwd = shlex.quote(cwd_file)
     return (
-        f"{shlex.quote(python)} -I {shlex.quote(script)} {encoded} "
+        f"{shlex.quote(python)} -I {shlex.quote(script)} {shlex.quote(spec_file)} "
         f"{COMMAND_FD}<<'{marker}'\n{command}\n{marker}\n"
         f"__thalamus_rc=$?; if [ -s {cwd} ]; then cd \"$(cat {cwd})\" 2>/dev/null; fi; "
         f"rm -f {cwd}; (exit $__thalamus_rc)"
     )
+
+
+def _sweep(directory: str, older_than: float = 86400) -> None:
+    """Remove what calls that never ran left behind: a rewrite the user or auto mode
+    refused still wrote its spec, and nothing else will read it."""
+    import time
+
+    cutoff = time.time() - older_than
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if entry.is_file(follow_symlinks=False) and entry.stat().st_mtime < cutoff:
+                os.unlink(entry.path)
+        except OSError:
+            pass
 
 
 def grant_beneath(root: str, excluded: list[str]) -> list[str]:
@@ -284,9 +312,16 @@ def confine(spec: dict) -> dict[str, str]:
 
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
-        print("usage: confine.py <spec>  (command on fd 3)", file=sys.stderr)
+        print("usage: confine.py <spec file>  (command on fd 3)", file=sys.stderr)
         return 2
-    spec = json.loads(base64.b64decode(argv[1]))
+    try:
+        with open(argv[1]) as stream:
+            spec = json.load(stream)
+        os.unlink(argv[1])
+    except (OSError, ValueError) as exc:
+        print(f"thalamus: refusing to run this command unconfined: its confinement "
+              f"spec is unreadable ({exc})", file=sys.stderr)
+        return 126
     with os.fdopen(COMMAND_FD, "r") as stream:
         command = stream.read()
     if command.endswith("\n"):
