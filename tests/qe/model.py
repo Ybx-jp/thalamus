@@ -48,6 +48,10 @@ class Substrate(str, Enum):
     NEEDS_NODE = "needs-node"
     NEEDS_JQ = "needs-jq"
     NEEDS_CODEX = "needs-codex"
+    # A kernel with Landlock, which `harness/confine.py` needs to confine a scope's shell
+    # at all. Without it the launcher refuses to run the command, so a case about what a
+    # confined command can do has nothing to measure.
+    NEEDS_LANDLOCK = "needs-landlock"
     # The `qe-browser` extra and a Chromium it can launch. Probed by launching it,
     # because the package and the browser build are installed separately and a
     # Playwright upgrade leaves the package importable and the browser missing.
@@ -220,6 +224,10 @@ def available(substrate: Substrate) -> bool:
         # server's env before any model call resolves, so it needs no credentials
         # either — auth state is not this substrate's business.
         return shutil.which("codex") is not None
+    if substrate is Substrate.NEEDS_LANDLOCK:
+        from thalamus.harness.confine import landlock_abi
+
+        return landlock_abi() > 0
     if substrate is Substrate.NEEDS_PLAYWRIGHT:
         return _playwright_launches()
     if substrate is Substrate.NEEDS_SENSORIUM:
