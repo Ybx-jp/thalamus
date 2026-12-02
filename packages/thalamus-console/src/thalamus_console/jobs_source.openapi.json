@@ -3568,6 +3568,337 @@
      }
     }
    }
+  },
+  "/board/items/{kind}/{id}": {
+   "get": {
+    "operationId": "getBoardItem",
+    "summary": "The facts, owner and seed of one item the board can start a session for",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "enum": [
+        "journal-entry",
+        "qe-finding"
+       ],
+       "pattern": "^[a-z-]{1,20}$"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      }
+     },
+     {
+      "name": "via",
+      "in": "query",
+      "required": false,
+      "description": "`board`, or `app:<id>` when an app's page asked. An app without the kind in its `sessions` grant is answered 409.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(board|app:[a-z0-9][a-z0-9-]{0,40})$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BoardItem"
+        },
+        "example": {
+         "item": {
+          "kind": "qe-finding",
+          "id": "f1a2b3"
+         },
+         "title": "The references check counts a citation to a file outside the repository as resolved",
+         "plain": "A citation whose path climbs out with \"..\" passes when it should fail.",
+         "repo": "Ybx-jp/thalamus",
+         "owner": {
+          "scope": "architect",
+          "reason": "architect owns thalamus-arch"
+         },
+         "dir": {
+          "repo": "Ybx-jp/thalamus"
+         },
+         "seed": "Issue #7 ...",
+         "fix": {
+          "case": "references_outside_repo",
+          "check": [
+           "uv",
+           "run",
+           "--frozen",
+           "python",
+           "tests/qe/run.py",
+           "--no-ledger",
+           "--only",
+           "{case}"
+          ],
+          "red_exit": 0,
+          "fixed_exit": 2,
+          "gates": [
+           [
+            "uv",
+            "run",
+            "pytest",
+            "-q"
+           ]
+          ],
+          "base": "master",
+          "issue": 7,
+          "regression_pr": {
+           "url": "https://github.com/Ybx-jp/thalamus/pull/3",
+           "state": "MERGED"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": false
+   }
+  },
+  "/apps/{app}/scratch": {
+   "post": {
+    "operationId": "submitScratch",
+    "summary": "Check and store a scratch view a Claude session drew for one entry (never part of the entry)",
+    "parameters": [
+     {
+      "name": "app",
+      "in": "path",
+      "required": true,
+      "description": "An app id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "binding": {
+          "type": "string",
+          "pattern": "^bs-[0-9a-f]{12}$"
+         },
+         "entry": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+         },
+         "title": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "rests_on": {
+          "type": "string",
+          "maxLength": 200
+         },
+         "files": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string"
+          }
+         },
+         "data": {
+          "type": [
+           "object",
+           "array"
+          ]
+         }
+        },
+        "required": [
+         "binding",
+         "entry",
+         "title",
+         "rests_on",
+         "files",
+         "data"
+        ]
+       },
+       "example": {
+        "binding": "bs-0123456789ab",
+        "entry": "2026-12-01-0123456789abcdef",
+        "title": "Median base pay for three families, W47 to W49",
+        "rests_on": "Pay is listed on 26 of 64 boards.",
+        "files": {
+         "index.html": "<!doctype html>..."
+        },
+        "data": {
+         "rows": []
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Delivered, flagged or not; the render check never withholds a view.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[0-9a-f]{16}$"
+          },
+          "flags": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "required": [
+          "id",
+          "flags"
+         ]
+        },
+        "example": {
+         "id": "0123456789abcdef",
+         "flags": [
+          "text under 4.5:1 against its background"
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/notifications/dispatch": {
+   "post": {
+    "operationId": "pushDispatch",
+    "summary": "A dispatch needs the operator: one notification, once per key",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "key": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "scope": {
+          "type": "string"
+         },
+         "title": {
+          "type": "string",
+          "maxLength": 120
+         },
+         "body": {
+          "type": "string",
+          "maxLength": 200
+         }
+        },
+        "required": [
+         "key",
+         "scope",
+         "title",
+         "body"
+        ]
+       },
+       "example": {
+        "key": "dispatch:f1a2b3:4",
+        "scope": "architect",
+        "title": "thalamus · architect needs you",
+        "body": "The references fix changes what the docs promise"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Stored, or already stored under this key.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          },
+          "duplicate": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "duplicate": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
   }
  },
  "components": {
@@ -6451,6 +6782,10 @@
       "type": "string",
       "minLength": 1,
       "description": "changes: the scope whose changes it lists; never all."
+     },
+     "assignment": {
+      "type": "string",
+      "description": "A finding widget: the qe assignment whose findings it lists; absent lists every assignment."
      }
     },
     "required": [],
@@ -6477,7 +6812,8 @@
        "note",
        "app",
        "pair",
-       "changes"
+       "changes",
+       "finding"
       ]
      },
      "title": {
@@ -7239,6 +7575,132 @@
        "hidden"
       ],
       "description": "hidden: the widget's source does not belong to the chosen scope, so the board leaves it out"
+     },
+     {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "finding: the found state of each finding that can be sent to a scope. Later states come from the console's /api/board/dispatch.",
+      "properties": {
+       "cards": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "item": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "kind": {
+             "const": "qe-finding"
+            },
+            "id": {
+             "type": "string",
+             "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+           },
+           "required": [
+            "kind",
+            "id"
+           ]
+          },
+          "kind_label": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "repo": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "title": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "plain": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "repro": {
+           "type": "string",
+           "description": "Display text the source composed for this place. Printed as text."
+          },
+          "sendable": {
+           "type": "boolean",
+           "description": "False: qe has no test for it yet, or the assignment says nothing about how to fix; the card offers no Send."
+          },
+          "owner": {
+           "anyOf": [
+            {
+             "type": "object",
+             "additionalProperties": false,
+             "properties": {
+              "scope": {
+               "type": "string"
+              },
+              "reason": {
+               "type": "string",
+               "description": "Display text the source composed for this place. Printed as text."
+              }
+             },
+             "required": [
+              "scope",
+              "reason"
+             ]
+            },
+            {
+             "type": "null"
+            }
+           ],
+           "description": "The proposed owner, or null: the card then shows Send to... with the scope list."
+          },
+          "pr": {
+           "anyOf": [
+            {
+             "type": "object",
+             "additionalProperties": false,
+             "properties": {
+              "url": {
+               "type": "string"
+              },
+              "state": {
+               "enum": [
+                "OPEN",
+                "MERGED"
+               ]
+              }
+             },
+             "required": [
+              "url",
+              "state"
+             ]
+            },
+            {
+             "type": "null"
+            }
+           ]
+          }
+         },
+         "required": [
+          "item",
+          "kind_label",
+          "repo",
+          "title",
+          "plain",
+          "repro",
+          "sendable",
+          "owner",
+          "pr"
+         ]
+        }
+       },
+       "widget": {
+        "const": "finding-v1"
+       }
+      },
+      "required": [
+       "cards",
+       "widget"
+      ]
      }
     ],
     "description": "What a widget shows, composed.",
@@ -7385,6 +7847,17 @@
            "items": {
             "type": "string"
            }
+          },
+          "sessions": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "enum": [
+             "journal-entry",
+             "qe-finding"
+            ]
+           },
+           "description": "The item kinds this app may start or watch a Claude session for (apps.toml `sessions`). Absent means none."
           }
          },
          "required": [
@@ -9105,6 +9578,221 @@
       "held": null,
       "closed": null
      }
+    ]
+   },
+   "BoardItem": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "One item the board can start a Claude session for. The seed is the item as data; the console wraps it in its own fixed header.",
+    "properties": {
+     "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "journal-entry",
+         "qe-finding"
+        ]
+       },
+       "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+       }
+      },
+      "required": [
+       "kind",
+       "id"
+      ]
+     },
+     "title": {
+      "type": "string"
+     },
+     "plain": {
+      "type": "string"
+     },
+     "repo": {
+      "type": "string"
+     },
+     "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "scope": {
+        "type": "string"
+       },
+       "reason": {
+        "type": "string"
+       }
+      },
+      "required": []
+     },
+     "dir": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "repo": {
+        "type": "string"
+       },
+       "path": {
+        "type": "string"
+       }
+      },
+      "required": []
+     },
+     "app": {
+      "type": "string",
+      "description": "The app that serves the item, for a journal entry's scratch views."
+     },
+     "seed": {
+      "type": "string"
+     },
+     "declared": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "views": {
+        "type": "array",
+        "maxItems": 12,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 60
+          }
+         },
+         "required": [
+          "id",
+          "label"
+         ]
+        }
+       },
+       "marks": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "id": {
+           "type": "string",
+           "pattern": "^[A-Za-z0-9_-]{1,40}$"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 60
+          }
+         },
+         "required": [
+          "id",
+          "label"
+         ]
+        }
+       }
+      },
+      "required": [
+       "views",
+       "marks"
+      ]
+     },
+     "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "case": {
+        "type": "string"
+       },
+       "check": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "red_exit": {
+        "type": "integer"
+       },
+       "fixed_exit": {
+        "type": "integer"
+       },
+       "gates": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "setup": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        }
+       },
+       "base": {
+        "type": "string"
+       },
+       "flip": {
+        "type": "string"
+       },
+       "issue": {
+        "type": "integer"
+       },
+       "issue_url": {
+        "type": "string"
+       },
+       "regression_pr": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+         "url": {
+          "type": "string"
+         },
+         "state": {
+          "type": "string",
+          "enum": [
+           "OPEN",
+           "MERGED",
+           "CLOSED"
+          ]
+         }
+        },
+        "required": [
+         "url",
+         "state"
+        ]
+       }
+      },
+      "required": [
+       "case",
+       "check",
+       "red_exit",
+       "fixed_exit",
+       "gates",
+       "base",
+       "issue",
+       "regression_pr"
+      ]
+     }
+    },
+    "required": [
+     "item",
+     "title",
+     "dir",
+     "seed"
     ]
    }
   },

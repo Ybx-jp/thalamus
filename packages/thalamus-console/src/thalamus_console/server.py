@@ -51,7 +51,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
-from thalamus_console import panes
+from thalamus_console import board_dispatch, board_routes, board_sessions, panes
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
@@ -1670,7 +1670,8 @@ def roster_sync(cfg: Config) -> tuple[bool, str]:
 
 
 def do_spawn(cfg: Config, scope: str, directory: Path, room: str = "",
-             harness: str = "claude") -> tuple[bool, str]:
+             harness: str = "claude", extra_env: dict[str, str] | None = None,
+             kickoff: str = "") -> tuple[bool, str]:
     """Open one on-demand pinned window. `console/windows.py` owns the mechanics: derived
     agent write, detached create, window-size pin, room provisioning.
 
@@ -1692,7 +1693,8 @@ def do_spawn(cfg: Config, scope: str, directory: Path, room: str = "",
     with SPAWN_LOCK:
         ok, output, error = _run_capturing(windows.spawn, scope, directory,
                                            session=cfg.session, room=room,
-                                           harness=harness)
+                                           harness=harness, extra_env=extra_env,
+                                           kickoff=kickoff)
         if ok:
             return True, output
         # The PATH hint belongs to exactly one failure. A window that died is
@@ -2621,6 +2623,12 @@ class Handler(BaseHTTPRequestHandler):
         return key is not None and any(key == origin_key(allowed)
                                        for allowed in self.cfg.allowed_origins)
 
+    def _board(self, method: str, path: str, query: str, data: dict) -> None:
+        """Board sessions and dispatch (`board_routes.py`): the routes are pure, this builds the host."""
+        status, obj = board_routes.handle(method, path, query, data,
+                                          board_host(self.cfg, f"http://{self.headers.get('Host', '')}"))
+        self._send(status, obj)
+
     def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
         """Forward to the jobs source (`jobs_source.forward`) and relay its reply."""
         from thalamus_console import jobs_source
@@ -3090,9 +3098,12 @@ class Handler(BaseHTTPRequestHandler):
                                     # while after every edit — and a shell chip whose
                                     # POST would 404 is a button that does nothing.
                                     "shell": True,
+                                    "board": bool(self.cfg.jobs_source),
                                     "experts": has_experts()})
         if path.startswith("/api/jobs/"):
             return self._jobs(path, query)
+        if board_routes.handles(path):
+            return self._board("GET", path, query, {})
         if path == "/api/frames":
             # Absolute paths stay server-side; the client addresses a frame by name.
             return self._send(200, {"frames": [{"name": f["name"], "panel": f["panel"]}
@@ -3140,6 +3151,9 @@ class Handler(BaseHTTPRequestHandler):
             # actions (run now, replay, revert, a label) are writes the operator's
             # own page asked for, and nothing else's.
             return self._jobs(path, "", json.dumps(data).encode())
+
+        if board_routes.handles(path):
+            return self._board("POST", path, "", data)
 
         if path == "/api/roster":
             ok, output = roster_sync(self.cfg)
@@ -3474,6 +3488,56 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+def board_host(cfg: Config, console_url: str = "") -> board_sessions.Host:
+    """The console's side of `board_sessions.Host`: tmux, the read view, the jobs source."""
+    import json as _json
+
+    from thalamus_console import jobs_source
+
+    def source(method: str, rest: str, body=None, query: str = "", timeout=None):
+        reply = jobs_source.forward(cfg.jobs_source, cfg.jobs_token_file, method, rest, query,
+                                    None if body is None else _json.dumps(body).encode(), timeout)
+        try:
+            return reply.status, _json.loads(reply.body or b"null")
+        except ValueError:
+            return reply.status, None
+
+    def activity(window: dict, session_id: str) -> dict:
+        row = {**window, "session_id": session_id}
+        try:
+            attach_blocked([row])
+        except Exception:  # noqa: BLE001
+            return {"working": False, "waiting": False}
+        return {"working": _window_working(window, session_id), "waiting": bool(row.get("blocked"))}
+
+    def send(idx: int, text: str) -> None:
+        target = f"{cfg.session}:{idx}"
+        if typeable(text):
+            tmux("send-keys", "-t", target, *literal_text_args(text))
+        tmux("send-keys", "-t", target, "Enter")
+
+    def feed(idx: int, since: int):
+        _w, f, _reason = read_feed(cfg, idx)
+        if f is None:
+            return None
+        with READ_LOCK:
+            return f.session_id, f.since(since, 0), f.seq
+
+    def waiting_text(idx: int) -> str:
+        lines = [ln.strip() for ln in capture(cfg, idx).splitlines() if ln.strip()]
+        for i, ln in enumerate(lines):
+            if ln.lower().startswith(("do you want", "allow ")) and i > 0:
+                return re.sub(r"^[^A-Za-z0-9]+", "", lines[i - 1])[:120] or ln[:120]
+        return ""
+
+    return board_sessions.Host(
+        source=source, known_scopes=known_scopes,
+        offered_dirs=lambda: sorted(spawn_dirs(cfg)[1]),
+        spawn=lambda scope, cwd, env, kickoff: do_spawn(cfg, scope, cwd, "", "claude", env, kickoff),
+        windows=lambda: list_windows(cfg), activity=activity, send=send, feed=feed,
+        close=lambda idx: close_window(cfg, idx), console_url=console_url, waiting_text=waiting_text)
+
+
 def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> None:
     try:
         httpd = ConsoleServer((host, port), Handler)
@@ -3486,6 +3550,8 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
             f"with `thalamus console --port <n>`."
         ) from exc
     httpd.config = cfg
+    if cfg.jobs_source:
+        board_dispatch.Watcher(lambda: board_host(cfg, f"http://127.0.0.1:{port}")).start()
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()

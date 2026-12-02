@@ -122,3 +122,29 @@ it routes the message by that frame, never by an id in the body. A write is capp
 4 KB and one per second per app. `GET apps/<app>/data` returns only the fields the
 app's grant names, and `POST apps/<app>/write` checks the row against the grant's
 schema. Whatever an app is not granted never reaches its frame.
+
+## Items a session can be started for
+
+`GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
+seed of one item (`journal-entry` or `qe-finding`); the console writes the session's fixed
+header around the seed, which is data and never instructions. `via` is `board` or
+`app:<id>`: an app that does not hold the kind in its `sessions` grant is answered 409, and a
+private qe finding is answered 404.
+
+An app's grant gains a third list, `sessions`, beside `read` and `write`: the item kinds the
+app may start or watch a session for. The board forwards an app's `session/*` messages only
+for a granted kind, and the source checks it again.
+
+| From | Message | Meaning |
+|---|---|---|
+| app | `{"thalamus": "session/watch", "item": {kind, id}}` | find the item's session and keep me told |
+| app | `{"thalamus": "session/ask", "item", "text", "context"?}` | start the session if there is none, then say this (at most 2000 characters; `context` names a declared `view` and `mark`) |
+| app | `{"thalamus": "session/console", "item"}` | go to the console on that session |
+| app | `{"thalamus": "session/unwatch", "item"}` | stop |
+| board | `{"thalamus": "session/state", "item", "state", "scope", "working"}` | `none`, `starting`, `live`, `waiting` or `ended` |
+| board | `{"thalamus": "session/items", "item", "items", "cursor"}` | the feed |
+| board | `{"thalamus": "session/command", "item", "view"?, "mark"?}` | the session pointed at a declared view or mark |
+
+Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
+checks and stores a scratch view; `POST notifications/dispatch` stores one notification per
+`key`, outside the one-a-day cap.
