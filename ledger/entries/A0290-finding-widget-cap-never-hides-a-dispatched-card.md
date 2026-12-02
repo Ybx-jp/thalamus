@@ -36,5 +36,13 @@ none
 
 ## Verdicts
 
+- 2026-12-01T23:20:46-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "active" =sha256:8fd31fa974a42a34de8e791569079f9b9718851668b8c6b56612398e111d12bb
+  artifact: sha256:def0214821136817a4a0813bc8a532b049af38eae08fc007b0de20de80cfe51a
+  note: propagated from a moved ground
+- 2026-12-01T23:30:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_rank" =sha256:acdf24bd5e09776401f1c24bf640d3376b40f12a8ee684698ea9246a3fc4aae3
+  note: active gained a `kind` argument (a job branch's dispatches) and the rank moved into _rank; for the default kind, qe-finding, the rank is RANK[state] as the assertion states, so the claim is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live

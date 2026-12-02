@@ -810,6 +810,8 @@ STATIC = {
     "/board.css": ("board.css", "text/css; charset=utf-8"),
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
+    # The dispatch card and the job-branch card, shared by the board and the jobs pages.
+    "/dispatch.js": ("dispatch.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
     # URL as immutable (Chrome 144 on), so an installed app's icon is updated only

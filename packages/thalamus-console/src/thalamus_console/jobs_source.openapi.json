@@ -593,7 +593,9 @@
          "revert": {
           "available": true,
           "reason": null
-         }
+         },
+         "live": true,
+         "landing": null
         }
        }
       }
@@ -857,7 +859,8 @@
            },
            "saved": "The rating saved when you tapped it. Reasons and notes are extra."
           }
-         }
+         },
+         "landing": null
         }
        }
       },
@@ -2732,7 +2735,8 @@
            "auto_apply_note": null,
            "route": "test",
            "held": null,
-           "closed": null
+           "closed": null,
+           "commit": null
           }
          ]
         }
@@ -2823,7 +2827,8 @@
          "auto_apply_note": null,
          "route": "test",
          "held": null,
-         "closed": null
+         "closed": null,
+         "commit": null
         }
        }
       }
@@ -2943,7 +2948,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Shipped"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3081,7 +3087,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Dropped"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3219,7 +3226,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Undone"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3357,7 +3365,8 @@
           "closed": {
            "on": "2026-11-30",
            "words": "Shipped by itself"
-          }
+          },
+          "commit": null
          }
         }
        }
@@ -3582,7 +3591,8 @@
        "type": "string",
        "enum": [
         "journal-entry",
-        "qe-finding"
+        "qe-finding",
+        "job-branch"
        ],
        "pattern": "^[a-z-]{1,20}$"
       }
@@ -3898,6 +3908,741 @@
      }
     },
     "x-side-effect": true
+   }
+  },
+  "/landing": {
+   "get": {
+    "operationId": "listLanding",
+    "summary": "Every job branch main does not hold, per repository",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LandingList"
+        },
+        "example": {
+         "checked_ms": 1796160000000,
+         "needs_you": 1,
+         "repos": [
+          {
+           "id": "resume-workbench",
+           "name": "resume-workbench",
+           "path": "/home/ybx/Documents/resume-workbench",
+           "branches": [
+            {
+             "id": "resume-workbench--career-library-refine",
+             "branch": "jobs/career-library-refine",
+             "repo": {
+              "id": "resume-workbench",
+              "name": "resume-workbench",
+              "path": "/home/ybx/Documents/resume-workbench"
+             },
+             "job": "career-library-refine",
+             "owner": "career-evidence",
+             "state": "conflict",
+             "files": [
+              "experience-library.md"
+             ],
+             "reason": null,
+             "ahead": 3,
+             "oldest": "2026-11-30T21:14:05+00:00",
+             "oldest_ms": 1796073245000,
+             "episode": "4f1c9ab",
+             "tip": "a91e0d2",
+             "needs_you": true,
+             "can_send": true,
+             "can_merge": false,
+             "escalate": {
+              "conflict": "now",
+              "waiting": "never"
+             },
+             "reported_by": {
+              "run": "4b1d7c0a9e22",
+              "job": "career-library-refine",
+              "started_ms": 1796073000000,
+              "sha": "a91e0d2"
+             },
+             "next_try_ms": 1796774400000,
+             "tuned": []
+            }
+           ],
+           "total": 4,
+           "next_try_ms": 1796774400000
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/landing/{id}": {
+   "get": {
+    "operationId": "getLanding",
+    "summary": "One job branch as the refs say it stands now; with `sha`, whether that commit is live and what Undo would take back",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     },
+     {
+      "name": "sha",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{4,40}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LandingBranch"
+        },
+        "example": {
+         "id": "resume-workbench--career-library-refine",
+         "branch": "jobs/career-library-refine",
+         "repo": {
+          "id": "resume-workbench",
+          "name": "resume-workbench",
+          "path": "/home/ybx/Documents/resume-workbench"
+         },
+         "job": "career-library-refine",
+         "owner": "career-evidence",
+         "state": "conflict",
+         "files": [
+          "experience-library.md"
+         ],
+         "reason": null,
+         "ahead": 3,
+         "oldest": "2026-11-30T21:14:05+00:00",
+         "oldest_ms": 1796073245000,
+         "episode": "4f1c9ab",
+         "tip": "a91e0d2",
+         "needs_you": true,
+         "can_send": true,
+         "can_merge": false,
+         "escalate": {
+          "conflict": "now",
+          "waiting": "never"
+         },
+         "reported_by": {
+          "run": "4b1d7c0a9e22",
+          "job": "career-library-refine",
+          "started_ms": 1796073000000,
+          "sha": "a91e0d2"
+         },
+         "next_try_ms": 1796774400000,
+         "tuned": []
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/landing/{id}/merge": {
+   "post": {
+    "operationId": "mergeLanding",
+    "summary": "Try merging now: merge one branch into main",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "merge": {
+           "$ref": "#/components/schemas/LandingMerge"
+          },
+          "landing": {
+           "$ref": "#/components/schemas/LandingBranch"
+          }
+         },
+         "required": [
+          "ok",
+          "merge",
+          "landing"
+         ]
+        },
+        "example": {
+         "ok": false,
+         "merge": {
+          "branch": "jobs/career-library-refine",
+          "state": "conflict",
+          "files": [
+           "experience-library.md"
+          ],
+          "reason": null,
+          "sha": "0c4ad11"
+         },
+         "landing": {
+          "id": "resume-workbench--career-library-refine",
+          "branch": "jobs/career-library-refine",
+          "repo": {
+           "id": "resume-workbench",
+           "name": "resume-workbench",
+           "path": "/home/ybx/Documents/resume-workbench"
+          },
+          "job": "career-library-refine",
+          "owner": "career-evidence",
+          "state": "conflict",
+          "files": [
+           "experience-library.md"
+          ],
+          "reason": null,
+          "ahead": 3,
+          "oldest": "2026-11-30T21:14:05+00:00",
+          "oldest_ms": 1796073245000,
+          "episode": "4f1c9ab",
+          "tip": "a91e0d2",
+          "needs_you": true,
+          "can_send": true,
+          "can_merge": false,
+          "escalate": {
+           "conflict": "now",
+           "waiting": "never"
+          },
+          "reported_by": {
+           "run": "4b1d7c0a9e22",
+           "job": "career-library-refine",
+           "started_ms": 1796073000000,
+           "sha": "a91e0d2"
+          },
+          "next_try_ms": 1796774400000,
+          "tuned": []
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/landing/{id}/undo": {
+   "post": {
+    "operationId": "undoLanding",
+    "summary": "Take a commit on main back: a merge's whole branch, or one commit",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{4,40}$"
+         }
+        },
+        "required": [
+         "sha"
+        ]
+       },
+       "example": {
+        "sha": "ccc1234"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "description": "A refusal is data: `ok` false with its reason, status 200.",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "revert": {
+           "type": "string"
+          },
+          "refused": {
+           "type": "string"
+          },
+          "commits": {
+           "type": "integer",
+           "description": "What Undo takes back, or would have."
+          }
+         },
+         "required": [
+          "ok",
+          "commits"
+         ]
+        },
+        "example": {
+         "ok": false,
+         "refused": "a later change touches the same lines in experience-library.md",
+         "commits": 3
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/landing/{id}/prepare": {
+   "post": {
+    "operationId": "prepareLanding",
+    "summary": "Make the resolver's worktree on a new branch built from the job branch's tip",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "worktree": {
+           "type": "string"
+          },
+          "branch": {
+           "type": "string"
+          },
+          "expect_tip": {
+           "type": "string"
+          },
+          "main": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "repo": {
+           "type": "string"
+          },
+          "reused": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "worktree",
+          "branch",
+          "expect_tip",
+          "main",
+          "repo",
+          "reused"
+         ]
+        },
+        "example": {
+         "worktree": "/home/ybx/.local/state/sensorium/landing/resume-workbench--career-library-refine",
+         "branch": "resolve/resume-workbench--career-library-refine",
+         "expect_tip": "a91e0d2f",
+         "main": "0c4ad11e",
+         "repo": "/home/ybx/Documents/resume-workbench",
+         "reused": false
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/landing/{id}/accept": {
+   "post": {
+    "operationId": "acceptLanding",
+    "summary": "Take the resolved commit into the job branch and merge it into main at once",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "resolved": {
+          "type": "string"
+         },
+         "expect_tip": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "resolved",
+         "expect_tip"
+        ]
+       },
+       "example": {
+        "resolved": "9f3b2aa",
+        "expect_tip": "a91e0d2f"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "description": "`state`: merged | waiting (edits in progress; it merges by itself later) | moved (the job added commits that clash) | conflict (main moved and clashes) | refused. `full` is the commit Undo takes back.",
+         "properties": {
+          "ok": {
+           "type": "boolean"
+          },
+          "state": {
+           "type": "string"
+          },
+          "branch": {
+           "type": "string"
+          },
+          "accepted": {
+           "type": "object"
+          },
+          "full": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "merge_sha": {
+           "type": [
+            "string",
+            "null"
+           ]
+          },
+          "commits": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "ok",
+          "state",
+          "branch",
+          "accepted"
+         ]
+        },
+        "example": {
+         "ok": true,
+         "state": "merged",
+         "branch": "jobs/career-library-refine",
+         "accepted": {
+          "state": "merged",
+          "sha": "ccc1234"
+         },
+         "full": "ccc1234ccc0a9f",
+         "merge_sha": "ccc1234",
+         "commits": 3
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/landing/{id}/release": {
+   "post": {
+    "operationId": "releaseLanding",
+    "summary": "Remove the resolver's worktree and branch",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "requestBody": {
+     "required": false,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+       },
+       "example": {}
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "ok": {
+           "const": true
+          }
+         },
+         "required": [
+          "ok"
+         ]
+        },
+        "example": {
+         "ok": true
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    },
+    "x-side-effect": true
+   }
+  },
+  "/landing/{id}/diff": {
+   "get": {
+    "operationId": "getLandingDiff",
+    "summary": "What a branch that has not been sent changes against main, both sides, for the files in conflict",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "description": "A landing id, `<repo>--<job>`."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LandingDiff"
+        },
+        "example": {
+         "id": "resume-workbench--career-library-refine",
+         "branch": "jobs/career-library-refine",
+         "state": "conflict",
+         "files": [
+          {
+           "path": "experience-library.md",
+           "main": {
+            "path": "experience-library.md",
+            "added": 1,
+            "removed": 1,
+            "truncated": false,
+            "lines": [
+             {
+              "op": "-",
+              "text": "- Python"
+             },
+             {
+              "op": "+",
+              "text": "- Python, Rust"
+             }
+            ]
+           },
+           "branch": {
+            "path": "experience-library.md",
+            "added": 1,
+            "removed": 0,
+            "truncated": false,
+            "lines": [
+             {
+              "op": "+",
+              "text": "### P5-D. Memory served to scheduled runs"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
    }
   }
  },
@@ -5358,6 +6103,17 @@
        "available",
        "reason"
       ]
+     },
+     "live": {
+      "type": "boolean",
+      "description": "The commit is in main. While it is only on a job branch the page says `not live yet` and Revert is disabled."
+     },
+     "landing": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The landing id of the job branch the commit was made on, for `landing/<id>`; null when it was not made on one."
      }
     },
     "required": [
@@ -5369,7 +6125,9 @@
      "diff",
      "auto_apply",
      "auto_apply_job",
-     "revert"
+     "revert",
+     "live",
+     "landing"
     ],
     "description": "J4.",
     "examples": [
@@ -5432,7 +6190,9 @@
       "revert": {
        "available": true,
        "reason": null
-      }
+      },
+      "live": true,
+      "landing": null
      }
     ]
    },
@@ -5821,6 +6581,16 @@
      },
      "ratings": {
       "$ref": "#/components/schemas/Ratings"
+     },
+     "landing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/RunLanding"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "required": [
@@ -5835,7 +6605,8 @@
      "findings",
      "events",
      "replayable",
-     "ratings"
+     "ratings",
+     "landing"
     ],
     "description": "J5.",
     "examples": [
@@ -5961,7 +6732,8 @@
         },
         "saved": "The rating saved when you tapped it. Reasons and notes are extra."
        }
-      }
+      },
+      "landing": null
      }
     ]
    },
@@ -9538,6 +10310,37 @@
        }
       ],
       "description": "When it closed and how, in the designer's words; null while open."
+     },
+     "commit": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The commit a shipped change made. A ship by itself lands on a job branch first: while `live` is false the page says not live yet and Undo is disabled.",
+        "properties": {
+         "sha": {
+          "type": "string"
+         },
+         "live": {
+          "type": "boolean"
+         },
+         "landing": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "sha",
+         "live",
+         "landing"
+        ]
+       }
+      ]
      }
     },
     "required": [
@@ -9559,7 +10362,8 @@
      "auto_apply_note",
      "route",
      "held",
-     "closed"
+     "closed",
+     "commit"
     ],
     "examples": [
      {
@@ -9610,14 +10414,15 @@
       "auto_apply_note": null,
       "route": "test",
       "held": null,
-      "closed": null
+      "closed": null,
+      "commit": null
      }
     ]
    },
    "BoardItem": {
     "type": "object",
     "additionalProperties": false,
-    "description": "One item the board can start a Claude session for. The seed is the item as data; the console wraps it in its own fixed header.",
+    "description": "One item the board can start a Claude session for. The seed is the item as data; the console wraps it in its own fixed header. `fix` belongs to a qe finding and `plan` to a job branch.",
     "properties": {
      "item": {
       "type": "object",
@@ -9627,7 +10432,8 @@
         "type": "string",
         "enum": [
          "journal-entry",
-         "qe-finding"
+         "qe-finding",
+         "job-branch"
         ]
        },
        "id": {
@@ -9820,6 +10626,78 @@
        "issue",
        "regression_pr"
       ]
+     },
+     "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "worktree": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "repo": {
+          "type": "string"
+         },
+         "base_ref": {
+          "type": "string"
+         },
+         "branch_name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "repo",
+         "base_ref",
+         "branch_name"
+        ]
+       },
+       "prepare": {
+        "type": "string",
+        "description": "The path (below /v1/console/) that makes the resolver's worktree."
+       },
+       "accept": {
+        "type": "string",
+        "description": "The path that takes the resolved commit into the job branch and merges it."
+       },
+       "release": {
+        "type": "string",
+        "description": "The path that removes the resolver's worktree and branch."
+       },
+       "status": {
+        "type": "string",
+        "description": "The path that reads where the branch and a commit stand now."
+       },
+       "checks": {
+        "type": "array",
+        "items": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "description": "Argument lists run in the worktree after a resolve; the result must be no worse than main's."
+       },
+       "land": {
+        "enum": [
+         "branch"
+        ]
+       },
+       "auto_land": {
+        "const": true,
+        "description": "The source merges the resolved commit itself; there is no Merge tap."
+       }
+      },
+      "required": [
+       "worktree",
+       "prepare",
+       "accept",
+       "release",
+       "status",
+       "checks",
+       "land",
+       "auto_land"
+      ],
+      "description": "How a job branch in conflict is resolved: the source owns every git write and the console owns the session, the worktree's checks and the record."
      }
     },
     "required": [
@@ -9827,6 +10705,661 @@
      "title",
      "dir",
      "seed"
+    ]
+   },
+   "LandingRepo": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "path"
+    ],
+    "description": "A repository that holds job branches."
+   },
+   "LandingRun": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "run": {
+      "type": "string"
+     },
+     "job": {
+      "type": "string"
+     },
+     "started_ms": {
+      "type": "integer"
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "run",
+     "job",
+     "started_ms",
+     "sha"
+    ],
+    "description": "The newest run whose record names the branch: identity only, never the branch's state."
+   },
+   "LandingBranch": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "description": "`<repo>--<job>`: the id every landing path and the board item take."
+     },
+     "branch": {
+      "type": "string"
+     },
+     "repo": {
+      "$ref": "#/components/schemas/LandingRepo"
+     },
+     "job": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "owner": {
+      "type": "string",
+      "description": "The scope a conflict is sent to."
+     },
+     "state": {
+      "enum": [
+       "merged",
+       "waiting",
+       "conflict"
+      ],
+      "description": "Read from the refs now. `merged`: main holds all of it (only in a detail). `waiting`: it would merge, but edits in progress touch `files`, or no job has merged it yet (`reason`). `conflict`: it and main change the same lines of `files`."
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "ahead": {
+      "type": "integer",
+      "description": "Commits a job made that main lacks."
+     },
+     "oldest": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "ISO 8601 date of the oldest of them."
+     },
+     "oldest_ms": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "episode": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The oldest unmerged commit: a block that outlives it is the same episode."
+     },
+     "tip": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "needs_you": {
+      "type": "boolean",
+      "description": "The job's `escalate` policy makes this a row that needs the operator, evaluated now."
+     },
+     "can_send": {
+      "type": "boolean",
+      "description": "A conflict: the one state that can be sent to a session."
+     },
+     "can_merge": {
+      "type": "boolean",
+      "description": "Waiting: Try merging now is offered."
+     },
+     "escalate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "conflict": {
+        "type": "string"
+       },
+       "waiting": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "conflict",
+       "waiting"
+      ]
+     },
+     "reported_by": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LandingRun"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "commit": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Only when asked with `sha`.",
+      "properties": {
+       "sha": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "on_main": {
+        "type": "boolean"
+       },
+       "undo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "available": {
+          "type": "boolean"
+         },
+         "reason": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "commits": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "available",
+         "reason",
+         "commits"
+        ]
+       }
+      },
+      "required": [
+       "sha",
+       "on_main",
+       "undo"
+      ]
+     },
+     "next_try_ms": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "The soonest scheduled run, in ms, of any job that commits in this repository (from the timers); null when none is scheduled."
+     },
+     "tuned": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "On jobs/tune and jobs/ab-review: the jobs whose prompt or knobs the pending commits change; empty for any other branch."
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "On a branch a run's open_branch merged (a run's `others`, state merged): the head main took in."
+     },
+     "commits": {
+      "type": "integer",
+      "description": "On such a branch: how many commits went in."
+     }
+    },
+    "required": [
+     "id",
+     "branch",
+     "repo",
+     "job",
+     "owner",
+     "state",
+     "files",
+     "reason",
+     "ahead",
+     "oldest",
+     "oldest_ms",
+     "episode",
+     "tip",
+     "needs_you",
+     "can_send",
+     "can_merge",
+     "escalate",
+     "reported_by",
+     "next_try_ms",
+     "tuned"
+    ],
+    "description": "One job branch as the refs say it stands now.",
+    "examples": [
+     {
+      "id": "resume-workbench--career-library-refine",
+      "branch": "jobs/career-library-refine",
+      "repo": {
+       "id": "resume-workbench",
+       "name": "resume-workbench",
+       "path": "/home/ybx/Documents/resume-workbench"
+      },
+      "job": "career-library-refine",
+      "owner": "career-evidence",
+      "state": "conflict",
+      "files": [
+       "experience-library.md"
+      ],
+      "reason": null,
+      "ahead": 3,
+      "oldest": "2026-11-30T21:14:05+00:00",
+      "oldest_ms": 1796073245000,
+      "episode": "4f1c9ab",
+      "tip": "a91e0d2",
+      "needs_you": true,
+      "can_send": true,
+      "can_merge": false,
+      "escalate": {
+       "conflict": "now",
+       "waiting": "never"
+      },
+      "reported_by": {
+       "run": "4b1d7c0a9e22",
+       "job": "career-library-refine",
+       "started_ms": 1796073000000,
+       "sha": "a91e0d2"
+      },
+      "next_try_ms": 1796774400000,
+      "tuned": []
+     }
+    ]
+   },
+   "LandingList": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "checked_ms": {
+      "type": "integer"
+     },
+     "needs_you": {
+      "type": "integer"
+     },
+     "repos": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        },
+        "branches": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/LandingBranch"
+         }
+        },
+        "total": {
+         "type": "integer",
+         "description": "Every job branch of the repository, merged ones included."
+        },
+        "next_try_ms": {
+         "type": [
+          "integer",
+          "null"
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "path",
+        "branches",
+        "total",
+        "next_try_ms"
+       ]
+      }
+     }
+    },
+    "required": [
+     "checked_ms",
+     "needs_you",
+     "repos"
+    ],
+    "description": "Every job branch main does not hold, per repository, the rows that need the operator first and then oldest work first. A repository with no branch lists none: the empty state is the checked line.",
+    "examples": [
+     {
+      "checked_ms": 1796160000000,
+      "needs_you": 1,
+      "repos": [
+       {
+        "id": "resume-workbench",
+        "name": "resume-workbench",
+        "path": "/home/ybx/Documents/resume-workbench",
+        "branches": [
+         {
+          "id": "resume-workbench--career-library-refine",
+          "branch": "jobs/career-library-refine",
+          "repo": {
+           "id": "resume-workbench",
+           "name": "resume-workbench",
+           "path": "/home/ybx/Documents/resume-workbench"
+          },
+          "job": "career-library-refine",
+          "owner": "career-evidence",
+          "state": "conflict",
+          "files": [
+           "experience-library.md"
+          ],
+          "reason": null,
+          "ahead": 3,
+          "oldest": "2026-11-30T21:14:05+00:00",
+          "oldest_ms": 1796073245000,
+          "episode": "4f1c9ab",
+          "tip": "a91e0d2",
+          "needs_you": true,
+          "can_send": true,
+          "can_merge": false,
+          "escalate": {
+           "conflict": "now",
+           "waiting": "never"
+          },
+          "reported_by": {
+           "run": "4b1d7c0a9e22",
+           "job": "career-library-refine",
+           "started_ms": 1796073000000,
+           "sha": "a91e0d2"
+          },
+          "next_try_ms": 1796774400000,
+          "tuned": []
+         }
+        ],
+        "total": 4,
+        "next_try_ms": 1796774400000
+       }
+      ]
+     }
+    ]
+   },
+   "LandingMerge": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "branch": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "merged",
+       "current",
+       "waiting",
+       "conflict"
+      ]
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "at_run": {
+      "const": true
+     },
+     "commits": {
+      "type": "integer",
+      "description": "On `merged`: the commits of the branch that main took in."
+     }
+    },
+    "required": [
+     "branch",
+     "state",
+     "files",
+     "reason",
+     "sha"
+    ]
+   },
+   "RunLanding": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "branch": {
+      "type": "string"
+     },
+     "repo": {
+      "$ref": "#/components/schemas/LandingRepo"
+     },
+     "sha": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "landed": {
+      "type": "boolean"
+     },
+     "on_main": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "Whether the run's commit is live; null when it landed nothing."
+     },
+     "state": {
+      "enum": [
+       "merged",
+       "waiting",
+       "conflict"
+      ],
+      "description": "Where the branch stands now."
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "reason": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "recorded": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "What the run recorded when it ended: a hint about that moment, never shown as current."
+     },
+     "others": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LandingBranch"
+      },
+      "description": "Every other unmerged branch in the repository."
+     }
+    },
+    "required": [
+     "id",
+     "branch",
+     "repo",
+     "sha",
+     "landed",
+     "on_main",
+     "state",
+     "files",
+     "reason",
+     "recorded",
+     "others"
+    ],
+    "description": "Where a run's commits went, now: its record joined to the refs. Null for a run that landed nothing.",
+    "examples": [
+     {
+      "id": "resume-workbench--career-library-refine",
+      "branch": "jobs/career-library-refine",
+      "repo": {
+       "id": "resume-workbench",
+       "name": "resume-workbench",
+       "path": "/home/ybx/Documents/resume-workbench"
+      },
+      "sha": "a91e0d2",
+      "landed": true,
+      "on_main": false,
+      "state": "conflict",
+      "files": [
+       "experience-library.md"
+      ],
+      "reason": null,
+      "recorded": "waiting",
+      "others": []
+     }
+    ]
+   },
+   "LandingDiffSide": {
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "$ref": "#/components/schemas/File"
+     }
+    ]
+   },
+   "LandingDiff": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "A branch against main, file by file, for the files both change: `main` is what main changed since they diverged and `branch` what the branch changed. Empty for a branch that does not conflict.",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "branch": {
+      "type": "string"
+     },
+     "state": {
+      "enum": [
+       "merged",
+       "waiting",
+       "conflict"
+      ]
+     },
+     "files": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "path": {
+         "type": "string"
+        },
+        "main": {
+         "$ref": "#/components/schemas/LandingDiffSide"
+        },
+        "branch": {
+         "$ref": "#/components/schemas/LandingDiffSide"
+        }
+       },
+       "required": [
+        "path",
+        "main",
+        "branch"
+       ]
+      }
+     }
+    },
+    "required": [
+     "id",
+     "branch",
+     "state",
+     "files"
+    ],
+    "examples": [
+     {
+      "id": "resume-workbench--career-library-refine",
+      "branch": "jobs/career-library-refine",
+      "state": "conflict",
+      "files": [
+       {
+        "path": "experience-library.md",
+        "main": {
+         "path": "experience-library.md",
+         "added": 1,
+         "removed": 1,
+         "truncated": false,
+         "lines": [
+          {
+           "op": "-",
+           "text": "- Python"
+          },
+          {
+           "op": "+",
+           "text": "- Python, Rust"
+          }
+         ]
+        },
+        "branch": {
+         "path": "experience-library.md",
+         "added": 1,
+         "removed": 0,
+         "truncated": false,
+         "lines": [
+          {
+           "op": "+",
+           "text": "### P5-D. Memory served to scheduled runs"
+          }
+         ]
+        }
+       }
+      ]
+     }
     ]
    }
   },

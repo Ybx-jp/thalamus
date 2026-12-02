@@ -379,14 +379,40 @@ function sharedItem(it) {
 async function renderChange(r, seq) {
   const d = await api("changes/" + encodeURIComponent(r.sha));
   setChrome("change " + d.sha, backTarget(r, { job: (d.job || "").split(":")[0] }));
-  if (paint(seq, changeView(d))) markChangeRead(d.sha);
+  const waits = d.live === false ? await changeLanding(d) : null;
+  if (paint(seq, changeView(d, waits))) {
+    markChangeRead(d.sha);
+    if (waits) loadBranchDispatch();
+  }
 }
 
-function changeView(d) {
+// N11 L3: a change whose commit is only on a job branch is not live yet. The receipt says so
+// (`live`) and names the branch's landing id (`landing`), which is asked for where it stands;
+// when it names none, or the branch does not load, the card says only that the change is not
+// live yet, and Revert keeps the source's reason.
+async function changeLanding(d) {
+  let m = null;
+  if (typeof d.landing === "string" && d.landing) {
+    try { m = landingModel(await api("landing/" + encodeURIComponent(d.landing))); } catch (_) { m = null; }
+  }
+  const job = (d.job || "").split(":")[0];
+  const lead = job ? job + " keeps running the old setup until this merges." : "The old setup keeps running until this merges.";
+  if (!m) {
+    return { el: h("section.s-card.lb-card", h("div.lb-rule.lb-muted", h("h3.lb-h", "Not live yet: waiting to merge into main"),
+      h("p.lb-b", lead))), branch: null };
+  }
+  const cur = branchEntry(m, true);
+  cur.lead = lead;
+  paintBranch(m.id);
+  return { el: h("section.s-card.lb-card", cur.el), branch: m.branch };
+}
+
+function changeView(d, waits) {
   const out = [h("div.j-change-head", h("h1.j-h1", d.title), h("div.muted.small", d.line))];
+  if (waits) out.push(waits.el);
   if (d.gate) out.push(gateCard(d.gate));
   for (const f of d.diff || []) out.push(diffCard(f));
-  out.push(changeFoot(d));
+  out.push(changeFoot(d, waits && waits.branch));
   return h("div.j-change", out);
 }
 
@@ -407,31 +433,7 @@ function gateCard(g) {
     g.note ? h("p.j-gate-note", g.note) : null);
 }
 
-// The indentation every non-blank line of a hunk shares, so a prompt nested in a list
-// does not start each diff line halfway across a phone.
-function commonIndent(lines) {
-  let min = Infinity;
-  for (const l of lines) {
-    if (!l.text || !l.text.trim()) continue;
-    min = Math.min(min, l.text.length - l.text.trimStart().length);
-  }
-  return Number.isFinite(min) ? min : 0;
-}
-
-function diffCard(f) {
-  const lines = f.lines || [];
-  const cut = commonIndent(lines);
-  // The +/- sits in its own gutter column; a wrapped line hangs under its text, so
-  // the sign stays readable on every visual line of it.
-  return h("section.s-card.j-diff",
-    h("div.j-diff-head.mono", h("span.grow", f.path), h("span.muted", `+${f.added} −${f.removed}`)),
-    h("div.j-diff-body.mono", lines.map((l) =>
-      h("div.j-diff-line." + (l.op === "+" ? "add" : l.op === "-" ? "del" : "ctx"),
-        h("span.j-diff-op", { "aria-hidden": l.op === " " ? "true" : null }, l.op === " " ? "" : l.op),
-        h("span.j-diff-text", l.text.slice(Math.min(cut, l.text.length - l.text.trimStart().length)))))));
-}
-
-function changeFoot(d) {
+function changeFoot(d, branch) {
   const job = d.auto_apply_job || d.job;
   const toggle = switchEl(d.auto_apply, "Auto-apply for this job", async (on) => {
     await apiPost("jobs/" + encodeURIComponent(job) + "/auto-apply", { on });
@@ -447,8 +449,9 @@ function changeFoot(d) {
     h("div.j-foot-row", h("span.grow", "auto-apply for this job"), toggle),
     h("div.j-foot-acts", revert,
       h("a.s-btn.j-btnlink", { href: "#/commit/" + encodeURIComponent(d.sha) }, "Open commit in repos ›")),
-    h("p.small.muted", d.revert && !d.revert.available && d.revert.reason
-      ? d.revert.reason : "Reverting pauses auto-apply for this job first."));
+    h("p.small.muted", d.live === false && branch
+      ? "Nothing to revert yet: " + d.sha + " is only on " + branch + ", not in main. Revert comes back once it merges."
+      : d.revert && !d.revert.available && d.revert.reason ? d.revert.reason : "Reverting pauses auto-apply for this job first."));
 }
 
 // ---- J5 ----
@@ -458,10 +461,43 @@ async function renderRun(r, seq) {
   const all = r.params.findings === "all";
   const d = await api("runs/" + encodeURIComponent(r.run) + (all ? "?findings=all" : ""));
   setChrome(d.title || "run", backTarget(r, { job: d.job }));
-  paint(seq, runView(d));
+  const landing = await runLanding(d.landing);
+  if (paint(seq, runView(d, landing)) && landing) loadBranchDispatch();
 }
 
-function runView(d) {
+// N11 L1, L2: where the run's commits went, between the tiles and the findings. The run's
+// own branch is read again by id with the run's commit, so the card says where it stands now
+// (a commit main holds is a ✓ line); then the repository's other job branches from `others`.
+// A run that landed no commit draws only the others.
+async function runLanding(l) {
+  if (!l || typeof l !== "object" || typeof l.id !== "string") return null;
+  let row = null;
+  if (l.landed) {
+    try { row = await api("landing/" + encodeURIComponent(l.id) + (l.sha ? "?sha=" + encodeURIComponent(l.sha) : "")); }
+    catch (_) { row = null; }
+  }
+  const now = Date.now();
+  const m = l.landed ? landingModel(row || l) : null;
+  if (m) {
+    if (l.on_main === true) m.state = "merged";
+    if (l.sha) m.sha = String(l.sha);
+  }
+  const others = (Array.isArray(l.others) ? l.others : []).map(landingModel).filter(Boolean);
+  const repo = (l.repo && l.repo.name) || "";
+  const sect = (label, sub) => h("div.j-sect.lb-sect", h("div", h("span.s-label", label), h("span.j-sect-sub", sub)));
+  const out = [];
+  if (m) {
+    out.push(sect("Where this run's commits went", "Jobs commit on their own branch, then merge into main."),
+      h("div.lb-own", branchEntry(m, true).el));
+  }
+  if (others.length) {
+    out.push(sect("Other job branches" + (repo ? " in " + repo : ""), "Tried again when this run started."),
+      others.map((o) => otherBranchRow(o, now)));
+  }
+  return out.length ? h("div.lb-run", out) : null;
+}
+
+function runView(d, landing) {
   // The header line is one line, cut at its end with an ellipsis and opened by a tap
   // (N7 §6); the source sends it whole.
   const line = h("div.j-jobhead-sub.mono.j-clip", d.line);
@@ -470,6 +506,7 @@ function runView(d) {
     h("div.j-runhead", h("span.grow.j-runhead-job", d.job), statusWord(d.status)), line)];
   out.push(h("div.j-tiles", (d.tiles || []).map((t) => h("div.s-card.j-tile",
     h("div.j-tile-label", t.label), h("div.j-tile-value.mono", t.value), h("div.j-tile-sub.small.muted", t.sub)))));
+  if (landing) out.push(landing);
   const f = d.findings || {};
   out.push(h("div.j-sect.j-find-head", h("span.s-label", f.heading || "findings"),
     (f.items || []).length ? h("span.j-find-cap", "Rate each one: your ratings tune what this job reports.") : null));
@@ -899,6 +936,8 @@ function diffPanel(d) {
 
 if (typeof window !== "undefined" && document.getElementById("main")) {
   window.addEventListener("hashchange", route);
+  // A Try merging now that merged, or a sent branch the console merged: draw the screen again.
+  branchesChanged = () => route();
   // A desktop window resized across the threshold swaps D1 and J1.
   let wasDesk = window.innerWidth >= DESKTOP_MIN_PX;
   window.addEventListener("resize", () => {

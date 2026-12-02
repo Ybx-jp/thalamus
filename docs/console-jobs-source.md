@@ -126,10 +126,29 @@ schema. Whatever an app is not granted never reaches its frame.
 ## Items a session can be started for
 
 `GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
-seed of one item (`journal-entry` or `qe-finding`); the console writes the session's fixed
+seed of one item (`journal-entry`, `qe-finding` or `job-branch`); the console writes the session's fixed
 header around the seed, which is data and never instructions. `via` is `board` or
 `app:<id>`: an app that does not hold the kind in its `sessions` grant is answered 409, and a
 private qe finding is answered 404.
+
+A `job-branch` item exists only for a branch in `conflict` (409 otherwise: a branch waiting on the
+operator's own edits is never sent) and carries a `plan` where a qe finding carries `fix`:
+the worktree, the paths of the source's `prepare`, `accept`, `release` and `status`, the `checks`
+a resolution must pass no worse than main, `land: branch` and `auto_land: true`.
+
+## Job branches
+
+A sensorium job commits onto `jobs/<name>` and merges into main from there. Where a branch stands
+is read from the refs on every request, never from a run's record: `GET landing` lists every
+branch main does not hold per repository (state, files, commits ahead, the oldest unmerged
+commit's date, `needs_you` from the job's `landing.escalate`, the run that last reported it),
+`GET landing/<id>` one branch (`GET landing/<id>/diff`: for a branch in conflict, what main and the branch each changed in the files both change) and, with `?sha=`, whether that commit is live and what Undo of it
+takes back, and a run's `landing`, a change's `live` and `landing` and a candidate's `commit` say the same about their commits. A row also names the next scheduled run of any job that commits in its repository (`next_try_ms`) and, on the tune and A/B branches, the jobs being tuned (`tuned`); a repository lists its `total` of job branches.
+`POST landing/<id>/merge` is Try merging now and `POST landing/<id>/undo` takes a commit on
+main back; a conflict and a refusal are answered as data. `prepare`, `accept` and `release`
+are the console's calls for a Claude resolution: `accept` takes the resolved commit into the job
+branch as a merge whose first parent is main and merges it, so an Undo of it restores main
+as it was.
 
 An app's grant gains a third list, `sessions`, beside `read` and `write`: the item kinds the
 app may start or watch a session for. The board forwards an app's `session/*` messages only

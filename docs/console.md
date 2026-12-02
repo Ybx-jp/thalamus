@@ -788,8 +788,25 @@ the browser.<!-- (A0262, cites-as-live) -->
 A write (run now, replay, revert, a label, the auto-apply switch) is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
+A run that committed something says, between its tiles and its findings, where those
+commits went: a sensorium job commits on its own branch, `jobs/<name>`, and merges into
+main from there. The card names the feature rather than the branch (**Library edits can't
+merge by themselves**, **Library additions are waiting**), the files in the way, since
+when, and the branch and commit in a mono line. A branch waiting on edits in progress in
+the checkout of main has **Try merging now**, and its mono line says when the next job
+run in that repository will try again; one that clashes with main has **Send to
+<scope>**, to the scope its job names, and **See both changes ›**, which shows, file by
+file, what main changed and what the branch changed, with the merge command for doing it
+by hand at the foot. A tuning or A/B branch is headed by the jobs it changes
+(**career-roles-review tuning**). Under it, **Other job branches in <repo>** lists the
+repository's other unmerged branches, one line each, and the branches this run merged
+(**Library additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
+commit is only on a job branch opens with **Not live yet** above its replay gate, and its
+Revert stays disabled, saying the commit is only on that branch, until it merges.
+
 The source composes every word the pages show and sends a status as a word and a tone;
-the pages print the word. The paths and shapes a source answers with are in
+the pages print the word, except where a job branch stands: the source sends that as
+facts and flags, and the page words them the one way the jobs pages and the board share. The paths and shapes a source answers with are in
 [console-jobs-source.md](console-jobs-source.md).
 
 ### The board
@@ -817,7 +834,8 @@ that device, even after a reload, until you tap **Next pair**.
 
 When a change a retro proposed ships by itself, a card at the top of its scope's board
 says so until you tap **Undo** or **Keep it**. After Undo it says the job is back to how
-it ran before. **See the change ›** opens the change in full: what it takes out and
+it ran before. While the commit it made is only on its job branch, the card says **Not
+live yet** and where that branch stands, and Undo is disabled until it merges. **See the change ›** opens the change in full: what it takes out and
 puts in, why the retro proposed it, how your judged pairs split, and how close the test
 is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
 A changes widget lists one scope's changes: the open ones first, each with where it
@@ -840,6 +858,22 @@ itself. A question goes, and a session starts, only when you have just tapped in
 page.<!-- (A0289, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
 window.
+
+Above the widgets, **Job commits not in main yet** lists every job branch main does not
+hold, in every repository a job lands in: the ones that need you first (a clash with main,
+or a branch that has waited longer than its job allows), then the oldest. Each row has its
+feature's heading, one sentence naming the file, a mono line with the repository and since
+when, and at most one push: **Send to <scope>** for a clash, **Try merging now** for a
+waiting branch that needs you. A branch that only waits has a muted rule and no push; it
+merges by itself the next time a job runs in that repository, and the row says when that
+is. With none, the widget says **Every job's commits are in main**, how many job branches
+there are and when it last looked.<!-- (A0293, cites-as-live) -->
+A branch you send becomes the findings widget's card below, changing in place: the scope
+on it, with **Watch the session** and **Stop**; a question only you can answer, with at
+most two answers as buttons and **Reply ›** beside them; then merged, with **Undo the
+merge (N commits)** in the outline style, which stays on the board for a day. An Undo
+the repository refuses says so on the card, in red, with its reason. The same card is on
+the run page. The widget is not part of the layout and shows under every scope.
 
 A findings widget lists what qe found and reproduced, one card each: the finding in
 one plain sentence, whether qe's test is on master or still in a pull request, and **Send
@@ -875,9 +909,9 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
-| `GET dispatch?ids=` | the card text of each dispatched finding, composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, null otherwise); with no `ids`, every finding whose rank is not null |
-| `POST dispatch`, `dispatch/<f>/stop`, `/merge`, `/say` | send a finding, stop it, merge its fix, answer it |
-| `GET dispatch/<f>/diff` | the change as unified diff, or the pull request once there is one |
+| `GET dispatch?ids=&kind=` | the card text of each dispatch of `kind` (`qe-finding`, the default, or `job-branch`), composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, 2 a merged job branch for a day, null otherwise); with no `ids`, every dispatch whose rank is not null |
+| `POST dispatch`, `dispatch/<id>/stop`, `/merge`, `/say`, `/undo` | send an item (`{finding}` for a qe finding, `{kind: "job-branch", id}` for a branch), stop it, merge a qe fix, answer it, undo a merged branch; `kind` rides in the body or the query and is a qe finding when absent |
+| `GET dispatch/<id>/diff` | the change as unified diff, or the pull request once there is one |
 
 The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journal entry;
 `board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
@@ -897,6 +931,21 @@ pushes the branch, opens the pull request, merges it, and is `done` only when Gi
 Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/` and are
 locked, because the prune-merged-worktrees hook removes a clean worktree whose branch is
 already merged, which a fix with no commits yet is.
+
+The same table and the same watcher carry a second kind, a sensorium job branch in conflict
+with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`
+(a qe finding's is `dispatch/<id>.json`). What differs is the `plan` the item's provider gives
+in place of qe's `fix`: `land: branch` and `auto_land: true`, so a resolved branch skips
+`fix_ready` and merges at once. Every git write on the instance's repository is a call to the
+jobs source (`landing/<id>/prepare`, `accept`, `release`); the console keeps the session,
+runs the plan's `checks` in the worktree and compares them with the same checks run on main
+when the dispatch began, passing a failure only where main failed the same way. A resolution
+the source takes in lands as `merging`, then `done` once the commit is on main; a branch
+that waits on the operator's uncommitted edits at that moment is muted, pushes nothing and
+clears by itself. A branch not in conflict is never sent (the source answers 409). Undo
+(`dispatch/<id>/undo`) takes the merge back off main and answers a refusal as data. A
+conflict nobody has sent is pushed once per episode when its job's `landing.escalate` makes
+it a row that needs the operator (`escalate` in the watcher, every minute).
 
 ## Keeping it running
 
