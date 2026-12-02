@@ -2400,7 +2400,9 @@ def _report_expert_boundaries():
         print(f"    reports to {tree.superior(scope)}")
         bound = [origin for origin, _ in inherited_rules(manifest)]
         print(f"    rules      from: {', '.join(bound) if bound else '(none)'}")
-        writes = manifest.write_boundary.deny_globs
+        writes = list(manifest.write_boundary.deny_globs)
+        if manifest.write_boundary.deny_repositories:
+            writes.append("any git work tree, and git's write subcommands")
         print(f"    writes     denied: {', '.join(writes) if writes else '(nothing)'}")
         write_exceptions = manifest.write_boundary.allow_globs
         if write_exceptions:
@@ -2415,7 +2417,8 @@ def _report_expert_boundaries():
 
     print("\nBoundaries are enforced by the role-guard PreToolUse hook, which binds "
           "the file-editing tools, `Skill`, `Artifact`, `mcp__penpot__*`, "
-          "`mcp__claude-artifacts__*`, and `Bash` by name when a manifest denies it. "
+          "`mcp__claude-artifacts__*`, and `Bash` by name when a manifest denies it "
+          "and by git subcommand under `deny_repositories`. "
           "What a Bash command writes "
           "and `Read` on a SKILL.md are named misses (role-guard.sh). Which of these "
           "binds on which harness is a separate question with a separate record: "

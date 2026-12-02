@@ -113,6 +113,7 @@ class BoundaryRow:
 # the re-ask — our own tables, checked against our own claim.
 WIRING_REQUIREMENT: dict[str, tuple[str, str]] = {
     "write_boundary.path": ("role-guard.sh", "Write"),
+    "write_boundary.command": ("role-guard.sh", "Bash"),
     "path_ownership.path": ("role-guard.sh", "Write"),
     "capability_boundary.tool": ("role-guard.sh", "Artifact"),
     "capability_boundary.mcp_tool": ("role-guard.sh", "mcp__penpot__.*"),
@@ -173,9 +174,18 @@ BOUNDARY_ROWS: tuple[BoundaryRow, ...] = (
     BoundaryRow(
         "write_boundary.path", "claude", Provision.PROVIDED, _WIRED,
         "role-guard.sh resolves the pin, then fnmatches the path against the "
-        "manifest's allow_globs and, failing those, its deny_globs. Bash and a "
-        "repo that keeps implementation outside "
-        "`src/` are named misses, not gaps in the wiring.",
+        "manifest's allow_globs and, failing those, its deny_globs, then, under "
+        "deny_repositories, looks for a `.git` in the path's ancestry. A repo that "
+        "keeps implementation outside `src/` is a named miss, not a gap in the "
+        "wiring.",
+    ),
+    BoundaryRow(
+        "write_boundary.command", "claude", Provision.PROVIDED, _WIRED,
+        "Under deny_repositories, role-guard.sh matches the Bash command for a git "
+        "subcommand that changes a repository (commit, add, push, checkout, ...) at "
+        "a command position. It closes the commit route a subagent of a bounded "
+        "scope took in #490; what a command writes by redirection or through a "
+        "script is not read, and passes.",
     ),
     BoundaryRow(
         "path_ownership.path", "claude", Provision.PROVIDED, _WIRED,

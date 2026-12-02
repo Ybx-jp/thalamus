@@ -14,9 +14,11 @@
 # Two boundaries, declared tier-0 in the manifest so they version with the rest of
 # the contract and no model can widen them.
 #
-# `write_boundary.deny_globs` (contract/manifest.WriteBoundary) bounds paths, and a
-# scope that declares nothing is untouched — every scope today except `qe` and
-# `designer`, since `architect` writes code by charter.
+# `write_boundary` (contract/manifest.WriteBoundary) bounds paths, and a scope that
+# declares nothing is untouched — every scope today except `qe` and `designer`, since
+# `architect` writes code by charter. `deny_globs` bounds by pattern (qe's `*/src/*`);
+# `deny_repositories` bounds by place — any git work tree, plus the git subcommands
+# that change a repository when they arrive through Bash (designer's).
 #
 # `capability_boundary` (contract/manifest.CapabilityBoundary) bounds tools and
 # named skills, and its default runs the other way: a scope that declares nothing
@@ -37,8 +39,10 @@
 #
 #   - Bash writes files without touching an editing tool, and a repository that does
 #     not put implementation under `src/` escapes qe's `*/src/*` deny. A Bash call
-#     reaches the guard only as a tool name, for a manifest that denies `Bash`
-#     outright; the paths its command writes are never read.
+#     reaches the guard as a tool name, for a manifest that denies `Bash` outright,
+#     and as a command for `deny_repositories`, which matches git's write
+#     subcommands by word. The paths a command writes are never read, so `cat >`
+#     into a work tree, or a script that runs git itself, still passes.
 #   - `Read` on a SKILL.md gets the procedure into context with no `Skill` call. No
 #     tool-name matcher can see that.
 #   - A denied `Artifact` can become a hand-written page: qe's write boundary denies
@@ -103,12 +107,13 @@ case "$tool_name" in
     kind=tool
     target="$tool_name" ;;
   Bash)
-    # The tool name only. A manifest copy that denies `Bash` takes the shell away
-    # from a job context; what a permitted command writes is not read here (the
-    # named miss above). A scope with no Bash deny passes, and `main` exits before
-    # any manifest loads.
-    kind=tool
-    target="$tool_name" ;;
+    # The tool name, for a manifest copy that denies `Bash` outright (a job context
+    # with no shell), and then the command, for `deny_repositories`. What a permitted
+    # command writes is not read here (the named miss above). `main` exits before any
+    # manifest loads.
+    kind=command
+    target="$tool_name"
+    command=$(printf '%s' "$input" | jq -r '.tool_input.command // empty') ;;
   mcp__penpot__*|mcp__claude-artifacts__*)
     # Named individually rather than folded into Artifact's `kind=tool`: the target
     # is the specific MCP tool (`mcp__penpot__create_shape`, not a bare `Artifact`),
@@ -261,27 +266,37 @@ fi
 
 [ -n "$target" ] || exit 0
 
-# Resolve the manifest's boundary in-process. Prints the matched glob and the
-# operator's reason on a block, nothing at all on a pass. A scope whose manifest
+# Resolve the manifest's boundary in-process. Prints which boundary fired (`write`
+# or `capability`), the matched pattern and the operator's reason on a block, nothing
+# at all on a pass. The Bash command arrives on fd 3 rather than in argv, so a long
+# heredoc cannot overflow the argument limit and fail the check open. A scope whose
+# manifest
 # is missing or unreadable fails OPEN: this guard is defence-in-depth over a
 # boundary the manifest also states in prose, and a hook that hard-fails every
 # edit because a YAML file moved is a worse outcome than an unenforced boundary.
-verdict=$("$py" - "$scope" "$kind" "$target" <<'PY' 2>/dev/null || true
+verdict=$("$py" - "$scope" "$kind" "$target" 3<<<"${command:-}" <<'PY' 2>/dev/null || true
 import sys
 try:
     from thalamus.contract.manifest import load_manifest
     scope, kind, target = sys.argv[1], sys.argv[2], sys.argv[3]
     manifest = load_manifest(scope)
+    # Never the raw capability field: its None is "inherit the expert default", and
+    # reading it directly would unbind every scope that declared nothing.
+    capability = manifest.effective_capability_boundary
+    write = manifest.write_boundary
+    source, pattern = "write", None
     if kind == "path":
-        boundary = manifest.write_boundary
-        pattern = boundary.denies(target)
+        pattern = write.denies(target)
+    elif kind == "skill":
+        source, pattern = "capability", capability.denies_skill(target)
     else:
-        # Never the raw field: its None is "inherit the expert default", and
-        # reading it directly would unbind every scope that declared nothing.
-        boundary = manifest.effective_capability_boundary
-        pattern = (boundary.denies_skill(target) if kind == "skill"
-                   else boundary.denies_tool(target))
+        source, pattern = "capability", capability.denies_tool(target)
+        if not pattern and kind == "command":
+            with open(3, closefd=False) as fd:
+                source, pattern = "write", write.denies_command(fd.read())
     if pattern:
+        boundary = write if source == "write" else capability
+        print(source)
         print(pattern)
         print(boundary.reason.strip())
 except Exception:
@@ -297,17 +312,23 @@ if [ -z "$verdict" ]; then
   exit 0
 fi
 
-# The same expansion, for the same reason as the ownership branch above. `tail -n +2`
+# The same expansion, for the same reason as the ownership branch above. `tail -n +3`
 # stays a pipeline: it reads its input to the end, so it never closes the pipe early.
-pattern=${verdict%%$'\n'*}
-reason=$(printf '%s' "$verdict" | tail -n +2)
+source=${verdict%%$'\n'*}
+rest=${verdict#*$'\n'}
+pattern=${rest%%$'\n'*}
+reason=$(printf '%s' "$verdict" | tail -n +3)
 log_event block "$pattern"
 
-case "$kind" in
-  path)
+case "$source:$kind" in
+  write:path)
     verb="does not write"
     declared="config/experts/${scope}.yaml (\`write_boundary\`)" ;;
-  skill)
+  write:command)
+    verb="does not run"
+    target="$pattern"
+    declared="config/experts/${scope}.yaml (\`write_boundary.deny_repositories\`)" ;;
+  *:skill)
     verb="does not invoke the skill"
     declared="the expert capability default (contract/manifest.EXPERT_CAPABILITY_DEFAULT), unless config/experts/${scope}.yaml overrides it" ;;
   *)

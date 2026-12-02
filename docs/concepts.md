@@ -67,6 +67,12 @@ A manifest can also declare:
   independent of it. `deny_globs` match absolute POSIX paths; optional `allow_globs` are
   evaluated first and provide narrow exceptions for artifact trees whose file extensions
   would otherwise trip a broad language deny.<!-- (A0005, cites-as-live) -->
+  `deny_repositories` bounds by place instead of by pattern: every path inside a git
+  work tree is denied, and so is a Bash command that runs a git subcommand which
+  changes a repository.<!-- (A0291, cites-as-live) -->
+  The `designer` manifest is the example — it may write scripts
+  that drive its design tool anywhere outside a repository, and nothing it writes or
+  commits lands in one.
 - **`capability_boundary`** — which skills and tools the scope may
   reach.<!-- (A0006, cites-as-live) -->
 - **`cost`** — the name of a preset the scope's sessions run on: a model class
