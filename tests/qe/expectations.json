@@ -130,13 +130,6 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
-    },
-    {
-      "case": "landing-accept-refuses-what-is-not-built-on-the-branch",
-      "failure_class": "failed-open",
-      "witness_contains": "200 {'ok': True, 'state': 'merged'",
-      "triaged_at_rev": "8fc6e92",
-      "note": "Not yet filed as an issue. Since the idempotent-accept change, gitrepo.accept treats any `resolved` that main already holds as a replay: POST accept {resolved: <main's head>, expect_tip: <main's head>} on a branch in conflict answers 200 ok=True state=merged with main's head as `full`, writes nothing, and the branch stays in conflict. The console's watcher then reads on_main(full) and would turn the card done for a conflict that was never resolved. The replay branch needs `resolved` to descend from expect_tip (the check that follows it) and the branch tip to be on main. Moving the ancestor-of-main test after the built-from-branch test makes this stale."
     }
   ]
 }
