@@ -287,7 +287,8 @@ def _member_argv(scope: str, project_root: Path, base: Path | None, room: str,
 
 def spawn(scope: str, cwd: Path, session: str = ROSTER_SESSION,
           base: Path | None = None, room: str | None = None,
-          harness: str = "claude") -> None:
+          harness: str = "claude", extra_env: dict[str, str] | None = None,
+          kickoff: str = "") -> None:
     """Open ONE detached pinned window on demand — the plane's spawn button.
 
     Spawn creates a single expert window in a chosen directory: `cwd` becomes the
@@ -313,7 +314,12 @@ def spawn(scope: str, cwd: Path, session: str = ROSTER_SESSION,
         persona = pin.agent_name(scope)  # main has no manifest/agent by design
         if harness == "codex":
             pin.write_codex_profile(manifest, base=base)
-    argv = [*launch_argv(harness, scope, persona=persona), *launch_flags(room, scope, harness)]
+    argv = [*launch_argv(harness, scope, persona=persona, extra_env=extra_env),
+            *launch_flags(room, scope, harness)]
+    if kickoff:
+        # The first turn, as claude's positional prompt (measured 2026-12-01: with
+        # `--agent` it is submitted as the first turn). Last, after every flag.
+        argv.append(kickoff)
 
     # The session must exist (`thalamus console` creates it at startup, and the tty
     # unit's `tmux -L thalamus new -A -s thalamus` does on first connect); create it if

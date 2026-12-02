@@ -159,6 +159,12 @@ if [ -n "$session_id" ]; then
   # resolved by thalamus_resolve_session_type and read back at distillation: an
   # autonomous session's nodes are held at tier 2 and its threads stay out of the
   # operator's queue until promoted.
+  # The board session this window was started for (console/board_sessions.py): on the
+  # argv's `env` prefix, so it survives a recycle, and recorded here so the console
+  # can find the session again from the item. Anything not shaped like a binding id is
+  # dropped rather than written into the ledger.
+  board_binding="${THALAMUS_BOARD_BINDING:-}"
+  case "$board_binding" in bs-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) board_binding="" ;; esac
   jq -cn --arg sid "$session_id" --arg scope "$scope" --arg cwd "$cwd" \
     --arg agent "${CLAUDE_CODE_AGENT:-}" \
     --arg room "$(thalamus_resolve_room)" \
@@ -168,11 +174,13 @@ if [ -n "$session_id" ]; then
     --arg tmux_pane "$pane" \
     --arg repo_root "$repo_root" \
     --arg project "$project" \
+    --arg board_binding "$board_binding" \
     --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{session_id: $sid, scope: $scope, agent: $agent, room: $room,
       forked_from: $forked_from, session_type: $session_type, cwd: $cwd,
       entrypoint: $entrypoint, tmux_pane: $tmux_pane, repo_root: $repo_root,
-      project: $project, ts: $ts}' \
+      project: $project, ts: $ts}
+     + (if $board_binding == "" then {} else {board_binding: $board_binding} end)' \
     >> "$pin_dir/pins.jsonl"
 fi
 
@@ -303,6 +311,19 @@ if [ "$session_context" = "none" ]; then
   jq -n --arg notice "$operator_notice" \
     'if $notice == "" then {} else {systemMessage: $notice} end'
   exit 0
+fi
+
+# A session started from a board item is handed the item: the seed the console wrote
+# for its binding. Startup only: a `clear` or a resume is not the session the console
+# seeded, and measured 2026-12-01 that a startup hook's additionalContext reaches the
+# model while a resume fires the hook with source=resume.
+if [ "$source_kind" = "startup" ] && [ -n "${board_binding:-}" ]; then
+  seed_file="${THALAMUS_BOARD_DIR:-$HOME/.thalamus/board}/seeds/${board_binding}.md"
+  if [ -r "$seed_file" ]; then
+    context="$(cat "$seed_file")
+
+${context}"
+  fi
 fi
 
 jq -n --arg ctx "$context" --arg notice "$operator_notice" '{

@@ -488,8 +488,13 @@ def launch_argv(
     *,
     persona: str | None = None,
     selections: Mapping[str, str] | None = None,
+    extra_env: Mapping[str, str] | None = None,
 ) -> list[str]:
     """The argv for one pinned interactive session, pin included.
+
+    `extra_env` rides the same `env` prefix as the scope, for the same reason: it
+    must survive `respawn-window`. The console's board sessions carry their binding
+    this way (`console/board_sessions.py`).
 
     `persona` is the derived agent name for harnesses that have a selector, and is
     ignored by those that do not — the caller writes the agent file either way, since
@@ -536,6 +541,7 @@ def launch_argv(
     # The scope's tool-result caps, on the argv for the recycle trap's reason: a
     # window's `-e` environment is gone after `respawn-window`, and the caps with it.
     env = [f"{k}={v}" for k, v in launch_env(harness, scope, config_root()).items()]
+    env += [f"{k}={v}" for k, v in (extra_env or {}).items()]
     if not shape.persona_flag_carries_scope:
         # Nothing on this argv *names the scope to the hooks*, so a `respawn-window`
         # would re-exec it with the window's `-e` environment gone. The prefix is the
