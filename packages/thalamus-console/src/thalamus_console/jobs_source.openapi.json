@@ -9495,9 +9495,7 @@
         "type": "string"
        }
       },
-      "required": [
-       "scope"
-      ]
+      "required": []
      },
      "dir": {
       "type": "object",
@@ -9662,7 +9660,6 @@
     "required": [
      "item",
      "title",
-     "owner",
      "dir",
      "seed"
     ]
