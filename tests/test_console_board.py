@@ -176,7 +176,12 @@ def test_feed_merges_the_transcript_and_the_channel(env):
     out = bs.feed(h, b)
     assert [i["role"] for i in out["items"]] == ["user", "assistant", "point", "suggest"]
     assert out["items"][0]["text"] == "Q?"
+    point = out["items"][2]
+    assert point["mark"] == "2026-07" and point["mark_label"] == "July · 18.4%" and "view_label" not in point
     assert bs.feed(h, b, out["cursor"])["items"] == []
+    bs.tool(h, b, "point", {"mark": None, "view": "by-month"})
+    cleared = bs.feed(h, b, out["cursor"])["items"][0]
+    assert cleared["view_label"] == "By month" and cleared["mark"] is None and "mark_label" not in cleared
 
 
 def test_tools_validate_against_the_declared_set(env):

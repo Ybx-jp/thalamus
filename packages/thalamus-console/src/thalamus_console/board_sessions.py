@@ -463,12 +463,22 @@ def feed(host: Host, binding: str, after: str = "0.0") -> dict:
                 elif it["kind"] == "prose":
                     items.append({"id": f"t{it['seq']}", "t": it.get("ts"), "role": "assistant", "md": it.get("text", "")})
     new_c = cseq
+    declared = rec.get("declared") or {}
+    labels = {"view": {x["id"]: x["label"] for x in declared.get("views", [])},
+              "mark": {x["id"]: x["label"] for x in declared.get("marks", [])}}
     for ev in channel_read(binding, cseq):
         new_c = max(new_c, int(ev["seq"]))
         role = ev.get("type")
         if role in ("point", "suggest", "scratch"):
-            items.append({"id": f"c{ev['seq']}", "t": ev.get("t"), "role": role,
-                          **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch")}})
+            item = {"id": f"c{ev['seq']}", "t": ev.get("t"), "role": role,
+                    **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch")}}
+            if role == "point":
+                # The label the entry declared for what was pointed at, so the sheet can say it without
+                # holding the declared set; a cleared mark (null) has none.
+                for key in ("view", "mark"):
+                    if ev.get(key):
+                        item[f"{key}_label"] = labels[key].get(ev[key], "")
+            items.append(item)
     state = ("starting" if not st["session_id"] else "ended" if not st["live"]
              else "waiting" if st["waiting"] else "live")
     if not st["session_id"] and not st["live"]:
