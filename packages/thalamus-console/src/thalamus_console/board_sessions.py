@@ -1,4 +1,4 @@
-"""Board sessions — a board item (a journal entry, a qe finding) and the pinned session started for it.
+"""Board sessions — a board item (a journal entry, a qe finding, a chess game) and the pinned session started for it.
 
 The board page asks, the console acts, and this module is the only writer of every record
 about those sessions. A *binding* (`bs-<12 hex>`) joins an item `{kind, id}` to a window: the
@@ -11,7 +11,11 @@ Everything stateful is under `~/.thalamus/board/` (`THALAMUS_BOARD_DIR` override
     bindings/<b>.json       item, scope, dir, worktree, via, app, declared, created_ms, closed_ms
     items/<kind>/<id>.json  {"bindings": [newest last]}
     seeds/<b>.md            what the session is seeded with
-    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, note)
+    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, draw, note)
+
+A `chess-game` item (see `board_chess`) is the one kind whose session also drives the page: its
+`board_draw` tool appends `draw` events, which `feed` hands to the board page as items of role
+`draw` and the page relays to the app's frame as `session/draw`.
 
 The module touches nothing of the console's: `Host` carries every call it needs (tmux, the
 jobs source, the read view), so server.py builds one and a test builds another. Stdlib only.
@@ -29,17 +33,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
+from thalamus_console import board_chess
+
 BINDING = re.compile(r"^bs-[0-9a-f]{12}$")
 ENTRY_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$")
 KIND_ID = {"journal-entry": ENTRY_ID, "qe-finding": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
-           "job-branch": re.compile(r"^[A-Za-z0-9_-]{1,64}$")}
+           "job-branch": re.compile(r"^[A-Za-z0-9_-]{1,64}$"), "chess-game": board_chess.GAME_ID}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 VIA = re.compile(r"^(board|app:[a-z0-9][a-z0-9-]{0,40})$")
 SCRATCH_ID = re.compile(r"^[0-9a-f]{16}$")
 
 MAX_SAY = 2000
 MAX_EVENT = 4096
-KICKOFF = {"journal-entry": "", "qe-finding": "Begin the board item in your context.",
+KICKOFF = {"journal-entry": "", "chess-game": "", "qe-finding": "Begin the board item in your context.",
            "job-branch": "Begin the board item in your context."}
 VIEW_LINE = re.compile(r"\A\[viewing[^\n]*\]\n")
 
@@ -60,6 +66,14 @@ yourself: when your commit passes the checks the console takes it into the job b
 Resolve so that both sides' intent survives, and say what you are doing in one sentence with \
 board_note as you go. If resolving needs a fact only the operator knows, or a refusal stops a step, \
 call board_needs_you and stop.
+
+"""
+HEADER_CHESS = """\
+You are the operator's chess coach and he is reviewing the game below in the chess app. Answer him in \
+the conversation. Show him on his board with board_draw (set a position by FEN or by a ply of this \
+game, play a line in UCI, draw arrows and highlight squares with a role: good, bad, idea or warn; \
+clear when you are done). Your moves are drawn apart from the game's own, so say in words when a \
+line is a suggestion. Name no opponent and quote no PGN.
 
 """
 HEADER_FIX = """\
@@ -319,14 +333,17 @@ test files the instructions below name.
 
 
 def make_seed(block: dict, kind: str, extra_tools: bool, role: str = "") -> str:
-    head = HEADER.format(tools="board_note, board_needs_you" if extra_tools
-                         else "board_point, board_suggest, board_scratch")
+    tools = ("board_note, board_needs_you" if extra_tools else "board_draw, board_suggest"
+             if kind == "chess-game" else "board_point, board_suggest, board_scratch")
+    head = HEADER.format(tools=tools)
     if role == "flip":
         head = HEADER_FLIP
     elif kind == "qe-finding":
         head += HEADER_FIX
     elif kind == "job-branch":
         head += HEADER_RESOLVE
+    elif kind == "chess-game":
+        head += HEADER_CHESS
     declared = block.get("declared")
     tail = ""
     if declared:
@@ -482,9 +499,10 @@ def feed(host: Host, binding: str, after: str = "0.0") -> dict:
     for ev in channel_read(binding, cseq):
         new_c = max(new_c, int(ev["seq"]))
         role = ev.get("type")
-        if role in ("point", "suggest", "scratch"):
+        if role in ("point", "suggest", "scratch", "draw"):
             item = {"id": f"c{ev['seq']}", "t": ev.get("t"), "role": role,
-                    **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch")}}
+                    **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch", "by", "clear",
+                                                            "position", "play", "arrows", "squares")}}
             if role == "point":
                 # The label the entry declared for what was pointed at, so the sheet can say it without
                 # holding the declared set; a cleared mark (null) has none.
@@ -537,6 +555,15 @@ def tool(host: Host, binding: str, name: str, args: Any) -> str:
         return "Suggested."
     if name == "scratch":
         return _scratch(host, rec, args)
+    if name == "draw":
+        if rec["item"]["kind"] != "chess-game":
+            raise Refused(409, "board commands belong to a chess game")
+        try:
+            ev = board_chess.validate_draw(args)
+        except board_chess.DrawError as e:
+            raise Refused(400, str(e)) from None
+        channel_append(binding, ev)
+        return "Drawn. The app shows it if its board is open."
     raise Refused(404, "no such tool")
 
 

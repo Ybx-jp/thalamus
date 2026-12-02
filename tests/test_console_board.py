@@ -225,6 +225,110 @@ def test_board_tools_do_not_reach_another_sessions_binding(env):
         bs.tool(h, "../etc", "suggest", {"chips": ["a"]})
 
 
+# ------------------------------------------------------------------ a chess game
+
+GAME = "0f8c1a2e-5b7d-4c3e-9a1f-2d6b8e4a7c90"
+START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+
+def chess_block(env, ident=GAME):
+    env.items[f"chess-game/{ident}"] = {
+        "item": {"kind": "chess-game", "id": ident}, "title": "Game review", "app": "chess-positions",
+        "owner": {"scope": "main"}, "dir": {"path": str(env.tmp)}, "seed": "Move 23: Nf3 lost the exchange."}
+
+
+@pytest.mark.parametrize("ident,ok", [
+    (GAME, True), (GAME + "_0", True), (GAME + "_23", True), (GAME + "_999", True),
+    (GAME + "_1000", False), (GAME + "_023", False), (GAME + "_", False), (GAME.upper(), False),
+    ("../" + GAME, False), (GAME + "/x", False), ("12345678", False), (GAME + "_1_2", False)])
+def test_a_chess_game_id_is_a_uuid_and_an_optional_ply(ident, ok):
+    assert bool(bs.KIND_ID["chess-game"].match(ident)) is ok
+
+
+def test_a_chess_game_session_is_seeded_from_the_source_and_is_per_id(env):
+    chess_block(env)
+    chess_block(env, GAME + "_23")
+    h = env.host()
+    a = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")
+    b = bs.start_item(h, "chess-game", GAME + "_23", "app:chess-positions", scope="main")
+    assert a["binding"] != b["binding"]
+    assert ("GET", f"board/items/chess-game/{GAME}", "via=app:chess-positions") in env.source_log
+    seed = (bs.board_dir() / "seeds" / f"{a['binding']}.md").read_text()
+    assert "chess coach" in seed and "board_draw" in seed and "Nf3 lost the exchange" in seed
+    assert "board_point" not in seed
+    assert env.spawned[0][3] == ""
+    with pytest.raises(Refused):
+        bs.start_item(h, "chess-game", GAME + "_1000", "board", scope="main")
+
+
+def test_draw_events_reach_the_feed_marked_as_the_coach(env):
+    chess_block(env)
+    h = env.host()
+    b = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")["binding"]
+    msg = bs.tool(h, b, "draw", {"position": {"ply": 23}, "play": ["f3d4", "e5d4"],
+                                 "arrows": [{"from": "f3", "to": "d4", "role": "good"}],
+                                 "squares": [{"square": "d4", "role": "idea"}], "clear": "all"})
+    assert msg.startswith("Drawn")
+    ev = bs.channel_read(b)[0]
+    assert ev["type"] == "draw" and ev["by"] == "coach" and ev["play"] == ["f3d4", "e5d4"]
+    item = bs.feed(h, b)["items"][0]
+    assert item["role"] == "draw" and item["by"] == "coach" and item["position"] == {"ply": 23}
+    assert item["arrows"] == [{"from": "f3", "to": "d4", "role": "good"}] and item["clear"] == "all"
+    bs.tool(h, b, "draw", {"position": {"fen": START_FEN}})
+    assert bs.channel_read(b)[1]["position"] == {"fen": START_FEN}
+
+
+@pytest.mark.parametrize("bad", [
+    {}, {"clear": "everything"}, {"position": {}}, {"position": {"fen": START_FEN, "ply": 1}},
+    {"position": {"fen": START_FEN.replace(" w ", " x ")}}, {"position": {"fen": "x" * 101}},
+    {"position": {"fen": START_FEN.replace("RNBQKBNR", "RNBKKBNR")}},
+    {"position": {"ply": -1}}, {"position": {"ply": 1000}}, {"position": {"ply": True}}, {"position": {"ply": "3"}},
+    {"play": []}, {"play": ["e2e2"]}, {"play": ["e2e9"]}, {"play": ["E2E4"]}, {"play": ["e7e8k"]}, {"play": ["0000"]},
+    {"play": ["e2e4"] * 41}, {"play": "e2e4"}, {"play": [4]},
+    {"arrows": []}, {"arrows": [{"from": "e2", "to": "e2", "role": "good"}]},
+    {"arrows": [{"from": "e2", "to": "e4", "role": "red"}]}, {"arrows": [{"from": "e2", "to": "e4"}]},
+    {"arrows": [{"from": "e2", "to": "e4", "role": "good", "x": 1}]}, {"arrows": [{"from": "i2", "to": "e4", "role": "good"}] },
+    {"arrows": [{"from": "a1", "to": "h8", "role": "good"}] * 17}, {"arrows": ["e2e4"]},
+    {"squares": []}, {"squares": [{"square": "d9", "role": "good"}]}, {"squares": [{"square": "d5", "role": "x"}]},
+    {"squares": [{"square": "d5", "role": "good"}] * 17}, {"squares": [{"square": "d5", "role": "good", "y": 1}]},
+    {"cursor": "x", "clear": "all"}])
+def test_draw_refuses_a_malformed_command_and_writes_nothing(env, bad):
+    chess_block(env)
+    h = env.host()
+    b = bs.start_item(h, "chess-game", GAME, "board", scope="main")["binding"]
+    with pytest.raises(Refused) as e:
+        bs.tool(h, b, "draw", bad)
+    assert e.value.status == 400
+    assert bs.channel_read(b) == []
+
+
+def test_only_a_chess_game_session_may_draw(env):
+    journal_block(env)
+    h = env.host()
+    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    with pytest.raises(Refused) as e:
+        bs.tool(h, b, "draw", {"clear": "all"})
+    assert e.value.status == 409
+    assert bs.channel_read(b) == []
+    assert board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {"clear": "all"}, h)[0] == 409
+
+
+def test_the_draw_route_reaches_a_chess_session(env):
+    chess_block(env)
+    h = env.host()
+    b = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")["binding"]
+    status, out = board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {"arrows": [
+        {"from": "e2", "to": "e4", "role": "idea"}]}, h)
+    assert status == 200 and out["result"].startswith("Drawn")
+
+
+def test_a_chess_game_item_fills_the_openapi_enums():
+    import json
+    spec = json.loads((Path(bs.__file__).parent / "jobs_source.openapi.json").read_text())
+    text = json.dumps(spec)
+    assert text.count('"chess-game"') == 3
+
+
 # ------------------------------------------------------------------ dispatch
 
 FID = "f1"

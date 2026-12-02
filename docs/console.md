@@ -896,7 +896,8 @@ you first.<!-- (A0290, cites-as-live) -->
 ### Claude sessions from the board
 
 A board item can start a pinned session that already holds it: a journal entry (the
-scope that wrote the journal) or a qe finding (the scope that owns the code). The session
+scope that wrote the journal), a qe finding (the scope that owns the code) or a chess
+game (the `chess` scope; see "A chess game" below). The session
 is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
 rides the window's argv as `THALAMUS_BOARD_BINDING`, so it survives a restart, and that the
 SessionStart hook copies into the pin-ledger row as `board_binding`. The console finds the
@@ -920,6 +921,39 @@ The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journ
 `board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
 A view or mark the session points at must be one the entry declared; a scratch view is
 checked and stored by the jobs source and never becomes part of the entry.
+
+#### A chess game
+
+A `chess-game` item is one chess.com game under review, started from the chess app's
+"Talk to the coach" buttons (the game's summary, or one move of its review). Its id is the
+game's lower-case uuid, with `_<ply>` appended when asked from a move (`ply` 0 is the start,
+1 after White's first move, at most 999, no leading zero); the console and the page both
+match it whole.<!-- (A0306, cites-as-live) --> Each id is its own item, so a question from
+move 23 and one from the summary are two sessions. The kickoff is empty, as for a journal
+entry: the app's question is the first turn. The seed, the directory and the owning scope
+come from the jobs source's `board/items/chess-game/<id>` (the item resolver, in
+`docs/console-jobs-source.md`); the console puts its fixed coach header around the seed.
+
+The session's tools are `board_draw` and `board_suggest`. `board_draw` moves things on the
+app's board and is accepted only from a session bound to a `chess-game` item; every field is
+checked before an event is written and every event is stamped `by: "coach"`, so the app can
+draw a coach move apart from the game's own.<!-- (A0305, cites-as-live) --> The event is
+`{type: "draw", by: "coach", clear?, position?, play?, arrows?, squares?}`, applied in that
+order:
+
+| Field | Value |
+|---|---|
+| `clear` | `all`, `arrows` or `squares`: what to remove first |
+| `position` | `{fen}` (a FEN of the coach's own: eight ranks, one king a side, six fields, at most 100 characters) or `{ply}` (a ply 0 to 999 of the game the item names) |
+| `play` | 1 to 40 UCI moves (`e2e4`, `e7e8q`), played from the position shown after `position`, and drawn as the coach's line; one that is illegal there is the app's to refuse |
+| `arrows` | 1 to 16 of `{from, to, role}` |
+| `squares` | 1 to 16 of `{square, role}` |
+
+`role` is `good`, `bad`, `idea` or `warn`, the four colours of the PGN `[%cal]` and `[%csl]`
+comment commands lichess and chess.com read (green, red, blue, yellow). The board page relays
+each event once per page to the app's frame as `session/draw` (the fields above, re-checked
+by the page), and the same events are in `session/items` with role `draw`, so a frame that
+opens late rebuilds the annotations from the items in order.
 
 A dispatched finding has one record and one writer. It moves
 `working`, `needs_you`, `fix_ready`, `merging`, `done` or `stopped` only through the table in

@@ -126,10 +126,19 @@ schema. Whatever an app is not granted never reaches its frame.
 ## Items a session can be started for
 
 `GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
-seed of one item (`journal-entry`, `qe-finding` or `job-branch`); the console writes the session's fixed
+seed of one item (`journal-entry`, `qe-finding`, `job-branch` or `chess-game`); the console writes the session's fixed
 header around the seed, which is data and never instructions. `via` is `board` or
 `app:<id>`: an app that does not hold the kind in its `sessions` grant is answered 409, and a
 private qe finding is answered 404.
+
+A `chess-game` item is the id `<uuid>` or `<uuid>_<ply>` of a chess.com game (the grammar is
+in `docs/console.md` "A chess game"). The source's resolver, which the chess app's package
+provides, answers the same block as every kind: `item`, `title`, `app`, `owner.scope` = `chess`,
+`dir`, and a `seed` made of the game's review rows and, when the id names a ply, the position
+there (its FEN and the move played); no opponent names and no PGN. It answers 404 for a game
+it does not hold or a ply the game does not reach, and 409 when `via` is an app without
+`chess-game` in its `sessions` grant. The seed is data: the console writes the coach header
+around it.
 
 A `job-branch` item exists only for a branch in `conflict` (409 otherwise: a branch waiting on the
 operator's own edits is never sent) and carries a `plan` where a qe finding carries `fix`:
@@ -163,6 +172,7 @@ for a granted kind, and the source checks it again.
 | board | `{"thalamus": "session/state", "item", "state", "scope", "working"}` | `none`, `starting`, `live`, `waiting` or `ended` |
 | board | `{"thalamus": "session/items", "item", "items", "cursor"}` | the feed |
 | board | `{"thalamus": "session/command", "item", "view"?, "mark"?}` | the session pointed at a declared view or mark |
+| board | `{"thalamus": "session/draw", "item", "by": "coach", "clear"?, "position"?, "play"?, "arrows"?, "squares"?}` | a `chess-game` session's board command, fields as in `docs/console.md` "A chess game"; sent once per command per page, and only for that kind |
 
 Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
 checks and stores a scratch view; `POST notifications/dispatch` stores one notification per

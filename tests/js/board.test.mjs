@@ -22,14 +22,14 @@ const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normaliz
   "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
-  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands",
+  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "fenShape", "drawCommands",
   "foundModel", "foundOrder"];
 // The dispatch card's pure parts live in dispatch.js, shared with the jobs pages.
 const DISPATCH_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "dispatchModel", "dispatchMoving"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const dispatch = fs.readFileSync(path.join(STATIC, "dispatch.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
-  extractRegion("const SESSION_ITEMS", "\n\n/**", src),
+  extractRegion("const SESSION_ITEMS", "\n\n/**", src), extractRegion("const DRAW_SQUARE", "\n\n/**", src),
   ...NAMES.map((n) => extractFunction(n, src)), ...DISPATCH_NAMES.map((n) => extractFunction(n, dispatch)),
   extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...DISPATCH_NAMES]);
 
@@ -455,6 +455,38 @@ suite("board — a board item's session (the board-and-Claude contract, 4.2)");
   check("a point already relayed is not relayed again", F.pointCommands([{ id: "1", role: "point", mark: "2026-07" }], seen).length === 0);
   check("the console link names the session and nothing else", F.consoleLink("ab-12") === "./?session=ab-12"
     && F.consoleLink("a&b") === "./?session=a%26b");
+}
+
+suite("board — a chess game's session and the coach's board commands");
+{
+  const G = "0f8c1a2e-5b7d-4c3e-9a1f-2d6b8e4a7c90";
+  check("a game's id is a uuid, then an optional _ply", F.sessionItem({ kind: "chess-game", id: G }) !== null
+    && F.sessionItem({ kind: "chess-game", id: G + "_23" }) !== null && F.sessionItem({ kind: "chess-game", id: G + "_0" }) !== null);
+  check("an id that could carry a path, a bad ply or an upper-case uuid is dropped",
+    ["../" + G, G + "_", G + "_023", G + "_1000", G + "_-1", G + "/x", G.toUpperCase(), G + "_2_3", "12345678"]
+      .every((id) => F.sessionItem({ kind: "chess-game", id }) === null));
+  const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+  check("a FEN is accepted by shape", F.fenShape(START) && F.fenShape("4k3/8/8/8/8/8/8/4K3 b - e3 0 40"));
+  check("a malformed FEN is refused", !F.fenShape("") && !F.fenShape(START.replace("w", "x")) && !F.fenShape("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1")
+    && !F.fenShape(START.replace("RNBQKBNR", "RNBQKBN")) && !F.fenShape(START.replace("RNBQKBNR", "RNBKKBNR")) && !F.fenShape(START.replace("KQkq", "QK"))
+    && !F.fenShape(START + " x") && !F.fenShape(START.replace("pppppppp", "p3p3p")) && !F.fenShape(null) && !F.fenShape("x".repeat(101)));
+  const seen = new Set();
+  const cmds = F.drawCommands([
+    { id: "c1", role: "draw", by: "coach", clear: "all", position: { ply: 23 }, play: ["e2e4", "e7e5"],
+      arrows: [{ from: "e2", to: "e4", role: "idea" }], squares: [{ square: "d5", role: "bad" }] },
+    { id: "c2", role: "point", mark: "x" }, { id: "c3", role: "draw", by: "coach", position: { fen: START } },
+    { id: "c4", role: "draw", by: "coach", play: ["e2e2"], arrows: [{ from: "z9", to: "e4", role: "good" }], clear: "everything" },
+    { id: "c5", role: "draw", by: "coach", position: { ply: 1000 }, arrows: [{ from: "a1", to: "a2", role: "<b>" }] },
+    { id: "c1", role: "draw", by: "coach", clear: "arrows" }], seen);
+  check("a draw is relayed once, as coach commands, with the fields it holds",
+    JSON.stringify(cmds) === JSON.stringify([
+      { by: "coach", clear: "all", position: { ply: 23 }, play: ["e2e4", "e7e5"], arrows: [{ from: "e2", to: "e4", role: "idea" }],
+        squares: [{ square: "d5", role: "bad" }] },
+      { by: "coach", position: { fen: START } }]), JSON.stringify(cmds));
+  check("a draw with nothing valid left is dropped and not relayed again", F.drawCommands([{ id: "c4", role: "draw" }], seen).length === 0);
+  check("a coach move is never unattributed", cmds.every((c) => c.by === "coach"));
+  const many = F.drawCommands([{ id: "m", role: "draw", arrows: Array.from({ length: 30 }, () => ({ from: "a1", to: "h8", role: "good" })) }], new Set());
+  check("marks past 16 are cut", many[0].arrows.length === 16);
 }
 
 suite("board — what qe found (S3)");
