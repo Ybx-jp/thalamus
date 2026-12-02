@@ -183,9 +183,6 @@ def prepare_worktree(checkout: Path, fix: dict, finding_id: str) -> dict:
         code, out = _git(["worktree", "add", "-b", branch, str(path), base_sha], checkout)
         if code:
             raise Refused(500, "could not make the worktree: " + out.strip()[-200:])
-        # Locked: ~/.claude/hooks/prune-merged-worktrees.sh removes a clean worktree whose
-        # branch is an ancestor of master, which a fix with no commits yet is. Measured 2026-12-01.
-        _git(["worktree", "lock", "--reason", "board dispatch", str(path)], checkout)
     return {"path": str(path), "branch": branch, "base_sha": base_sha, "checkout": str(checkout)}
 
 
@@ -593,7 +590,6 @@ def _tick_merging(host: Host, rec: dict) -> None:
 
 def _cleanup(rec: dict) -> None:
     wt, checkout = rec["worktree"], Path(rec["checkout"])
-    _git(["worktree", "unlock", wt], checkout)
     _git(["worktree", "remove", wt], checkout)
     _git(["branch", "-d", rec["branch"]], checkout)
 
