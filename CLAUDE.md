@@ -47,6 +47,12 @@ Run them before you push rather than after CI tells you.
   by a hook, and two branches that minted the same ids are reconciled with
   `claims-ledger renumber` on the one that merges second.<!-- (A0202, cites-as-live) -->
 
+- `tools/git-hooks/pre-commit` refuses a commit whose staged bytes name this machine
+  (addresses, hostname, home directory as a path or flattened). Arm it once per clone with
+  `git config core.hooksPath tools/git-hooks`.<!-- (A0303, cites-as-live) -->
+  CI cannot catch your home directory, because a runner's home is its own. Write
+  `/home/op` instead; never commit with `--no-verify` to get past it.
+
 - `tests/js/*.test.mjs` run under node as part of the same pytest run, driven by
   `tests/test_console_js.py`.<!-- (A0127, cites-as-live) -->
   They lift functions out of `static/app.js` **by name**, so renaming one breaks
