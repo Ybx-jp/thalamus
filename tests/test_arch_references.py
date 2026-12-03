@@ -39,6 +39,35 @@ def test_a_path_the_tree_holds_is_not(tmp_path):
     assert refs.reference_findings(report) == []
 
 
+def test_a_path_climbing_out_of_the_tree_is_not_held(tmp_path):
+    repo = tmp_path / "repo"
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "secret.md").write_text("one\ntwo\nthree\n", encoding="utf-8")
+    policy = _tree(repo, {"a.py": "# see src/../../outside/secret.md:3 and src/../../outside/secret.md:9\n"})
+    report = refs.census(repo, policy)
+    rows = [(item.target, item.status, item.detail) for item in report.references]
+    assert rows == [
+        ("src/../../outside/secret.md:3", refs.DANGLING, "no such file"),
+        ("src/../../outside/secret.md:9", refs.DANGLING, "no such file"),
+    ]
+
+
+def test_a_path_whose_dots_stay_inside_the_tree_is_held(tmp_path):
+    policy = _tree(tmp_path, {"a.py": "# see src/mod/../here.py:1\n", "here.py": "x = 1\n", "mod/b.py": ""})
+    report = refs.census(tmp_path, policy)
+    assert [item.status for item in report.references] == [refs.RESOLVED]
+
+
+def test_a_symlink_the_tree_holds_is_held_wherever_it_points(tmp_path):
+    repo = tmp_path / "repo"
+    (tmp_path / "outside.md").write_text("one\n", encoding="utf-8")
+    policy = _tree(repo, {"a.py": "# see src/mod/link.md:1\n"})
+    (repo / "src" / "mod").mkdir()
+    (repo / "src" / "mod" / "link.md").symlink_to(tmp_path / "outside.md")
+    report = refs.census(repo, policy)
+    assert [item.status for item in report.references] == [refs.RESOLVED]
+
+
 def test_a_sentence_asserting_absence_is_not_a_finding(tmp_path):
     """The repo argues about what it does not contain, and those names must not resolve.
 
