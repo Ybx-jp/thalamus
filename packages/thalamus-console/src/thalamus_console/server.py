@@ -42,6 +42,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1074,8 +1075,10 @@ def _attach(target: str, files: list[Path], text: str, claude: bool) -> None:
             if sep:
                 tmux("send-keys", "-t", target, *literal_text_args(sep))
             # A named buffer, deleted by the paste (`-d`), so the operator's own tmux
-            # paste buffer is never touched.
-            buf = f"thalamus-attach-{os.getpid()}"
+            # paste buffer is never touched. The name is fresh per paste: every POST
+            # runs on its own thread, and two sends sharing a name overwrite each
+            # other's buffer before either pastes.
+            buf = f"thalamus-attach-{uuid.uuid4().hex}"
             tmux("set-buffer", "-b", buf, "--", str(path))
             tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
             pasted = True
