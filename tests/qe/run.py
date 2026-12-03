@@ -130,6 +130,7 @@ CASE_MODULES = (
     "qe.cases.graph_guard_script_pairing",
     "qe.cases.project_override_recall_key",
     "qe.cases.preflight_hook",
+    "qe.cases.preflight_hook_command_env",
     "qe.cases.console_spec_arming",
     "qe.cases.console_integ_roster",
     "qe.cases.console_integ_spawn_roundtrip",
