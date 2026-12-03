@@ -361,7 +361,11 @@ class Script:
             if argv[2] == "create":
                 return 0, "https://github.com/o/r/pull/9\n"
             if argv[2] == "view":
-                return 0, json.dumps({"state": self.rules.get("pr_state", "OPEN"), "mergeStateStatus": "CLEAN"})
+                return 0, json.dumps({"state": self.rules.get("pr_state", "OPEN"),
+                                      "mergeStateStatus": self.rules.get("merge_state", "CLEAN"),
+                                      "statusCheckRollup": self.rules.get("rollup", [])})
+            if argv[2] == "merge":
+                return self.rules.get("gh_merge", (0, ""))
             return 0, ""
         return self.rules.get(key, (0, "")) if not callable(self.rules.get(key)) else self.rules[key]()
 
@@ -602,8 +606,11 @@ def test_merge_pushes_opens_the_pull_request_and_is_done_only_when_it_reads_merg
     assert ["git", "push", "origin", "fix/7-f1:fix/7-f1"] in sc.ran
     create = next(a for a in sc.ran if a[:3] == ["gh", "pr", "create"])
     assert "Fixes #7" in create[create.index("--body") + 1]
+    assert not any(a[:3] == ["gh", "pr", "merge"] for a in sc.ran)      # GitHub refuses it while checks run
     bd.tick(h, bd.get(FID))
     assert bd.get(FID)["state"] == "merging"
+    assert ["gh", "pr", "merge", "https://github.com/o/r/pull/9", "--merge"] in sc.ran
+    assert not any("--auto" in a for a in sc.ran)
     sc.rules["pr_state"] = "MERGED"
     bd.tick(h, bd.get(FID))
     rec = bd.get(FID)
@@ -611,6 +618,52 @@ def test_merge_pushes_opens_the_pull_request_and_is_done_only_when_it_reads_merg
     assert bd.card(h, rec)["heading"] == "Merged · not deployed"
     with pytest.raises(Refused):
         bd.merge(h, FID)
+
+
+def _merging(env, sc):
+    h, _ = _ready(env, sc)
+    sc.head = "flip4"
+    bd.merge(h, FID)
+    return h
+
+
+def test_the_watcher_waits_while_checks_run_and_names_a_failed_one(disp):
+    env, sc = disp
+    h = _merging(env, sc)
+    sc.rules["merge_state"] = "BLOCKED"
+    sc.rules["rollup"] = [{"name": "verify", "status": "IN_PROGRESS", "conclusion": ""},
+                          {"context": "legacy", "state": "SUCCESS"}]
+    bd.tick(h, bd.get(FID))
+    assert bd.get(FID)["state"] == "merging"
+    assert not any(a[:3] == ["gh", "pr", "merge"] for a in sc.ran)
+    sc.rules["rollup"] = [{"name": "verify", "status": "COMPLETED", "conclusion": "FAILURE"}]
+    bd.tick(h, bd.get(FID))
+    rec = bd.get(FID)
+    assert rec["state"] == "needs_you" and rec["needs"]["kind"] == "checks" and "verify" in rec["needs"]["text"]
+
+
+def test_a_blocked_pull_request_with_every_check_green_is_held(disp):
+    env, sc = disp
+    h = _merging(env, sc)
+    sc.rules["merge_state"] = "BLOCKED"
+    sc.rules["rollup"] = [{"name": "verify", "status": "COMPLETED", "conclusion": "SUCCESS"}]
+    bd.tick(h, bd.get(FID))
+    rec = bd.get(FID)
+    assert rec["state"] == "needs_you" and rec["needs"]["headline"] == "GitHub is holding the merge"
+
+
+def test_a_refused_merge_needs_you_and_clears_when_merged_by_hand(disp):
+    env, sc = disp
+    h = _merging(env, sc)
+    sc.rules["gh_merge"] = (1, "the base branch policy prohibits the merge")
+    bd.tick(h, bd.get(FID))
+    rec = bd.get(FID)
+    assert rec["state"] == "needs_you" and "policy" in rec["needs"]["text"]
+    bd.tick_all(h)
+    assert bd.get(FID)["state"] == "needs_you"
+    sc.rules["pr_state"] = "MERGED"
+    bd.tick_all(h)
+    assert bd.get(FID)["state"] == "done"
 
 
 def test_merge_in_any_state_but_fix_ready_is_refused(disp):

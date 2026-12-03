@@ -12,8 +12,10 @@ decides from what it measures.
     working     -> fix_ready   the check, every gate, the ownership diff, then the flip
                                                                       (the watcher only)
     fix_ready   -> merging     Merge                                  (a POST)
+    merging     -> merging     the watcher merges the pull request once GitHub reads it mergeable
     merging     -> done        the pull request reads MERGED          (the watcher)
-    merging     -> needs_you   checks failed, conflict, refused       (the watcher)
+    merging     -> needs_you   checks failed, conflict, refused, held (the watcher)
+    needs_you   -> done        a merge need whose pull request reads MERGED (the watcher)
     any live    -> stopped     Stop                                   (a POST)
     stopped     -> working     Send again                             (a POST)
 
@@ -62,7 +64,7 @@ TRANSITIONS = {
     (None, "working"), ("stopped", "working"), ("needs_you", "working"),
     ("working", "needs_you"), ("merging", "needs_you"), ("fix_ready", "needs_you"),
     ("working", "fix_ready"), ("fix_ready", "working"), ("fix_ready", "merging"), ("merging", "done"),
-    ("working", "stopped"), ("needs_you", "stopped"), ("fix_ready", "stopped"),
+    ("working", "stopped"), ("needs_you", "stopped"), ("fix_ready", "stopped"), ("needs_you", "done"),
 }
 # Moves only a job branch makes: it merges by itself (`auto_land`), and a merged branch can be sent again
 # when a new conflict arises.
@@ -644,12 +646,6 @@ def merge(host: Host, finding: str) -> dict:
     m = re.search(r"/pull/(\d+)", url)
     rec["pr"] = {"number": int(m.group(1)) if m else 0, "url": url, "state": "OPEN"}
     transition(host, rec, "merging", "operator", "merge")
-    c, out = RUNNER(["gh", "pr", "merge", url, "--merge"], wt, 120)
-    if c:
-        c, out = RUNNER(["gh", "pr", "merge", url, "--merge", "--auto"], wt, 120)
-    if c:
-        _needs(host, rec, "merge", "The merge was refused", out.strip()[-250:])
-        return {"ok": False, "state": "needs_you", "error": out.strip()[-200:]}
     return {"ok": True, "state": "merging", "pr": rec["pr"]}
 
 
@@ -878,27 +874,89 @@ def _tick_flip(host: Host, rec: dict, fst: dict) -> None:
         _needs(host, rec, "flip", "qe stopped before marking its test fixed", "The qe session ended with no commit.")
 
 
-def _tick_merging(host: Host, rec: dict) -> None:
+MERGEABLE = ("CLEAN", "UNSTABLE", "HAS_HOOKS")     # mergeStateStatus values GitHub will merge now
+FAILED = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE")
+
+
+def _pr_view(rec: dict) -> dict | None:
     pr = rec.get("pr") or {}
-    c, out = RUNNER(["gh", "pr", "view", pr.get("url", ""), "--json", "state,mergeStateStatus"], Path(rec["worktree"]), 60)
+    c, out = RUNNER(["gh", "pr", "view", pr.get("url", ""), "--json", "state,mergeStateStatus,statusCheckRollup"],
+                    Path(rec["worktree"]), 60)
     if c:
-        return
+        return None
     try:
         info = json.loads(out)
     except ValueError:
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def _checks(info: dict) -> tuple[list[str], list[str]]:
+    """(pending, failed) check names from a statusCheckRollup: a CheckRun has status and conclusion, a
+    StatusContext has state."""
+    pending, failed = [], []
+    for c in info.get("statusCheckRollup") or []:
+        if not isinstance(c, dict):
+            continue
+        name = c.get("name") or c.get("context") or "a check"
+        if "status" in c:
+            if c.get("status") != "COMPLETED":
+                pending.append(name)
+            elif c.get("conclusion") in FAILED:
+                failed.append(name)
+        elif c.get("state") in ("PENDING", "EXPECTED"):
+            pending.append(name)
+        elif c.get("state") in FAILED:
+            failed.append(name)
+    return pending, failed
+
+
+def _merged(host: Host, rec: dict) -> None:
+    pr = rec.get("pr") or {}
+    pr["state"] = "MERGED"
+    rec["pr"] = pr
+    qe_pr = rec["fix"].get("regression_pr") or {}
+    if str(qe_pr.get("state", "")).upper() == "OPEN" and qe_pr.get("url"):
+        # qe's own pull request rode into this one; close it so it does not sit open.
+        RUNNER(["gh", "pr", "close", qe_pr["url"], "--comment", f"Included in {pr.get('url')}"],
+               Path(rec["checkout"]), 60)
+    _cleanup(rec)
+    transition(host, rec, "done", "watcher", "merged")
+
+
+def _tick_merging(host: Host, rec: dict) -> None:
+    """The watcher merges: GitHub refuses a merge while required checks run, and auto-merge is a repository
+    setting a repository may not allow, so the pull request is merged here once it reads mergeable."""
+    info = _pr_view(rec)
+    if info is None:
         return
+    status = info.get("mergeStateStatus")
     if info.get("state") == "MERGED":
-        pr["state"] = "MERGED"
-        rec["pr"] = pr
-        qe_pr = rec["fix"].get("regression_pr") or {}
-        if str(qe_pr.get("state", "")).upper() == "OPEN" and qe_pr.get("url"):
-            # qe's own pull request rode into this one; close it so it does not sit open.
-            RUNNER(["gh", "pr", "close", qe_pr["url"], "--comment", f"Included in {pr.get('url')}"],
-                   Path(rec["checkout"]), 60)
-        _cleanup(rec)
-        transition(host, rec, "done", "watcher", "merged")
-    elif info.get("state") == "CLOSED" or info.get("mergeStateStatus") in ("DIRTY",):
-        _needs(host, rec, "merge", "The merge did not go through", f"The pull request is {info.get('mergeStateStatus') or 'closed'}.")
+        _merged(host, rec)
+    elif info.get("state") == "CLOSED" or status == "DIRTY":
+        _needs(host, rec, "merge", "The merge did not go through", f"The pull request is {status or 'closed'}.")
+    elif status in MERGEABLE:
+        c, out = RUNNER(["gh", "pr", "merge", (rec.get("pr") or {}).get("url", ""), "--merge"], Path(rec["worktree"]), 120)
+        if c:
+            _needs(host, rec, "merge", "The merge was refused", out.strip()[-250:])
+    elif status == "BLOCKED":
+        pending, failed = _checks(info)
+        if pending:
+            return
+        if failed:
+            _needs(host, rec, "checks", "A check failed on the pull request", "Failed: " + ", ".join(failed[:6]))
+        else:
+            _needs(host, rec, "merge", "GitHub is holding the merge",
+                   "Every check finished and the pull request is still blocked.")
+
+
+def _tick_held(host: Host, rec: dict) -> None:
+    """A merge need clears itself when the pull request is merged some other way, by hand on GitHub."""
+    if (rec.get("needs") or {}).get("kind") not in ("merge", "checks") or not rec.get("pr") or kind_of(rec) == JB:
+        return
+    info = _pr_view(rec)
+    if info and info.get("state") == "MERGED":
+        _merged(host, rec)
 
 
 def _cleanup(rec: dict) -> None:
@@ -937,6 +995,10 @@ def tick_all(host: Host) -> None:
             if isinstance(rec, dict) and rec.get("state") in ("working", "merging", "needs_you"):
                 if rec["state"] == "needs_you":
                     notify(host, rec)
+                    try:
+                        _tick_held(host, rec)
+                    except Refused:
+                        pass
                     continue
                 try:
                     tick(host, rec)
