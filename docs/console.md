@@ -964,7 +964,11 @@ fixed on the same branch, and only then is the fix ready. The session reports no
 a refusal by a guard (`~/.thalamus/guards/`), a window waiting on a prompt for more than 90
 seconds, a session that ended, or three failed measurements each put the record in `needs_you`,
 and entering `needs_you` is the only thing that posts a notification to the source. Merge
-pushes the branch, opens the pull request, merges it, and is `done` only when GitHub says so.
+pushes the branch and opens the pull request; the watcher merges it once GitHub reads it
+mergeable, which needs no auto-merge setting on the repository, and it is `done` only when
+GitHub says so. A failed check, a conflict, a refused merge, or a pull request GitHub still
+blocks after every check has finished puts it in `needs_you`, and that need clears by itself
+if the pull request is then merged by hand.<!-- (A0307, cites-as-live) -->
 Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/`, and a
 fix's worktree and branch are removed once its merge is `done`.
 
