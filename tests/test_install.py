@@ -22,7 +22,7 @@ from types import SimpleNamespace
 import pytest
 
 from thalamus import cli
-from thalamus.harness import install
+from thalamus.harness import install, pin
 from thalamus.contract.paths import CHECKOUT, INSTALL_IDENTITY
 
 REPO = Path(__file__).resolve().parents[1]
@@ -1581,6 +1581,42 @@ class TestUninstall:
     def test_uninstalling_a_machine_that_never_installed_is_not_an_error(self, sandbox):
         actions = install.uninstall()
         assert actions and not any("FAILED" in a for a in actions)
+
+    def test_a_prefixed_file_goes_only_with_the_stamp_for_its_own_scope(self, sandbox):
+        """#449. The name says `thalamus-`, the stamp says which manifest made it; a
+        file carrying another scope's stamp was not written under this name by us."""
+        install.install()
+        pin.write_all_agents(install.USER_AGENTS_DIR)  # the sandbox stubs the generator
+        derived = sorted(install.USER_AGENTS_DIR.glob("thalamus-*.md"))
+        assert derived, "no derived agent written — the removal would pass vacuously"
+        stamped_for_another = install.USER_AGENTS_DIR / "thalamus-mine.md"
+        stamped_for_another.write_text(derived[0].read_text())
+        plain = sandbox["codex_home"] / "thalamus-mine.config.toml"
+        plain.write_text('model = "o3"\n')
+
+        install.uninstall()
+
+        assert not any(p.exists() for p in derived)
+        assert stamped_for_another.exists()
+        assert plain.exists()
+
+    def test_the_subagent_model_goes_unless_the_operator_changed_it(self, sandbox):
+        """#441. install sets it; uninstall takes back the value install wrote, and
+        leaves one the operator has since chosen."""
+        install._write_json(sandbox["user"], {"env": {"KEEP": "1"}})
+        install.install(harnesses=("claude",))
+        assert install._load_json(sandbox["user"])["env"]["CLAUDE_CODE_SUBAGENT_MODEL"]
+
+        install.uninstall()
+        assert install._load_json(sandbox["user"])["env"] == {"KEEP": "1"}
+
+        install.install(harnesses=("claude",))
+        settings = install._load_json(sandbox["user"])
+        settings["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] = "haiku"
+        install._write_json(sandbox["user"], settings)
+
+        install.uninstall()
+        assert install._load_json(sandbox["user"])["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "haiku"
 
 
 class TestTheInstallMatrixCountsTheSameWiring:
