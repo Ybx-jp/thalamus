@@ -40,6 +40,14 @@ The reference names pasting into the CLI and providing a path as ways to add an 
 
 ## Verdicts
 
+- 2026-12-02T22:38:30-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "_attach" =sha256:5cc3ca85435722596c21f76b4614055e5fcd128b9026ce6437922503d0e2cb77
+  artifact: sha256:3078515b29a9e5cb3f2ea139875a882f8c7a593d97acf2eb47955161df98b21e
+  note: propagated from a moved ground
+- 2026-12-02T22:40:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "_attach" =sha256:3078515b29a9e5cb3f2ea139875a882f8c7a593d97acf2eb47955161df98b21e
+  note: the paste buffer is now named per paste (uuid) rather than per process, so concurrent sends cannot share it (#481); a picture's path still goes in by bracketed paste, every other path is still typed with a trailing space, and the pause before Enter is unchanged — the assertion is unaffected
+
 ## References
 
 - docs/console.md · standing · cites-as-live
