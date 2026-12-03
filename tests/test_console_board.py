@@ -12,6 +12,8 @@ keeps the worktree; Merge refuses a branch that moved.
 """
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -640,6 +642,30 @@ def test_the_watcher_waits_while_checks_run_and_names_a_failed_one(disp):
     bd.tick(h, bd.get(FID))
     rec = bd.get(FID)
     assert rec["state"] == "needs_you" and rec["needs"]["kind"] == "checks" and "verify" in rec["needs"]["text"]
+
+
+def test_the_pull_request_view_fits_the_runner_and_parses(disp):
+    """The real runner keeps the last 4000 characters; a whole rollup outgrew that and every view failed."""
+    env, sc = disp
+    h = _merging(env, sc)
+    bd.tick(h, bd.get(FID))
+    sc.rules["merge_state"] = "BLOCKED"
+    bd.tick(h, bd.get(FID))
+    view = next(a for a in sc.ran if a[:3] == ["gh", "pr", "view"] and "statusCheckRollup" in a)
+    assert "--jq" in view and "select(" in view[view.index("--jq") + 1]
+    assert all("--jq" not in a for a in sc.ran if a[:3] == ["gh", "pr", "view"] and "statusCheckRollup" not in a)
+    if shutil.which("jq"):
+        rollup = [{"__typename": "CheckRun", "name": f"check-{i}", "status": "COMPLETED", "conclusion": "SUCCESS",
+                   "detailsUrl": "https://github.com/o/r/actions/runs/1/job/" + "9" * 12, "workflowName": "w"}
+                  for i in range(60)]
+        rollup += [{"__typename": "CheckRun", "name": "verify", "status": "IN_PROGRESS", "conclusion": ""},
+                   {"__typename": "StatusContext", "context": "ci/legacy", "state": "FAILURE"}]
+        full = json.dumps({"state": "OPEN", "mergeStateStatus": "BLOCKED", "statusCheckRollup": rollup})
+        assert len(full) > 4000
+        out = subprocess.run(["jq", "-c", view[view.index("--jq") + 1]], input=full, capture_output=True,
+                             text=True, check=True).stdout
+        assert len(out) < 4000
+        assert bd._checks(json.loads(out)) == (["verify"], ["ci/legacy"])
 
 
 def test_a_blocked_pull_request_with_every_check_green_is_held(disp):
