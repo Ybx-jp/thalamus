@@ -152,6 +152,13 @@
       "witness_contains": "claimed=1 missing=0",
       "triaged_at_rev": "8df7b04",
       "note": "Issue #463. _elide_middle starts tail_start at len(lines), so when every line after the head fits the tail budget the marker counts the kept tail as elided. Starting it at head_end makes this entry stale."
+    },
+    {
+      "case": "preflight-capability-only-scope-is-probed",
+      "failure_class": "failed-open",
+      "witness_contains": "deny_tools=['mcp__claude-artifacts__*']: ok=True scope `caponly` declares no boundary to enforce",
+      "triaged_at_rev": "8364f43",
+      "note": "Issue #519. forbidden_call builds a probe only for Artifact and mcp__penpot__ tools among deny_tools, so a scope bounded only by the claude-artifacts connector or Bash is passed as having no boundary, with no role-guard.sh wired. Probing those families makes this entry stale."
     }
   ]
 }
