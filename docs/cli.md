@@ -675,7 +675,7 @@ unreferenced stock reported before the rate. It reads the graph and writes nothi
 
 ### The gates
 
-`rules`, `scan --check` and `dead` run in CI on every push. The three of them exist
+`rules`, `scan --check` and `dead` run in CI on every pull request and every push to master. The three of them exist
 because the instrument they wrap had no trigger: `arch/model.yaml` reached 25 commits
 past the code it claimed to measure, and nothing said so.
 

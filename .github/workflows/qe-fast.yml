@@ -28,8 +28,11 @@
 # not block. See the case's docstring, §"Where this runs".
 name: qe-fast
 
+# A push runs this only on master; a commit pushed to a PR branch is covered by the
+# pull_request run, and running both runs every job twice for one commit (#512).
 on:
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 

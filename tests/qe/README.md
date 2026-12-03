@@ -22,7 +22,7 @@ entries that are *supposed* to be red. `pyproject.toml` sets `testpaths = ["test
 so containment rests on filenames: **nothing in this tree may be named `test_*.py` or
 `*_test.py`**, or dev's in-loop suite inherits an intentionally red corpus. The case
 `in-loop-suite-collects-nothing-from-this-tree` runs the collector and asserts it reaches
-no node here, so the rule is checked on every push rather than by a reader who would have
+no node here, so the rule is checked on every pull request and every push to master rather than by a reader who would have
 to already know it exists.
 
 **Not shipped**, because a released package carrying known-red entries would hand every
