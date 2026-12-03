@@ -130,6 +130,13 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
+    },
+    {
+      "case": "preflight-capability-only-scope-is-probed",
+      "failure_class": "failed-open",
+      "witness_contains": "deny_tools=['mcp__claude-artifacts__*']: ok=True scope `caponly` declares no boundary to enforce",
+      "triaged_at_rev": "8364f43",
+      "note": "Issue #519. forbidden_call builds a probe only for Artifact and mcp__penpot__ tools among deny_tools, so a scope bounded only by the claude-artifacts connector or Bash is passed as having no boundary, with no role-guard.sh wired. Probing those families makes this entry stale."
     }
   ]
 }
