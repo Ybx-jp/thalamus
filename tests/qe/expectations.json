@@ -130,6 +130,13 @@
       "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
       "triaged_at_rev": "6d28cae",
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
+    },
+    {
+      "case": "preflight-guard-armed-by-any-wiring",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "stale then working: ok=False role-guard.sh is wired but did not deny a `Write` call scope `main`'s boundary forbids",
+      "triaged_at_rev": "8364f43",
+      "note": "Issue #521. check_guards probes only guards[0], so a stale role-guard.sh wiring ahead of a working one reports the guard unarmed and stops an autonomous run. Probing every wiring makes this entry stale."
     }
   ]
 }
