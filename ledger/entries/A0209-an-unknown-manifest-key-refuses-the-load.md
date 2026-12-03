@@ -92,6 +92,43 @@ none
 - 2026-11-24T21:21:34-08:00 · corroborated · grade: argued · author: main
   evidence: code: src/thalamus/contract/manifest.py § "CapabilityBoundary" =sha256:9f9476c55d6fb6c9866beed5e0b8836b050d90e06a36ae322c0695709ae5e5e1
   note: denies_skill also matches the name after a plugin prefix; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-01T22:29:45-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:ab9abc46ee3ae1c2d589ed83b9d32c592c9869853caad6f20d7aa9acac2b1d5b
+  artifact: sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  note: propagated from a moved ground
+- 2026-12-01T22:30:02-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  note: WriteBoundary gained a deny_repositories field defaulting to False; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:09:44-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:95646f6236406d8384815d944e2a8707a0ca9050065318a227a737548d91f0ed
+  artifact: sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: propagated from a moved ground
+
+- 2026-12-02T00:09:44-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:4a108779fcc25134463585fab9a0f8c1ffdfcad3e79a32d5ffd03be31cb16686
+  artifact: sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: propagated from a moved ground
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  note: ExpertManifest gained a credentials field and lost the shell_confinement method to a module function; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:40:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "WriteBoundary" =sha256:592e18f832268fa56f0c607f0f8f6b8cb30310bd790026a526e44b57f8ef83ce
+  note: WriteBoundary lost deny_repositories and denies_command and gained write_roots, applied after allow_globs and deny_globs; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T00:45:46-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:16d036f4d5f932910079798724f02e079ffe33bed82d0e65c22805a8b7bbe4e3
+  artifact: sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  note: propagated from a moved ground
+- 2026-12-02T01:30:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  note: ExpertManifest gained a docker field and a validator refusing it without write_roots; model_config still forbids undeclared keys, so the assertion is unaffected
+- 2026-12-02T12:11:04-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:9fd890fef47aa946f91c68daa791e0a78c2df26ca6415c26db4057964a9cccd2
+  artifact: sha256:f23a39dc078ffa6a1a7521c065d682726d15b6ea28ff54711ace00e123c4e816
+  note: propagated from a moved ground
+
+- 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:f23a39dc078ffa6a1a7521c065d682726d15b6ea28ff54711ace00e123c4e816
+  note: ExpertManifest gained a declared spawn field; an undeclared key still fails the load and an omitted key keeps its default, so the assertion is unaffected
 
 ## References
 

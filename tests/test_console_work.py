@@ -71,6 +71,8 @@ def test_the_line_counts_kinds_names_three_and_says_failures_in_words(tmp_path):
     assert line["calls"] == 7                        # thinking is listed, not counted
     assert line["parts"] == [[2, "edits"], [2, "commands"], [1, "read"]]
     assert line["more"] == 2                         # penpot and the web call
+    assert line["all_parts"] == [[2, "edits"], [2, "commands"], [1, "read"],
+                                 [1, "penpot"], [1, "web call"]]
     assert line["failed"] == 1
     assert [it["kind"] for it in feed.runs[rid]["items"]][0] == "thinking"
 

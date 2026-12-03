@@ -114,6 +114,11 @@ const els = {
 
 let windows = [];          // last known window list
 let activeIdx = null;      // selected window index
+// `?session=<id>`: the board's "Open in console" and "Watch the session" (contract 2). The
+// window is opened once it is in the list; a board-started session's ledger row can lag its
+// window by a few seconds, so the link waits up to DEEP_LINK_WAIT_MS before giving up.
+const DEEP_LINK_WAIT_MS = 15000;
+let deepLink = deepLinkTarget(location.search, Date.now(), DEEP_LINK_WAIT_MS);
 let rosterSig = "";        // last drawn roster, so a 1.2s poll does not rebuild it
 let openRow = null;        // the one row showing its controls, by window index
 let lastDistill = [];      // last served records, for a redraw between polls
@@ -372,6 +377,7 @@ function applyView() {
   // fresher content by a later `selectionchange`.
   if (!readMode) { els.readWait.hidden = true; renderedText = null; pendingScreen = null; }
   else { readShownIdx = null; }   // force a re-attach of this window's nodes
+  if (typeof renderBackground === "function") renderBackground(activeIdx);
   refreshPlaceholder();
 }
 
@@ -518,11 +524,29 @@ function renderNotice(el, it) {
   fact("exit code", it.exit);
   fact("output", it.output_file);
   fact("task", it.task_id);
+  // A compaction opens to the line the server composed ("automatic · 327k → 18k
+  // tokens") and, full width under it, the summary in the paste's inset.
+  if (it.facts) facts.appendChild(el$("div", "nt-fact", it.facts));
+  const more = el$("div", "nt-more");
+  more.hidden = facts.hidden;
+  if (it.summary) {
+    const box = el$("div", "rd-paste");
+    const body = el$("div", "rd-paste-body rd-md");
+    body.innerHTML = renderMarkdown(it.summary);
+    const holder = el$("div");
+    holder.dataset.open = el.dataset.summaryOpen || "";
+    const lines = it.summary_lines || 1;
+    const btn = heldBody(holder, body, 4, lines, `summary · show all ${lines} lines`,
+                         "summary · show less");
+    btn.addEventListener("click", () => { el.dataset.summaryOpen = holder.dataset.open; });
+    box.append(body, btn);
+    more.appendChild(box);
+  }
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "1" ? "" : "1";
-    facts.hidden = el.dataset.open !== "1";
+    facts.hidden = more.hidden = el.dataset.open !== "1";
   });
-  el.append(head, facts);
+  el.append(head, facts, more);
 }
 
 // A subagent's report or another session's message: a card under the feed's own
@@ -669,6 +693,8 @@ function renderRead(idx) {
   const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
   els.readWait.hidden = !wait;
   els.readWait.textContent = wait;
+  // The background strip (work.js) follows the same window and the same poll.
+  if (typeof renderBackground === "function") renderBackground(idx);
 
   if (st.reason) {
     els.read.className = "read read-note";
@@ -785,6 +811,7 @@ async function pollRead(idx) {
   if ((st.sid && d.session_id !== st.sid) || (st.epoch && d.epoch !== st.epoch)) {
     readState.delete(idx);
     readShownIdx = null;
+    if (typeof renderBackground === "function") renderBackground(idx);
     return;
   }
   st.sid = d.session_id;
@@ -805,6 +832,10 @@ async function pollRead(idx) {
   }
   st.waiting = d.waiting || null;
   st.queued = d.queued || [];
+  // What is still running in the background, and the strip's counts in words: both
+  // composed on the server, drawn as given.
+  st.background = d.background || [];
+  st.backgroundWords = d.background_words || "";
   if (typeof settleEchoes === "function") settleEchoes(st, newTurns);
   // Phrases that arrived for calls already held: set in place, so the row's media
   // and everything else on it stay as they are.
@@ -905,6 +936,14 @@ async function poll() {
       selectNewestOnNextPoll = false;
       activeIdx = newest.index;
     }
+    if (deepLink) {
+      const hit = windows.find((w) => w.session_id === deepLink.id);
+      if (hit || Date.now() > deepLink.until) {
+        deepLink = null;
+        history.replaceState(history.state, "", location.pathname + location.hash);
+        if (hit) openSession(hit.index);
+      }
+    }
     if (activeIdx === null || !windows.some((w) => w.index === activeIdx)) {
       const vis = visibleWindows();
       const act = vis.find((w) => w.active) || vis[0];
@@ -980,8 +1019,7 @@ function sendMessage() {
   // Tab does in Claude Code. Only a second SEND sends it, so it can be read or edited
   // first, as Claude Code's own Enter does not send a suggestion that was not taken.
   if (!text.trim() && !(typeof tray !== "undefined" && tray.length)) {
-    const sug = currentSuggestion();
-    if (sug) { els.msg.value = sug; autosize(); updateHints(); }
+    if (currentSuggestion()) takeSuggestion(activeIdx);
     return;
   }
   const attach = typeof takeTray === "function" ? takeTray() : [];
@@ -1016,6 +1054,27 @@ async function sendEchoed(idx, body, text) {
     if (idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
   }
   if (idx === activeIdx) renderRead(idx);
+}
+
+// The suggestion as the session holds it, not as the placeholder shows it: the pane
+// draws it clipped to one row with "…", so the server presses Tab there, reads the
+// whole text back out of the session's input and empties that input again. The text
+// lands in the composer only if the composer is still empty and on the same window.
+async function takeSuggestion(idx) {
+  try {
+    const r = await req("api/suggestion", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index: idx }),
+    });
+    if (!r.ok) return;
+    const { text } = await r.json();
+    if (text && idx === activeIdx && !els.msg.value.trim()) {
+      els.msg.value = text;
+      autosize();
+      updateHints();
+    }
+  } catch (e) { /* the placeholder still shows it; SEND again retries */ }
 }
 
 // The suggested next prompt the active session shows greyed out, read on the server
@@ -1968,6 +2027,15 @@ function terminalBand(r, st) {
     top.appendChild(x);
   }
   return band;
+}
+
+/**
+ * The session a `?session=` link names, as {id, until}, or null. A session id is a UUID; the
+ * link is matched whole so it can carry nothing else.
+ */
+function deepLinkTarget(search, nowMs, waitMs) {
+  const m = /(?:^\?|&)session=([0-9a-f-]{8,64})(?:&|$)/.exec(search || "");
+  return m ? { id: m[1], until: nowMs + waitMs } : null;
 }
 
 /** Roster → one session's mirror. The marker under the pane is the way back. */
@@ -3168,8 +3236,14 @@ DESKTOP_Q.addEventListener("change", onDesktopChange);
 els.form.addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
 els.msg.addEventListener("input", () => { autosize(); updateHints(); });
 els.msg.addEventListener("keydown", (e) => {
-  // Enter sends; Shift+Enter (or the ⏎ keycap) for a literal newline in the field.
-  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  // Enter is a newline, the textarea's own behaviour, so a phone keyboard's return
+  // key never sends half a message; SEND sends. Ctrl+Enter (Cmd+Enter on a Mac)
+  // sends from a hardware keyboard without leaving the field. Mid-composition
+  // (an IME candidate open) the Enter belongs to the input method, not to us.
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) {
+    e.preventDefault();
+    sendMessage();
+  }
   // Shift+Tab from a real keyboard cycles the agent's permission mode, same as the
   // `mode` keycap.
   if (e.key === "Tab" && e.shiftKey) {
@@ -3194,6 +3268,17 @@ document.getElementById("font-dn").addEventListener("click", () => nudgeFont(-1)
 // already rests near, and splitting it into a label and a small control beside the
 // label would put a 24 px target inboard of a 400 px inert one.
 els.smark.addEventListener("click", () => setView("roster"));
+
+// And back: the roster's grabber pulls it down onto the session it came up over (the
+// marker's session, which the poll keeps selected whenever there is one). The drag
+// starts on the roster's header only, not its list (frontend, 2026-11-30): the list
+// is a whole page that scrolls, and a pull from its top belongs to the browser's
+// refresh. The header is rebuilt on every repaint, so the bar is looked up per drag.
+sheetSwipe(els.roster, {
+  grab: () => els.roster.querySelector(".rsum-grab"),
+  startIn: ".rsum",
+  onClose: () => { if (activeIdx !== null && document.body.dataset.view === "roster") setView("session"); },
+});
 
 let fitTimer = null;
 function scheduleFit() {

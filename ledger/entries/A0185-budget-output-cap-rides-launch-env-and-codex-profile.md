@@ -45,6 +45,13 @@ none
 - 2026-10-16T17:45:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: src/thalamus/harness/launcher.py § "launch_argv" =sha256:ac91a7149680b15f49aabf30c6f45af2dc167f49e0e42caa99e5be66e110e0e5
   note: Only a docstring reference changed, from `pin.launch_flags` to `rooms.launch_flags`. Moved by #342, which takes tmux and room handling out of core into console/; the assertion is unaffected.
+- 2026-12-01T17:43:36-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/launcher.py § "launch_argv" =sha256:ac91a7149680b15f49aabf30c6f45af2dc167f49e0e42caa99e5be66e110e0e5
+  artifact: sha256:b41775a992791ea2ce7297daa2dd523c7901921bad4386ebedd3a5de9fbf671c
+  note: propagated from a moved ground
+- 2026-12-01T18:10:00-08:00 · corroborated · grade: measured · author: architect
+  evidence: code: src/thalamus/harness/launcher.py § "launch_argv" =sha256:b41775a992791ea2ce7297daa2dd523c7901921bad4386ebedd3a5de9fbf671c
+  note: A new optional extra_env parameter adds entries to the same env prefix the budget cap rides; the cap's carriage is unchanged.
 
 ## References
 

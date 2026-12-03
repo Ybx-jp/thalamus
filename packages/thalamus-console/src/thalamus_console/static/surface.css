@@ -134,8 +134,13 @@ body.f-sheet-open { overflow: hidden; }
 .f-sheet { position: absolute; left: 0; right: 0; bottom: 0; top: 60px; max-width: 760px; margin: 0 auto;
   display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--hair); border-bottom: 0;
   border-radius: 16px 16px 0 0; }
-.f-grab { flex: none; height: 20px; display: flex; justify-content: center; padding-top: 8px; }
+/* The grabber pulls the sheet down to close it (sheet.js). Phone widths only: at the
+   board's and the jobs page's desktop width (1024 px) the bar is not drawn and the drag
+   is off, and the 20 px it stands in stays as the sheet's top margin. */
+.f-grab { flex: none; height: 20px; display: flex; justify-content: center; padding-top: 8px;
+  cursor: grab; touch-action: none; }
 .f-grab::before { content: ""; width: 36px; height: 4px; border-radius: 2px; background: #3a4450; }
+@media (min-width: 1024px) { .f-grab { visibility: hidden; } }
 .f-sheet-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding: 4px 20px calc(24px + env(safe-area-inset-bottom)); }
 .f-sheet-top { display: flex; align-items: center; gap: 12px; }
@@ -273,8 +278,13 @@ body.f-sheet-open { overflow: hidden; }
 }
 .s-btn.primary { background: var(--accent); border-color: var(--accent); color: #12101f; }
 .s-btn.danger { border-color: var(--danger); color: var(--danger-text); }
-.s-btn:disabled { cursor: default; color: var(--muted); border-style: dashed; }
-.s-btn.primary:disabled { background: transparent; border-color: var(--hair); }
+/* Disabled: the plain hair outline and faint ink, whatever the button's kind — never a danger
+   colour, which would read as an error. The reason is the line beside it, not the button's
+   look. #4a5361 on --panel is below 4.5:1 on purpose: an inactive control is exempt (1.4.3),
+   and the words that explain it are in --muted under it. */
+.s-btn:disabled, .s-btn.primary:disabled, .s-btn.danger:disabled {
+  cursor: default; color: #4a5361; background: transparent; border: 1px solid var(--hair);
+}
 
 /* A switch: a real checkbox drawn as a track. Its state is also spoken by its label's
    text (the row says what is on), so the knob's position is never the only carrier. */
@@ -310,3 +320,135 @@ a.s-link, button.s-link {
   color: var(--accent); font: 600 .9rem var(--ui); text-decoration: none; cursor: pointer;
   min-height: 32px; display: inline-flex; align-items: center;
 }
+
+/* ---- A dispatched card (S3) and a job branch's card (N11 L1–L5), drawn by dispatch.js on the
+   board and the jobs pages. The state is the console's dispatch state; it picks the rule and the
+   heading's colour, and the heading's words always say the same thing in text, so the colour is
+   never the only carrier. */
+.fc-line { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.fc-title { margin: 4px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.fc-plain { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* The rest of the finding, opened by "Read more": the sentence's own type, so it reads as one text. */
+.fc-detail { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* "Read more" is "Someone else ›"'s type as rendered (button.s-link: 600 .9rem, --accent) at the
+   44 px target the ruling asks for. Two classes, because button.s-link outranks one. */
+.fc .fc-more { min-height: 44px; }
+.fc-reg { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.fc-reg-a { font-family: var(--ui); font-size: 13px; }
+.fc-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-top: 14px; }
+.fc-acts .s-btn { min-height: 40px; border-radius: 8px; }
+.fc-send { min-width: 170px; }
+.fc-act:not(.primary) { background: var(--bg); }
+.fc-other { min-height: 40px; font-size: 14px; }
+.fc-why { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+.fc-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; font-size: 13px; }
+.fc-scope { min-height: 32px; padding: 0 14px; border: 1px solid var(--hair); border-radius: 16px; background: var(--bg);
+  font: 400 13px var(--ui); color: var(--ink); cursor: pointer; }
+.fc-state { margin-top: 12px; }
+.fc-head { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.fc-now { margin: 2px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.fc-ev { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.55; color: var(--ink); }
+.fc-tick { display: inline-block; width: 18px; color: var(--ink); }
+.fc-needs { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.fc-link { margin: 4px 0 0; font-size: 14px; }
+.fc-err { margin: 10px 0 0; font-size: 13px; color: var(--danger-text); }
+/* working: S3's dot before the heading, and the "Now" line under its words. */
+.fc[data-state="working"] .fc-state { padding-left: 18px; }
+.fc[data-state="working"] .fc-head { position: relative; }
+.fc[data-state="working"] .fc-head::before { content: ""; position: absolute; left: -17px; top: .45em; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--accent); }
+/* fix ready and needs you: a 4 px rule beside the heading (and, for needs you, its words). */
+.fc[data-state="fix_ready"] .fc-head { border-left: 4px solid var(--ok); padding-left: 8px; color: var(--ok); }
+.fc[data-state="fix_ready"] .fc-ev { padding-left: 12px; }
+.fc[data-state="needs_you"] .fc-state { border-left: 4px solid var(--warn); padding-left: 8px; }
+.fc[data-state="needs_you"] .fc-head { color: var(--warn); }
+.fc[data-state="done"] .fc-head, .fc[data-state="stopped"] .fc-head { color: var(--muted); font-weight: 400; }
+.fc-sheet { max-height: 85vh; display: flex; flex-direction: column; }
+.fc-sheet-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 16px 0; }
+.fc-sheet-top .f-meta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fc-diff-wrap { flex: 1; min-height: 0; overflow: auto; margin-top: 8px; border: 1px solid var(--hair); border-radius: 6px; background: var(--bg); }
+.fc-diff { margin: 0; padding: .6rem; font: 400 12px/1.45 var(--mono); color: var(--ink); white-space: pre; }
+.fc-reply-wrap { margin-top: 8px; }
+.fc-reply { display: block; width: 100%; min-height: 88px; padding: 10px 12px; font: 400 15px/1.4 var(--ui); color: var(--ink);
+  background: var(--bg); border: 1px solid var(--hair); border-radius: 8px; resize: vertical; }
+.fc-reply-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+
+/* A job branch (N11). A 3 px rule beside the heading, its sentence and its mono line: --warn
+   for a branch that needs him (can't merge, or waited past its job's policy), --muted for one
+   that only waits. The heading's words carry the state ("needs you", "can't merge", "is
+   waiting"), so the rule and the heading's hue only reinforce them. */
+.lb-rule { border-left: 3px solid var(--muted); padding-left: 12px; }
+.lb-rule.lb-warn { border-left-color: var(--warn); }
+.lb-h { margin: 0; font: 600 15px/1.4 var(--ui); color: var(--ink); overflow-wrap: anywhere; }
+.lb-rule.lb-warn .lb-h { color: var(--warn); }
+.lb-was { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
+.lb-b { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.lb-more { min-height: 24px; font-size: 14px; font-weight: 400; display: inline; }
+.lb-more-s { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.lb-meta { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.lb-rule + .lb-meta { margin-top: 12px; }
+.lb-meta + .lb-meta { margin-top: 2px; }
+/* N11's one push: 44 px, past the 24 px floor. */
+.fc-acts .s-btn.lb-act { min-height: 44px; min-width: 170px; }
+.lb-see { min-height: 44px; font-size: 15px; }
+.lb-tried-h { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.lb-reason { margin: 2px 0 0; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; }
+.lb-reason.open { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Merged: a ✓ line, no card. The tick is a glyph, so greyscale keeps it. */
+.lb-in { margin: 0; font: 600 15px/1.4 var(--ui); color: var(--ink); }
+.lb-tick { display: inline-block; width: 20px; color: var(--ok); font-weight: 400; }
+.lb-in-m { margin: 2px 0 0 20px; }
+/* A refusal that reached the server: red rule and red heading, in place (N11 L3b). */
+.lb-refused { margin-top: 12px; border-left: 3px solid var(--danger); padding-left: 12px; }
+.lb-refused-h { margin: 0; font: 600 15px/1.4 var(--ui); color: var(--danger-text); }
+.lb-refused-b { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+/* A merged job branch: S3's done, in the ok tone with its rule (L5 moment 3). */
+.lb.fc[data-state="done"] .fc-state { border-left: 3px solid var(--ok); padding-left: 12px; }
+.lb.fc[data-state="done"] .fc-head { color: var(--ok); font-weight: 600; }
+.lb.fc[data-tone="muted"] .fc-head { color: var(--muted); font-weight: 400; }
+/* Reply, beside a needs-you card's answers: a text link, never a third button (L5 moment 4). */
+.fc-acts .fc-reply-link { min-height: 44px; padding: 0 6px; font-size: 15px; }
+/* L4: the board's widget. */
+.lb-wid { background: var(--panel); border: 1px solid var(--hair); border-radius: 12px; }
+.lb-wid-h { display: flex; align-items: baseline; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--hair);
+  font-size: 15px; color: var(--muted); }
+.lb-wid-h > .grow { flex: 1; min-width: 0; }
+.lb-count { font-size: 15px; color: var(--muted); }
+.lb-wid-err { padding: 12px 16px; margin: 0; }
+.lb-clear { margin: 0; padding: 12px 16px 0; font: 600 15px/1.4 var(--ui); color: var(--ink); }
+.lb-clear-m { margin: 2px 0 0; padding: 0 16px 14px 36px; }
+.lb-list > .lb { padding: 16px; }
+.lb-list > .lb + .lb { border-top: 1px solid var(--hair); }
+/* The jobs pages: the run page's section and rows (L1, L2), the change page's card (L3). */
+.j-sect.lb-sect { border-bottom: 0; }
+.lb-own { margin: 0 1rem 1rem; padding: 1rem; background: var(--panel); border: 1px solid var(--hair); border-radius: 12px; }
+.lb-own > .lb[data-tone="ok"] { padding: 0; }
+.lb-other { padding: 12px 1rem; border-top: 1px solid var(--hair); }
+.lb-other:last-child { border-bottom: 1px solid var(--hair); }
+.lb-other-l { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.lb-card { margin: 0 1rem 1rem; padding: 1rem; }
+.lb-both { flex: 1; min-height: 0; padding: 0 20px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.lb-both .j-diff { margin: 6px 0 0; }
+.lb-file + .lb-file { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.lb-side { margin: 12px 0 0; font: 400 .72rem/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lb-side-none { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.lb-both-foot { flex: none; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
+.lb-both-foot .lb-both-p { margin: 0; font-size: 13px; color: var(--muted); }
+.lb-both-p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
+.lb-cmd { margin: 10px 0 0; padding: .6rem; font-size: 12px; line-height: 1.45; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--hair); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+
+/* J4's diff block, drawn by dispatch.js on the change page and in See both changes. */
+.j-diff { margin: 0 1rem 1rem; padding: 0; overflow: hidden; }
+.j-diff-head { display: flex; gap: .6rem; padding: .8rem 1rem; font-size: .8rem; }
+.j-diff-head .grow { flex: 1; min-width: 0; }
+.j-diff-body { font-size: .74rem; line-height: 1.75; padding: 0 0 .6rem; overflow-x: auto; }
+.j-diff-line { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); padding: 0 1rem 0 .7rem; }
+.j-diff-op { text-align: center; user-select: none; }
+.j-diff-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Removed and added lines: the "−" / "+" prefix is the carrier; the grounds repeat it. */
+.j-diff-line.del { background: #3a2226; color: #f0b6ad; }
+.j-diff-line.add { background: #17332f; color: #a6e3d7; }
+.j-diff-line.ctx { color: var(--muted); }
+.lb-notlive { margin-top: 14px; }

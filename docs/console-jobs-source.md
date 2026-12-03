@@ -112,10 +112,68 @@ a run id as `runs/<id>` takes it, and `url` must be https; either frame may send
 and anything else is dropped, because the frame itself can navigate nowhere.<!-- (A0272, cites-as-live) --> A tile
 may put `suffix` in its tile result, which the board prints after the widget's title.
 After a write succeeds, the board sends its `data` to the app's other frames as
-`app/data` and re-evaluates every widget bound to that app.
+`app/data` and re-evaluates every widget bound to that app. A page that draws a grabber
+bar on its sheet makes the bar close the sheet on a downward drag and draws it below
+1024px only, as the console's own sheets do; the frame is sandboxed and cannot load
+`sheet.js`, so it carries the gesture itself.
 
 The board accepts a message only when `event.source` is one of its own app frames, and
 it routes the message by that frame, never by an id in the body. A write is capped at
 4 KB and one per second per app. `GET apps/<app>/data` returns only the fields the
 app's grant names, and `POST apps/<app>/write` checks the row against the grant's
 schema. Whatever an app is not granted never reaches its frame.
+
+## Items a session can be started for
+
+`GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
+seed of one item (`journal-entry`, `qe-finding`, `job-branch` or `chess-game`); the console writes the session's fixed
+header around the seed, which is data and never instructions. `via` is `board` or
+`app:<id>`: an app that does not hold the kind in its `sessions` grant is answered 409, and a
+private qe finding is answered 404.
+
+A `chess-game` item is the id `<uuid>` or `<uuid>_<ply>` of a chess.com game (the grammar is
+in `docs/console.md` "A chess game"). The source's resolver, which the chess app's package
+provides, answers the same block as every kind: `item`, `title`, `app`, `owner.scope` = `chess`,
+`dir`, and a `seed` made of the game's review rows and, when the id names a ply, the position
+there (its FEN and the move played); no opponent names and no PGN. It answers 404 for a game
+it does not hold or a ply the game does not reach, and 409 when `via` is an app without
+`chess-game` in its `sessions` grant. The seed is data: the console writes the coach header
+around it.
+
+A `job-branch` item exists only for a branch in `conflict` (409 otherwise: a branch waiting on the
+operator's own edits is never sent) and carries a `plan` where a qe finding carries `fix`:
+the worktree, the paths of the source's `prepare`, `accept`, `release` and `status`, the `checks`
+a resolution must pass no worse than main, `land: branch` and `auto_land: true`.
+
+## Job branches
+
+A sensorium job commits onto `jobs/<name>` and merges into main from there. Where a branch stands
+is read from the refs on every request, never from a run's record: `GET landing` lists every
+branch main does not hold per repository (state, files, commits ahead, the oldest unmerged
+commit's date, `needs_you` from the job's `landing.escalate`, the run that last reported it),
+`GET landing/<id>` one branch (`GET landing/<id>/diff`: for a branch in conflict, what main and the branch each changed in the files both change) and, with `?sha=`, whether that commit is live and what Undo of it
+takes back, and a run's `landing`, a change's `live` and `landing` and a candidate's `commit` say the same about their commits. A row also names the next scheduled run of any job that commits in its repository (`next_try_ms`) and, on the tune and A/B branches, the jobs being tuned (`tuned`); a repository lists its `total` of job branches.
+`POST landing/<id>/merge` is Try merging now and `POST landing/<id>/undo` takes a commit on
+main back; a conflict and a refusal are answered as data. `prepare`, `accept` and `release`
+are the console's calls for a Claude resolution: `accept` takes the resolved commit into the job
+branch as a merge whose first parent is main and merges it, so an Undo of it restores main
+as it was.
+
+An app's grant gains a third list, `sessions`, beside `read` and `write`: the item kinds the
+app may start or watch a session for. The board forwards an app's `session/*` messages only
+for a granted kind, and the source checks it again.
+
+| From | Message | Meaning |
+|---|---|---|
+| app | `{"thalamus": "session/watch", "item": {kind, id}}` | find the item's session and keep me told |
+| app | `{"thalamus": "session/ask", "item", "text", "context"?}` | start the session if there is none, then say this (at most 2000 characters; `context` names a declared `view` and `mark`) |
+| app | `{"thalamus": "session/console", "item"}` | go to the console on that session |
+| app | `{"thalamus": "session/unwatch", "item"}` | stop |
+| board | `{"thalamus": "session/state", "item", "state", "scope", "working"}` | `none`, `starting`, `live`, `waiting` or `ended` |
+| board | `{"thalamus": "session/items", "item", "items", "cursor"}` | the feed |
+| board | `{"thalamus": "session/command", "item", "view"?, "mark"?}` | the session pointed at a declared view or mark |
+| board | `{"thalamus": "session/draw", "item", "by": "coach", "clear"?, "position"?, "play"?, "arrows"?, "squares"?}` | a `chess-game` session's board command, fields as in `docs/console.md` "A chess game"; sent once per command per page, and only for that kind |
+
+Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
+checks and stores a scratch view; `POST notifications/dispatch` stores one notification per
+`key`, outside the one-a-day cap.

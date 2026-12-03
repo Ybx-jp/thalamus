@@ -12,6 +12,8 @@ can write.
 
 from __future__ import annotations
 
+import glob
+import os
 from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
@@ -19,7 +21,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
 
 from thalamus.contract.capabilities import (
     BUDGET,
@@ -117,6 +119,16 @@ class WriteBoundary(BaseModel):
     Evaluated **before** the denies, because the other order cannot express an
     exception: a deny that already matched has nothing left to exempt it. That makes
     an allow entry strictly widening, so it is written per scope and never defaulted.
+
+    `write_roots` bounds by place, and the other way round from the globs: when it is
+    declared, a scope writes only beneath the directories it names, and everything
+    else is denied. It is the one form of this boundary that also binds the shell.
+    `role-guard.sh` checks the editing tools against it, and runs the scope's `Bash`
+    and `Monitor` commands under `harness/confine.py`, which has the kernel refuse a
+    write outside the same directories for the command and everything it starts — a
+    script it wrote, a `cp`, a `git commit`. An entry may start with `~` and may hold
+    a `*`, which is expanded when the boundary is read; a directory that does not exist
+    yet grants nothing until it does.
     """
     model_config = ConfigDict(extra="forbid")
 
@@ -125,16 +137,32 @@ class WriteBoundary(BaseModel):
         default_factory=list,
         description=(
             "fnmatch patterns over the absolute POSIX path; a match exempts the "
-            "path from deny_globs"
+            "path from deny_globs and write_roots"
         ),
     )
     deny_globs: list[str] = Field(
         default_factory=list,
         description="fnmatch patterns over the absolute POSIX path; a match blocks the write",
     )
+    write_roots: list[str] = Field(
+        default_factory=list,
+        description=(
+            "directories this scope may write beneath, and nowhere else; binds the "
+            "editing tools and, through confinement, every shell command"
+        ),
+    )
     reason: str = Field(
         "", description="Shown to the blocked session — why this scope does not write here"
     )
+
+    @property
+    def declared(self) -> bool:
+        """Whether this boundary denies anything at all."""
+        return bool(self.deny_globs) or bool(self.write_roots)
+
+    def roots(self) -> list[str]:
+        """`write_roots` as the directories that exist now, resolved."""
+        return expand_paths(self.write_roots)
 
     def denies(self, file_path: str) -> str | None:
         """The pattern that blocks this path, or None. Empty globs deny nothing.
@@ -142,7 +170,8 @@ class WriteBoundary(BaseModel):
         Both spellings of the file are matched (`paths.write_spellings`): the path as
         given and the file it resolves to. A deny on either blocks, and an allow
         exempts only when it covers both, so neither a `..` nor a symlink reads a
-        denied file as an allowed one.
+        denied file as an allowed one. Under `write_roots` the same holds: both
+        spellings have to sit beneath a root.
         """
         if not file_path:
             return None
@@ -153,7 +182,126 @@ class WriteBoundary(BaseModel):
         for pattern in self.deny_globs:
             if any(fnmatch(t, pattern) for t in targets):
                 return pattern
+        if self.write_roots:
+            roots = self.roots()
+            if not all(any(_beneath(t, root) for root in roots) for t in targets):
+                return "outside write_roots"
         return None
+
+
+def _beneath(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def expand_paths(entries: list[str]) -> list[str]:
+    """Each entry with `~` expanded and any `*` matched against the filesystem,
+    resolved, deduplicated in order. An entry naming nothing that exists yields
+    nothing."""
+    out: list[str] = []
+    for entry in entries:
+        pattern = os.path.expanduser(entry)
+        matches = sorted(glob.glob(pattern)) if glob.has_magic(pattern) else [pattern]
+        for match in matches:
+            if os.path.exists(match):
+                resolved = os.path.realpath(match)
+                if resolved not in out:
+                    out.append(resolved)
+    return out
+
+
+class Credentials(BaseModel):
+    """What a scope's shell commands authenticate with — scoped tokens in place of the
+    operator's own.
+
+    Applied by `harness/confine.py` to every `Bash` and `Monitor` command of a scope
+    that declares it, the same place `write_roots` is enforced, so a script the
+    command starts carries it too. Three parts, applied in this order:
+
+    - `strip_env`: fnmatch patterns over environment variable names, removed from what
+      the command inherits (`*_TOKEN`, `SSH_AUTH_SOCK`).
+    - `env`: variable name to token file. The file is read before the command starts
+      and its contents (trailing newline removed) become the variable, so a scope can
+      hold a token minted for exactly its job — any token, for any tool that reads
+      one from the environment.
+    - `hide`: paths the command may not read (`~/.config/gh`, `~/.ssh`), so the
+      operator's stored credentials are out of reach. `~/.thalamus/credentials`, where
+      scope token files live, is hidden from every confined command, so one scope's
+      command cannot read another scope's token.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    strip_env: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    hide: list[str] = Field(default_factory=list)
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.strip_env or self.env or self.hide)
+
+
+DockerAction = Literal["read", "exec", "restart"]
+
+
+def _read_only() -> list[DockerAction]:
+    return ["read"]
+
+
+class DockerAccess(BaseModel):
+    """The containers a write-confined scope's shell commands may reach, and what they
+    may do there.
+
+    A confined command cannot open the Docker socket, and handing it the socket would
+    hand it every write the confinement refuses (`docker run -v /:/host`). So
+    `harness/confine.py` starts `harness/docker_gate.py` for each command of a scope
+    that declares this, and the docker CLI reaches the daemon only through it. The gate
+    forwards a call only when its action is in `actions` and the container it names —
+    resolved by the daemon, so an ID or a prefix counts as the name it belongs to —
+    matches one of `containers`. Create, run, build, volumes, images and networks are
+    never forwarded.
+
+    - `read`: list containers, inspect, logs, top, stats.
+    - `exec`: run a process inside a container. Grant it only for containers that
+      bind-mount nothing writable from the host, or the exec is a write outside the
+      roots.
+    - `restart`: restart, start, stop or kill.
+
+    Only meaningful under `write_boundary.write_roots`: an unconfined shell already
+    holds the socket, so a manifest that declares this without the roots is refused.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    containers: list[str] = Field(default_factory=list)
+    actions: list[DockerAction] = Field(default_factory=_read_only)
+    socket: str = "/var/run/docker.sock"
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.containers)
+
+
+class SpawnAccess(BaseModel):
+    """The scopes a write-confined scope's shell may open a session for, with
+    `thalamus spawn`.
+
+    Spawning writes the derived agent files under `~/.claude/agents/` and opens a tmux
+    window, and a confined command can do neither: the directory is outside its write
+    roots and the Unix socket tmux listens on is refused. So `harness/confine.py`
+    starts `harness/spawn_broker.py` for each command of a scope that declares this,
+    and `thalamus spawn` hands it the request. The broker runs the ordinary spawn,
+    outside the confinement, for a scope matching one of `scopes` and refuses
+    everything else; the confined command gets no other tmux or filesystem reach.
+    The window it opens runs under that scope's own boundary.
+
+    Only meaningful under `write_boundary.write_roots`: an unconfined shell spawns
+    directly, so a manifest that declares this without the roots is refused.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+    scopes: list[str] = Field(default_factory=list)
+
+    @property
+    def declared(self) -> bool:
+        return bool(self.scopes)
 
 
 class CapabilityBoundary(BaseModel):
@@ -331,6 +479,22 @@ class ExpertManifest(BaseModel):
         default_factory=WriteBoundary,
         description="Paths this scope's sessions may not edit. Absent means "
         "unbounded — the honest default for a scope whose role is to write code.",
+    )
+    credentials: Credentials = Field(
+        default_factory=Credentials,
+        description="What this scope's shell commands authenticate with: environment "
+        "stripped, tokens injected from files, credential stores hidden. Absent means "
+        "the session's own environment, unchanged.",
+    )
+    docker: DockerAccess = Field(
+        default_factory=DockerAccess,
+        description="Containers this scope's confined shell may reach through the "
+        "docker gate, and the actions granted on them. Absent means none.",
+    )
+    spawn: SpawnAccess = Field(
+        default_factory=SpawnAccess,
+        description="Scopes this scope's confined shell may open a session for with "
+        "`thalamus spawn`, through the spawn broker. Absent means none.",
     )
     cost: str = Field(
         INHERIT,
@@ -539,6 +703,48 @@ class ExpertManifest(BaseModel):
                         f"`{self.scope}` manifest ({', '.join(sorted(declared))})"
                     )
         return issues
+
+
+    @model_validator(mode="after")
+    def _docker_needs_confinement(self) -> ExpertManifest:
+        if self.docker.declared and not self.write_boundary.write_roots:
+            raise ValueError(
+                "docker access is granted to a confined shell only: declare "
+                "write_boundary.write_roots, or drop `docker`")
+        return self
+
+    @model_validator(mode="after")
+    def _spawn_needs_confinement(self) -> ExpertManifest:
+        if self.spawn.declared and not self.write_boundary.write_roots:
+            raise ValueError(
+                "spawn access is granted to a confined shell only: declare "
+                "write_boundary.write_roots, or drop `spawn`")
+        return self
+
+
+def shell_confinement(manifest: ExpertManifest) -> dict | None:
+    """What `harness/confine.py` applies to a scope's shell commands, or None when the
+    scope declares neither `write_boundary.write_roots` nor `credentials`.
+
+    Resolved here, where the manifest is already loaded, so the launcher stays
+    stdlib-only and reads nothing it could be pointed at. `write` is None when the
+    scope is not write-confined — its commands then write wherever the session could —
+    and a list (possibly empty) when it is.
+    """
+    boundary, creds = manifest.write_boundary, manifest.credentials
+    if not boundary.write_roots and not creds.declared:
+        return None
+    # Every confined command, so no scope's command reads another scope's token.
+    hide = [*creds.hide, str(paths.credentials_root())]
+    return {
+        "scope": manifest.scope,
+        "write": boundary.roots() if boundary.write_roots else None,
+        "hide": expand_paths(hide),
+        "env": {name: os.path.expanduser(path) for name, path in creds.env.items()},
+        "strip_env": list(creds.strip_env),
+        "docker": manifest.docker.model_dump() if manifest.docker.declared else None,
+        "spawn": manifest.spawn.model_dump() if manifest.spawn.declared else None,
+    }
 
 
 def config_root(base: Path | None = None) -> Path:

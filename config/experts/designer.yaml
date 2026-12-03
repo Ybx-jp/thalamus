@@ -24,8 +24,8 @@
 # frames, text and components, which is why this example uses it. Check the
 # second thing too: what the tool emits must stay inside the scope's boundary.
 # An MCP that writes *into* a design tool is compatible with the write boundary
-# below; one oriented toward emitting code would hand this scope exactly the
-# output that boundary blocks.
+# below; one oriented toward emitting code into a repository would hand this
+# scope exactly the output that boundary blocks.
 #
 # `config/mcp/designer.json` points at a **self-hosted Penpot** MCP server on
 # `http://127.0.0.1:8787/mcp`. Nothing here ships, installs or requires Penpot —
@@ -59,8 +59,11 @@ domain: >-
   design systems and tokens, and handoff specifications (component specs, states,
   empty states, redlines) that an implementer consumes to build the thing. Also
   visual critique of built surfaces against design intent — the console PWA, the
-  graph viewer — reporting drift as a finding rather than fixing it. In-repo
-  diagrams are its output too. Implementation belongs to whoever writes the code.
+  graph viewer — reporting drift as a finding rather than fixing it. Diagrams are
+  its output too, handed to the repository's owner rather than committed. Scripts
+  that drive the design tool or render an export are working material, written
+  beneath the directories this manifest lists. Implementation belongs to whoever
+  writes the code.
   Accessibility conformance (WCAG) is the seam where this scope's judgement becomes
   machine-checkable, and therefore the natural hand-off to whoever owns the tests.
   This scope works in a real design tool rather than in prose: it declares its own
@@ -94,22 +97,43 @@ allowlist:
 # mockup to a demo is always to write the component. MAST names role drift as a
 # measured failure mode whose working repair was structural, not textual.
 write_boundary:
-  deny_globs:
-    - "*.py"
-    - "*.js"
-    - "*.mjs"
-    - "*.jsx"
-    - "*.ts"
-    - "*.tsx"
-    - "*.css"
-    - "*.scss"
-    - "*.sh"
+  write_roots:
+    - /tmp
+    - ~/Documents/design
+    - ~/.claude/projects/*/memory
   reason: >-
-    Deliverables here are design artifacts, not software. A mockup that becomes a
-    component stops being a specification an implementer can disagree with, and the
-    design record stops being separable from the build. Markup, markdown, SVG,
-    diagrams, token files (JSON/YAML) and design-tool exports are all unrestricted —
-    what is blocked is shipping the implementation.
+    Deliverables here are design artifacts, not repository changes. This scope writes
+    only beneath the directories listed here, scripts included: a script that drives
+    the design tool or renders an export costs far fewer tokens than the same work
+    done call by call. Its shell commands are confined to the same directories, so a
+    script it wrote cannot write anywhere else either. A mockup that becomes a
+    committed component stops being a specification an implementer can disagree
+    with, and the design record stops being separable from the build. Hand finished
+    artifacts to the scope that owns the repository.
+
+# What the scope's shell commands authenticate with. The operator's GitHub and SSH
+# credentials are out of reach, so nothing this scope runs can push from a clone it
+# made under /tmp. A token minted for exactly this scope's job goes in `env`, read
+# from a file under ~/.thalamus/credentials/.
+credentials:
+  strip_env: ["SSH_AUTH_SOCK", "GH_TOKEN", "GITHUB_TOKEN"]
+  hide:
+    - ~/.config/gh
+    - ~/.ssh
+    - ~/.git-credentials
+    - ~/.netrc
+
+# Penpot runs in containers named penpot-*. None bind-mounts anything writable from
+# the host, so exec into one writes nowhere the roots above forbid.
+docker:
+  containers: ["penpot-*"]
+  actions: [read, exec, restart]
+
+# `thalamus spawn` from the confined shell opens a window through the spawn broker
+# (harness/spawn_broker.py): the agent files and tmux are written outside the
+# confinement, for the scopes named here and nothing else.
+spawn:
+  scopes: ["frontend", "architect", "qe"]
 
 # The capability opt-out, and the whole reason the expert default is stated once
 # rather than once per expert (contract/manifest.EXPERT_CAPABILITY_DEFAULT). Every

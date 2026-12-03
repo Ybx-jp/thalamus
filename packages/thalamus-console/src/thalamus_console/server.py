@@ -52,7 +52,9 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
-from thalamus_console import panes
+from thalamus_console import board_dispatch, board_routes, board_sessions, panes
+from thalamus_console.background import counts_words as background_counts
+from thalamus_console.background import outlived
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
@@ -791,6 +793,8 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/markdown.js": ("markdown.js", "application/javascript; charset=utf-8"),
+    # The bottom-sheet drag, shared by the roster, the board and the jobs page.
+    "/sheet.js": ("sheet.js", "application/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
     "/work.js": ("work.js", "application/javascript; charset=utf-8"),
@@ -807,6 +811,8 @@ STATIC = {
     "/board.css": ("board.css", "text/css; charset=utf-8"),
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
+    # The dispatch card and the job-branch card, shared by the board and the jobs pages.
+    "/dispatch.js": ("dispatch.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
     # URL as immutable (Chrome 144 on), so an installed app's icon is updated only
@@ -1377,9 +1383,11 @@ def prompt_suggestion(screen: str) -> str:
     neither the transcript nor the session descriptor carried it on this box, so it is
     read off the screen, and read strictly: everything after the glyph must be dim. Text the operator has
     typed is drawn at normal intensity, and one such character means the input holds
-    a draft, not a suggestion. A suggestion too long for one row continues on the
-    rows below in the same dim; those are joined until a row that is not wholly dim.
-    `screen` is a capture taken with `-e`, so the attributes survive.
+    a draft, not a suggestion. A suggestion too long for its row is clipped there and
+    ends in "…" (A0287, cites-as-live), so what this returns can be cut short;
+    `take_suggestion` gets the whole text. Wholly dim rows below the glyph's row are joined on, though 2.1.332
+    drew none (2026-11-30). `screen` is a capture taken with `-e`, so the attributes
+    survive.
     """
     lines = screen.split("\n")
     at = None
@@ -1402,6 +1410,79 @@ def prompt_suggestion(screen: str) -> str:
             break
         parts.append(more)
     return " ".join(" ".join(parts).replace("\u00a0", " ").split())
+
+
+def prompt_input(screen: str) -> str:
+    """The text a Claude Code pane's input holds, or "" when it is empty or holds only
+    a suggestion.
+
+    Typed or placed text is drawn at normal intensity after the `\u276f` glyph and wraps
+    onto indented rows below it, down to the input's lower border; the rows are joined
+    with single spaces. `screen` is a capture taken with `-e`.
+    """
+    lines = screen.split("\n")
+    at = next((i for i in range(len(lines) - 1, -1, -1)
+               if _dim_runs(lines[i])[0].lstrip().startswith(PROMPT_GLYPH)), None)
+    if at is None:
+        return ""
+    raw = lines[at]
+    text, all_dim = _dim_runs(raw[raw.index(PROMPT_GLYPH) + len(PROMPT_GLYPH):])
+    if all_dim or not text.strip():
+        return ""
+    parts = [text]
+    for raw in lines[at + 1:]:
+        more, _ = _dim_runs(raw)
+        if not more.strip() or set(more.strip()) <= set("\u2500\u2501-"):
+            break
+        parts.append(more)
+    return " ".join(" ".join(parts).replace("\u00a0", " ").split())
+
+
+# How long the input gets to show what Tab placed, and to empty after the clear.
+# Tab filled it within 40 ms on 2.1.332 (2026-11-30); the margin is for a loaded box.
+TAKE_SETTLE_S = 1.0
+# Backspaces sent beyond the text's length, for whitespace the join above collapsed.
+# Extra ones on an empty input change nothing on screen (measured the same day).
+TAKE_CLEAR_SPARE = 8
+
+
+def take_suggestion(cfg: Config, idx: int, target: str,
+                    win: dict | None) -> tuple[int, dict]:
+    """The whole suggestion a Claude Code pane shows, with the pane's input left empty.
+
+    The text `prompt_suggestion` reads can be cut short: Claude Code clips a suggestion
+    to one row and ends it with "\u2026". Tab places the whole suggestion in the input
+    (A0287, cites-as-live), so this presses Tab, reads the input back with
+    `prompt_input`, and deletes it again with Backspace, which empties a wrapped input
+    where Ctrl-U clears only the row the cursor is on. The text goes back to the
+    operator's composer and is sent from there like anything typed; the clear is what
+    keeps it from arriving twice. Refused when the input shows no suggestion, since
+    Tab on anything else is not a take, and when the clear does not empty the input,
+    so the composer is never filled while the pane still holds the same text.
+    """
+    # The same test `/api/read` applies before it offers a suggestion at all.
+    if not win or (win.get("harness") or "claude") != "claude":
+        return 400, {"error": "only a Claude Code window shows a suggestion"}
+    if not prompt_suggestion(capture_styled(cfg, idx)):
+        return 409, {"error": "the session shows no suggestion"}
+    tmux("send-keys", "-t", target, "Tab")
+    text = _settled(lambda: prompt_input(capture_styled(cfg, idx)), bool)
+    if not text:
+        return 409, {"error": "Tab did not place the suggestion"}
+    tmux("send-keys", "-N", str(len(text) + TAKE_CLEAR_SPARE), "-t", target, "BSpace")
+    if _settled(lambda: prompt_input(capture_styled(cfg, idx)), lambda s: not s):
+        return 409, {"error": "the session's input did not clear"}
+    return 200, {"text": text}
+
+
+def _settled(read, done):
+    """`read()` polled until `done` holds of it or TAKE_SETTLE_S passes; the last read."""
+    deadline = time.monotonic() + TAKE_SETTLE_S
+    value = read()
+    while not done(value) and time.monotonic() < deadline:
+        time.sleep(0.05)
+        value = read()
+    return value
 
 
 def screen_rev(text: str) -> str:
@@ -1596,7 +1677,8 @@ def roster_sync(cfg: Config) -> tuple[bool, str]:
 
 
 def do_spawn(cfg: Config, scope: str, directory: Path, room: str = "",
-             harness: str = "claude") -> tuple[bool, str]:
+             harness: str = "claude", extra_env: dict[str, str] | None = None,
+             kickoff: str = "") -> tuple[bool, str]:
     """Open one on-demand pinned window. `console/windows.py` owns the mechanics: derived
     agent write, detached create, window-size pin, room provisioning.
 
@@ -1618,7 +1700,8 @@ def do_spawn(cfg: Config, scope: str, directory: Path, room: str = "",
     with SPAWN_LOCK:
         ok, output, error = _run_capturing(windows.spawn, scope, directory,
                                            session=cfg.session, room=room,
-                                           harness=harness)
+                                           harness=harness, extra_env=extra_env,
+                                           kickoff=kickoff)
         if ok:
             return True, output
         # The PATH hint belongs to exactly one failure. A window that died is
@@ -2547,6 +2630,12 @@ class Handler(BaseHTTPRequestHandler):
         return key is not None and any(key == origin_key(allowed)
                                        for allowed in self.cfg.allowed_origins)
 
+    def _board(self, method: str, path: str, query: str, data: dict) -> None:
+        """Board sessions and dispatch (`board_routes.py`): the routes are pure, this builds the host."""
+        status, obj = board_routes.handle(method, path, query, data,
+                                          board_host(self.cfg, f"http://{self.headers.get('Host', '')}"))
+        self._send(status, obj)
+
     def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
         """Forward to the jobs source (`jobs_source.forward`) and relay its reply."""
         from thalamus_console import jobs_source
@@ -2914,6 +3003,13 @@ class Handler(BaseHTTPRequestHandler):
                 phrase_version = phraser().version
                 wired = _name_senders(self.cfg, tr.wire(items))
                 phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                # What is still running in the background, for the strip (designer,
+                # frames 13–13c): reduced here, drawn as given. The whole transcript
+                # feeds it, not the cold-open tail, so a monitor armed hours ago is
+                # still listed.
+                background = feed.background(lambda s: phraser().lookup(s)[0])
+                background = outlived(background,
+                                      tr.pane_started_at(window.get("pane_pid", 0)))
                 # The stretch after a prompt (or prose, or an answer) before any call
                 # comes back: a working session whose newest main-thread item is in no
                 # run holds a live line under it, timed from that item. Not under a
@@ -2940,6 +3036,10 @@ class Handler(BaseHTTPRequestHandler):
                     # The operator's prompts Claude Code holds until the turn takes
                     # them: text and the epoch second each was queued.
                     "queued": feed.queued,
+                    # Background tasks launched and not yet ended, agents then shells
+                    # then monitors, and the folded strip's counts in words.
+                    "background": background,
+                    "background_words": background_counts(background),
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,
@@ -3016,9 +3116,12 @@ class Handler(BaseHTTPRequestHandler):
                                     # while after every edit — and a shell chip whose
                                     # POST would 404 is a button that does nothing.
                                     "shell": True,
+                                    "board": bool(self.cfg.jobs_source),
                                     "experts": has_experts()})
         if path.startswith("/api/jobs/"):
             return self._jobs(path, query)
+        if board_routes.handles(path):
+            return self._board("GET", path, query, {})
         if path == "/api/frames":
             # Absolute paths stay server-side; the client addresses a frame by name.
             return self._send(200, {"frames": [{"name": f["name"], "panel": f["panel"]}
@@ -3066,6 +3169,9 @@ class Handler(BaseHTTPRequestHandler):
             # actions (run now, replay, revert, a label) are writes the operator's
             # own page asked for, and nothing else's.
             return self._jobs(path, "", json.dumps(data).encode())
+
+        if board_routes.handles(path):
+            return self._board("POST", path, "", data)
 
         if path == "/api/roster":
             ok, output = roster_sync(self.cfg)
@@ -3330,6 +3436,12 @@ class Handler(BaseHTTPRequestHandler):
                                  daemon=True).start()
             return self._send(200, {"ok": True, "already": already})
 
+        if path == "/api/suggestion":
+            # SEND on an empty read-view composer: the session's suggestion, whole, for
+            # the composer, with the session's own input left empty.
+            win = next((w for w in windows if w["index"] == idx), None)
+            return self._send(*take_suggestion(self.cfg, idx, target, win))
+
         if path == "/api/send":
             # No `waiting` pre-flight here, and that is not an oversight — it is the
             # line between the two send paths. `/api/dispatch` refuses a `waiting`
@@ -3394,6 +3506,56 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+def board_host(cfg: Config, console_url: str = "") -> board_sessions.Host:
+    """The console's side of `board_sessions.Host`: tmux, the read view, the jobs source."""
+    import json as _json
+
+    from thalamus_console import jobs_source
+
+    def source(method: str, rest: str, body=None, query: str = "", timeout=None):
+        reply = jobs_source.forward(cfg.jobs_source, cfg.jobs_token_file, method, rest, query,
+                                    None if body is None else _json.dumps(body).encode(), timeout)
+        try:
+            return reply.status, _json.loads(reply.body or b"null")
+        except ValueError:
+            return reply.status, None
+
+    def activity(window: dict, session_id: str) -> dict:
+        row = {**window, "session_id": session_id}
+        try:
+            attach_blocked([row])
+        except Exception:  # noqa: BLE001
+            return {"working": False, "waiting": False}
+        return {"working": _window_working(window, session_id), "waiting": bool(row.get("blocked"))}
+
+    def send(idx: int, text: str) -> None:
+        target = f"{cfg.session}:{idx}"
+        if typeable(text):
+            tmux("send-keys", "-t", target, *literal_text_args(text))
+        tmux("send-keys", "-t", target, "Enter")
+
+    def feed(idx: int, since: int):
+        _w, f, _reason = read_feed(cfg, idx)
+        if f is None:
+            return None
+        with READ_LOCK:
+            return f.session_id, f.since(since, 0), f.seq
+
+    def waiting_text(idx: int) -> str:
+        lines = [ln.strip() for ln in capture(cfg, idx).splitlines() if ln.strip()]
+        for i, ln in enumerate(lines):
+            if ln.lower().startswith(("do you want", "allow ")) and i > 0:
+                return re.sub(r"^[^A-Za-z0-9]+", "", lines[i - 1])[:120] or ln[:120]
+        return ""
+
+    return board_sessions.Host(
+        source=source, known_scopes=known_scopes,
+        offered_dirs=lambda: sorted(spawn_dirs(cfg)[1]),
+        spawn=lambda scope, cwd, env, kickoff: do_spawn(cfg, scope, cwd, "", "claude", env, kickoff),
+        windows=lambda: list_windows(cfg), activity=activity, send=send, feed=feed,
+        close=lambda idx: close_window(cfg, idx), console_url=console_url, waiting_text=waiting_text)
+
+
 def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> None:
     try:
         httpd = ConsoleServer((host, port), Handler)
@@ -3406,6 +3568,8 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
             f"with `thalamus console --port <n>`."
         ) from exc
     httpd.config = cfg
+    if cfg.jobs_source:
+        board_dispatch.Watcher(lambda: board_host(cfg, f"http://127.0.0.1:{port}")).start()
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()

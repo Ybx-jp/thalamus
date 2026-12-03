@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Refuse a commit that stages a file naming a real machine.
+
+This repository is public, and the rule that no tracked file names a machine is held by
+the qe case `published-tree-names-no-real-machine` (tests/qe/cases/published_host_addresses.py).
+Half of that case reads the identity of the box it runs on: its addresses, its hostname
+and its home directory, in both spellings. On a CI runner that identity is the runner's,
+so the operator's home directory is invisible there, and the case catches it only when
+someone runs it on this box after the fact. This hook runs the same scan, with the same
+runtime identity, on the bytes being committed, so the leak is refused before it exists.
+
+It scans what the commit stages (`git show :<path>`), not the working tree, and only the
+files the commit adds or changes. The scanner is imported from the case, so the hook and
+the case cannot disagree about what a leak is. Standard library only: it runs from a bare
+`python3`, with no virtualenv, in whichever worktree is committing.
+
+Wired by `git config core.hooksPath tools/git-hooks` (CONTRIBUTING.md §"Setup"). The path
+is relative, so each worktree runs its own checkout's copy of this file.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+
+from qe.cases.published_host_addresses import _exempt, _machine_identity, scan_text  # noqa: E402
+
+
+def staged() -> list[str]:
+    out = subprocess.run(["git", "diff", "--cached", "--name-only", "-z", "--diff-filter=ACMR"],
+                         cwd=ROOT, capture_output=True, text=True, check=True)
+    return [n for n in out.stdout.split("\0") if n]
+
+
+def blob(name: str) -> str | None:
+    out = subprocess.run(["git", "show", f":{name}"], cwd=ROOT, capture_output=True, check=False)
+    if out.returncode != 0:
+        return None
+    try:
+        return out.stdout.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def main() -> int:
+    identity, _gaps = _machine_identity()
+    hits: list[str] = []
+    for name in staged():
+        if _exempt(name):
+            continue
+        body = blob(name)
+        if body is not None:
+            hits.extend(scan_text(name, body, identity))
+    if not hits:
+        return 0
+    print("pre-commit: refused. A staged file names this machine, and this repository is public:", file=sys.stderr)
+    for h in hits[:20]:
+        print(f"  {h}", file=sys.stderr)
+    if len(hits) > 20:
+        print(f"  (+{len(hits) - 20} more)", file=sys.stderr)
+    print("Write a placeholder instead: /home/op for a home directory, an RFC 5737 address\n"
+          "(192.0.2.x) for a host. A path Claude Code flattens (-home-<user>-...) counts too.", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

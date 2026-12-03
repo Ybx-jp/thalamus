@@ -10,8 +10,10 @@
 // So these tests pin two things: the client forwards and renders rather than judging,
 // and a refusal reaches the operator verbatim instead of becoming a generic failure.
 
+import fs from "fs";
+import path from "path";
 import {
-  readApp, extractFunction, evaluate, stripComments,
+  APP_JS, readApp, extractFunction, evaluate, stripComments,
   suite, check, contains, lacks, lacksMatch, done,
 } from "./harness.mjs";
 import { HARNESS_STATUSES } from "./statuses.mjs";
@@ -242,6 +244,23 @@ suite("rows: the client renders liveness, it does not decide it");
   // so widening this to any function that fetches would be a false positive.
   for (const [what, pattern] of ROW_FIELDS) {
     lacksMatch(`a row renderer never ${what}`, rowCode, new RegExp(pattern, "i"));
+  }
+}
+
+suite("background strip: the client draws what runs, it does not decide it");
+{
+  // The strip's rows are not session rows, but the rule is the same one: the server
+  // decides what is still out and composes the counts; these draw them. Kept apart
+  // from `rowSource` because they live in work.js, not app.js.
+  const work = fs.readFileSync(path.join(path.dirname(APP_JS), "work.js"), "utf8");
+  const bgSource = [
+    extractFunction("bgSecond", work),
+    extractFunction("bgRow", work),
+    extractFunction("renderBackground", work),
+  ].join("\n");
+  const bgCode = guard("a background renderer", bgSource);
+  for (const [what, pattern] of ROW_FIELDS) {
+    lacksMatch(`a background renderer never ${what}`, bgCode, new RegExp(pattern, "i"));
   }
 }
 

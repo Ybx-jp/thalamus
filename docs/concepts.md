@@ -67,6 +67,47 @@ A manifest can also declare:
   independent of it. `deny_globs` match absolute POSIX paths; optional `allow_globs` are
   evaluated first and provide narrow exceptions for artifact trees whose file extensions
   would otherwise trip a broad language deny.<!-- (A0005, cites-as-live) -->
+  `write_roots` bounds by place instead of by pattern, and the other way round: the
+  scope writes beneath the directories it lists and nowhere
+  else.<!-- (A0295, cites-as-live) -->
+  It is also the one write rule that binds the shell. A scope declaring it has its
+  `Bash` and `Monitor` commands rewritten to run under `harness/confine.py`, where the
+  kernel (Landlock) refuses a write outside the roots to the command and to every
+  process it starts, a script the scope wrote included, and a Unix stream socket — the
+  way into tmux, Docker or an SSH agent — is refused
+  too.<!-- (A0297, cites-as-live) -->
+  The rewrite is per call, so a subagent of another scope in the same session runs
+  under its own boundary; it rests on Claude Code running the command a PreToolUse
+  hook returns.<!-- (A0298, cites-as-live) -->
+  Claude Code checks permission rules against the rewritten command, so a `Bash(...)`
+  allow rule written for the original does not match a confined
+  call.<!-- (A0296, cites-as-live) -->
+  The `designer` manifest is the example — it writes scripts that drive its design
+  tool under `/tmp`, and nothing it runs writes into a repository.
+- **`credentials`** — what a scope's shell commands authenticate with:
+  `strip_env` removes variables by name or pattern, `env` sets a variable from a token
+  file, and `hide` makes paths unreadable. `~/.thalamus/credentials/`, where token files
+  live, is hidden from every confined command, so no scope reads another's token. A
+  token minted for one scope's job, from any issuer, replaces the operator's
+  credentials for that scope.<!-- (A0299, cites-as-live) -->
+- **`docker`** — the containers a write-confined scope's shell may reach, and the
+  actions granted on them (`read`, `exec`, `restart`). The Docker socket itself stays
+  out of reach — it would undo the confinement with one `docker run -v /:/host` — so
+  each confined command gets its own gate on a loopback port, started outside the
+  confinement, and `DOCKER_HOST` points at it. The gate forwards a call only when its
+  action is granted and the container it names, resolved by the daemon, matches the
+  manifest's patterns; create, run, build, volumes and images are never
+  forwarded.<!-- (A0300, cites-as-live) -->
+- **`spawn`** — the scopes a write-confined scope's shell may open a session for with
+  `thalamus spawn`. Spawning writes the derived agent files under `~/.claude/agents/`
+  and opens a tmux window, and a confined command can do neither, so each confined
+  command gets its own broker on a loopback port, started outside the confinement, and
+  `THALAMUS_SPAWN_BROKER` points at it. `thalamus spawn` sends the broker its arguments
+  instead of acting; the broker runs the ordinary spawn only for a scope matching the
+  manifest's patterns that has a manifest, in a directory that exists, in the roster
+  session, with a launchable harness and a plain room name, and refuses every other
+  request. The request has no field for a kickoff, a command or a tmux argument, and the
+  window opens under the spawned scope's own boundary.<!-- (A0304, cites-as-live) -->
 - **`capability_boundary`** — which skills and tools the scope may
   reach.<!-- (A0006, cites-as-live) -->
 - **`cost`** — the name of a preset the scope's sessions run on: a model class
@@ -464,6 +505,20 @@ console: their members are tmux windows, which is how a room can hold Claude Cod
 codex and Cursor sessions at once. The graph records only which room a session was in,
 and agreement between sessions that shared one is flagged as possibly one
 conversation.
+
+A **meeting** is a manager and the scopes that report to it working through an agenda
+the meeting declares: phases in order, each one of six kinds — every member reports, the
+manager addresses the room, an exchange of information, members submit items in the
+caller's form, the manager decides, members respond. The exchange follows Contract Net
+(Smith 1980): a member announces a request to the room, a member whose memory holds the
+answer supplies it, and a member may offer what it knows to another whose work it bears
+on; the manager decides after each round whether to hold another, up to the phase's
+limit. Each phase also declares what the participants see of it: everything (`full`),
+Contract Net's routing of answers to their askers (`addressed`), the manager's summary
+(`summarized`), or only their own (`blind`). `thalamus.meeting` runs the agenda and
+keeps the minutes, and launches nothing: the caller supplies how a turn reaches a
+participant, which for a scheduled meeting is a headless session per member, so a
+meeting needs no tmux.
 
 ## Ingestion
 

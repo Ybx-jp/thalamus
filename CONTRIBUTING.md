@@ -12,8 +12,20 @@ convention, change both.
 git clone https://github.com/Ybx-jp/thalamus && cd thalamus
 docker compose up -d          # the graph
 uv sync --extra dev
+git config core.hooksPath tools/git-hooks
 uv run thalamus init          # only if you want the harness armed in your own editor
 ```
+
+`tools/git-hooks/pre-commit` refuses a commit whose staged bytes name the machine making
+it: its addresses, its hostname, its home directory as a path or in Claude Code's
+flattened `-home-<user>-` spelling. It runs the scanner of the qe case
+`published-tree-names-no-real-machine` with that case's runtime identity of the
+box.<!-- (A0303, cites-as-live) -->
+The commit is where this has to be caught: a CI runner's identity is the runner's, so
+CI cannot see your home directory, and once a path is in a ledger entry's frozen region
+it cannot be edited out. The hook path is relative, so every worktree runs its own copy,
+from a bare `python3`. Write `/home/op` for a home directory and an RFC 5737 address
+(`192.0.2.x`) for a host.
 
 You do not need `thalamus init` to develop or run the tests. It wires hooks into your
 editor at user scope; skip it if you only want to build and test.
@@ -286,7 +298,7 @@ That pairing uses this checkout's core, which always has what a plugin imports. 
 cannot see is a plugin importing a core name newer than the `thalamus-memory` floor it
 declares: a user who already has the core at that floor keeps it, and the import fails
 on their machine. `tools/check-plugin-floors.sh`, run as CI's `plugin-floors` job on
-every push and pull request, installs each plugin beside `thalamus-memory==<its floor>`
+every pull request and push to master, installs each plugin beside `thalamus-memory==<its floor>`
 from PyPI and imports every module again. A floor that names a pre-release is reported
 as waiting on the core rather than failed; the release workflow runs the same check
 with `--release`, where it fails.<!-- (A0244, cites-as-live) -->

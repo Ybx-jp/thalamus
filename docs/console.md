@@ -233,7 +233,9 @@ you. The whole bar is the way back to the roster.
 The project is a group on the roster, not a filter — the landing view answers "what
 needs me", and a filtered one would answer "what needs me in this project".
 
-**The composer** sends a line to the session you are in. `/` at the start opens the
+**The composer** sends a line to the session you are in. Return in the field is a
+newline; SEND sends, and so does Ctrl+Enter (Cmd+Enter on a Mac) from a hardware
+keyboard. `/` at the start opens the
 slash-command strip — the claude built-ins plus your user skills plus *that
 window's project* skills, since windows sit in different directories. The keycap
 row has what a phone keyboard lacks: `esc`, arrows, page up/down, `A−`/`A+`, `clr`
@@ -247,8 +249,12 @@ prompt, when its input shows one. Claude Code draws that suggestion greyed out i
 prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
 Nothing is offered before the session's first turn, when the same grey text is an
 example command rather than a next prompt.
-SEND on an empty composer places the suggestion in the field and sends nothing; a
-second SEND sends it, the same Tab-then-Enter Claude Code asks for.
+The placeholder can be cut short with "…", because Claude Code clips the suggestion to
+one row. SEND on an empty composer presses Tab in the session, reads the whole
+suggestion back out of the session's input, empties that input again, and puts the
+text in the field; nothing is sent.<!-- (A0287, cites-as-live) -->
+A second SEND sends it like anything typed, edited or not, the same Tab-then-Enter
+Claude Code asks for.
 
 **`read` switches to the transcript view.** The pane view mirrors a *rendering* of
 the session: a 60-column repaint, colours stripped by tmux, reflowing under you
@@ -293,6 +299,11 @@ or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
 - Another session's message is the same card headed `from designer`, the sender's
   roster window, read from the pid Claude Code verified for it, with its rule in that
   window's hue. A sender outside the roster is named as it named itself.
+- A compaction is a notice, `compacted`, saying Claude goes on from a summary of
+  everything above. Its boundary and the summary Claude Code writes make one line;
+  a tap opens `automatic · 327k → 18k tokens` and the summary, held to four lines.
+  The messages a compaction keeps word for word are not written again after it, so
+  nothing is drawn twice.
 - A slash command or a `!` command is yours and is drawn in mono under your rule; its
   output is a closed line, `output · N lines`. A paste inside your prompt is an inset
   under your rule, held to four lines.
@@ -308,9 +319,9 @@ actuate whichever option happened to be highlighted.
 
 **Work folds to a line.** The tool calls between two things you read (prose, your
 turn, a question) are one *run*, and a run of two or more calls is drawn as one line
-that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. At most three
-kinds are named and the rest are `N more`; thinking is listed in the run but not
-counted. While the session works, its trailing run reads `working · …` with a ticking
+that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. Closed, the line
+names at most three kinds and counts the rest as `N more`; open, it names every kind.
+Thinking is listed in the run but not counted. While the session works, its trailing run reads `working · …` with a ticking
 time and a second row naming the call open now, which adds `open 1m 12s` once that
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
@@ -323,9 +334,12 @@ in the call's details. The name is in lowercase words (`SendMessage` is
 `send message`), an MCP call's is its server's (`penpot`), and the work line counts a
 tool with no kind word of its own by the same words. A picture a tool returns has no
 file name, so it is listed as `picture from claude-in-chrome`, with its size and
-dimensions read from its own bytes. A call whose input carries a `description` (every
-Bash call, and Agent calls) shows it exactly as the agent wrote it, at any length, as
-soon as the call is served. Every other call's phrase is written by Haiku from its
+dimensions read from its own bytes. A call whose input carries a `description` (Bash and
+Agent calls) shows it exactly as the agent wrote it, at any length, as soon as the call
+is served. Bash's `description` is optional, so the console plugin wires a PreToolUse
+hook, `bash-description.sh`, that refuses a main agent's Bash call without one and
+tells the model to run it again with one; a subagent's call, a Cursor call and any
+other tool's call go through untouched.<!-- (A0302, cites-as-live) --> Every other call's phrase is written by Haiku from its
 input (`phrase.py`): it starts with an -ing verb, runs to at most 28 characters,
 carries no code, and does not repeat the tool's name. A phrase that breaks a rule is
 asked for again once with the reason and then shown anyway. Until it arrives the row
@@ -369,6 +383,22 @@ row counted as `1 agent`.
 The waiting state reads the newest item on the *main* thread rather than the
 newest item outright, because a subagent writes into the same transcript — its
 traffic would otherwise look like progress while the session is stopped.
+
+**What is still running.** A session's background work (agents, shells and monitors it
+launched and that have not ended) shows in a strip above the session bar, in the read
+view only and only while there is some: `background` and the counts in words, which
+opens upward into one row per task, agents then shells then monitors, oldest first,
+each with its description and a time counting from its launch. An agent has a second
+line when its own transcript says what it is doing (its background work, or a call with
+a description or phrase), led by its name or agent type; a monitor's says how long ago
+its last event came. Tapping a row scrolls to the call that launched it.
+The server reads the list from the whole transcript: a task is out from its launching
+call's result until a task notification for it carries a status, a monitor expires, or
+a TaskStop names it; an agent that reports it is waiting on its own background work is
+still out. An agent launched before the window's process started is left out: a
+background agent runs inside the Claude Code process, so it died with the process that
+launched it, and Claude Code writes no end for it.<!-- (A0292, cites-as-live) -->
+Nothing is inferred from elapsed time and nothing is read from the pane.
 
 It is a second view, not a replacement, for one specific reason: **a pending
 permission prompt is never written to the transcript.** Nothing is recorded while
@@ -712,6 +742,20 @@ with it. The file `--frames` points at names each image and the panel rectangle 
 draw the pane inside; `frames()` in `thalamus_console/server.py` is both the parser and the
 statement of the format.
 
+### Sheets pull down to close
+
+Every surface that draws a grabber bar at its top closes when it is dragged down: the
+finding sheet, the pair and whole-change sheets and the add-widget sheet on the board,
+the document sheet, and the roster, which pulls down onto the session it came up over.
+A touch drag starts anywhere on a sheet whose content is scrolled to its top (on the
+roster, from its header only, so a pull on the list stays the browser's); a mouse drags
+the bar. The sheet follows the finger and closes past a quarter of its height or on a
+quick flick, and springs back otherwise.<!-- (A0288, cites-as-live) --> The bar is drawn on the phone surface only —
+below 1024px on the board and the jobs page, off the desktop engine on the session
+page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
+implementation; `tests/js/sheet.test.mjs` fails on a bar class that is drawn without
+it or shown on a desktop.
+
 ### Install it to your home screen
 
 On a secure origin, Chrome offers an install prompt and the app gets its own icon,
@@ -747,15 +791,32 @@ the browser.<!-- (A0262, cites-as-live) -->
 A write (run now, replay, revert, a label, the auto-apply switch) is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
+A run that committed something says, between its tiles and its findings, where those
+commits went: a sensorium job commits on its own branch, `jobs/<name>`, and merges into
+main from there. The card names the feature rather than the branch (**Library edits can't
+merge by themselves**, **Library additions are waiting**), the files in the way, since
+when, and the branch and commit in a mono line. A branch waiting on edits in progress in
+the checkout of main has **Try merging now**, and its mono line says when the next job
+run in that repository will try again; one that clashes with main has **Send to
+<scope>**, to the scope its job names, and **See both changes ›**, which shows, file by
+file, what main changed and what the branch changed, with the merge command for doing it
+by hand at the foot. A tuning or A/B branch is headed by the jobs it changes
+(**career-roles-review tuning**). Under it, **Other job branches in <repo>** lists the
+repository's other unmerged branches, one line each, and the branches this run merged
+(**Library additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
+commit is only on a job branch opens with **Not live yet** above its replay gate, and its
+Revert stays disabled, saying the commit is only on that branch, until it merges.
+
 The source composes every word the pages show and sends a status as a word and a tone;
-the pages print the word. The paths and shapes a source answers with are in
+the pages print the word, except where a job branch stands: the source sends that as
+facts and flags, and the page words them the one way the jobs pages and the board share. The paths and shapes a source answers with are in
 [console-jobs-source.md](console-jobs-source.md).
 
 ### The board
 
 The **board** link opens a page of widgets over the same source: a number with a
 comparison, a series, a table, the newest raw events, findings to rate, a switch or
-a run button, a note, an app, a pair to judge, or a scope's changes being tested. Each widget ends with where its numbers come from, in
+a run button, a note, an app, a pair to judge, a scope's changes being tested, or what qe found. Each widget ends with where its numbers come from, in
 words, linking the job that writes them; in edit mode that line names the table and
 columns instead.<!-- (A0273, cites-as-live) -->
 The range chip sets the window a series and the findings inbox cover. The scope chip
@@ -776,7 +837,8 @@ that device, even after a reload, until you tap **Next pair**.
 
 When a change a retro proposed ships by itself, a card at the top of its scope's board
 says so until you tap **Undo** or **Keep it**. After Undo it says the job is back to how
-it ran before. **See the change ›** opens the change in full: what it takes out and
+it ran before. While the commit it made is only on its job branch, the card says **Not
+live yet** and where that branch stands, and Undo is disabled until it merges. **See the change ›** opens the change in full: what it takes out and
 puts in, why the retro proposed it, how your judged pairs split, and how close the test
 is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
 A changes widget lists one scope's changes: the open ones first, each with where it
@@ -791,6 +853,136 @@ anything the message says.<!-- (A0264, cites-as-live) -->
 The app gets only the fields its grant names, and it writes back only through the
 board. The page's own policy keeps a frame from navigating to another origin.
 
+An app whose grant names `sessions` for a kind of item can talk with a pinned session
+about one of its items, such as the career journal's **Ask about this entry**. The board
+starts the session, relays its replies, suggestions and scratch views to the app's page,
+and relays what the session points at in the entry; the page never reaches the console
+itself. A question goes, and a session starts, only when you have just tapped in the
+page.<!-- (A0289, cites-as-live) -->
+**Open in console** opens the console at `?session=<id>`, which opens that session's
+window.
+
+Above the widgets, **Job commits not in main yet** lists every job branch main does not
+hold, in every repository a job lands in: the ones that need you first (a clash with main,
+or a branch that has waited longer than its job allows), then the oldest. Each row has its
+feature's heading, one sentence naming the file, a mono line with the repository and since
+when, and at most one push: **Send to <scope>** for a clash, **Try merging now** for a
+waiting branch that needs you. A branch that only waits has a muted rule and no push; it
+merges by itself the next time a job runs in that repository, and the row says when that
+is. With none, the widget says **Every job's commits are in main**, how many job branches
+there are and when it last looked.<!-- (A0293, cites-as-live) -->
+A branch you send becomes the findings widget's card below, changing in place: the scope
+on it, with **Watch the session** and **Stop**; a question only you can answer, with at
+most two answers as buttons and **Reply ›** beside them; then merged, with **Undo the
+merge (N commits)** in the outline style, which stays on the board for a day. An Undo
+the repository refuses says so on the card, in red, with its reason. The same card is on
+the run page. The widget is not part of the layout and shows under every scope.
+
+A findings widget lists what qe found and reproduced, one card each: the finding in
+one plain sentence, whether qe's test is on master or still in a pull request, and **Send
+to <scope>** with the reason that scope owns it (**Someone else ›** picks another). When
+the source has more to say than that sentence, **Read more** opens the rest under it and
+**Show less** folds it again.<!-- (A0294, cites-as-live) --> After
+Send the card changes in place: the scope at work and what it is doing now, with **Watch
+the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
+**Merge** and **See the change**; or **<scope> needs you** with the decision that is
+yours. A merged fix reads **Merged · not deployed**. Send, Stop, Merge and an answer run
+only from your tap. The widget shows three found cards unless edit sets another number,
+the ones that can be sent first, and says how many it is leaving out (**18 more ›**), which
+opens the rest the way the inbox's line does. A card that is working, needs you, has a fix
+ready or is merging is never left out: those sit above the found cards, the one that needs
+you first.<!-- (A0290, cites-as-live) -->
+
+### Claude sessions from the board
+
+A board item can start a pinned session that already holds it: a journal entry (the
+scope that wrote the journal), a qe finding (the scope that owns the code) or a chess
+game (the `chess` scope; see "A chess game" below). The session
+is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
+rides the window's argv as `THALAMUS_BOARD_BINDING`, so it survives a restart, and that the
+SessionStart hook copies into the pin-ledger row as `board_binding`. The console finds the
+session again from the item by that row's pane. Its records are under
+`~/.thalamus/board/` and `thalamus_console/board_sessions.py` is their only writer.
+
+The routes, all under `/api/board/` (writes pass the Origin gate like every write here):
+
+| Route | What it does |
+|---|---|
+| `GET session?kind=&id=` | the binding for an item, whether its window is live, whether it is blocked on a prompt |
+| `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the jobs source's `board/items/<kind>/<id>` |
+| `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
+| `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
+| `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
+| `GET dispatch?ids=&kind=` | the card text of each dispatch of `kind` (`qe-finding`, the default, or `job-branch`), composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, 2 a merged job branch for a day, null otherwise); with no `ids`, every dispatch whose rank is not null |
+| `POST dispatch`, `dispatch/<id>/stop`, `/merge`, `/say`, `/undo` | send an item (`{finding}` for a qe finding, `{kind: "job-branch", id}` for a branch), stop it, merge a qe fix, answer it, undo a merged branch; `kind` rides in the body or the query and is a qe finding when absent |
+| `GET dispatch/<id>/diff` | the change as unified diff, or the pull request once there is one |
+
+The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journal entry;
+`board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
+A view or mark the session points at must be one the entry declared; a scratch view is
+checked and stored by the jobs source and never becomes part of the entry.
+
+#### A chess game
+
+A `chess-game` item is one chess.com game under review, started from the chess app's
+"Talk to the coach" buttons (the game's summary, or one move of its review). Its id is the
+game's lower-case uuid, with `_<ply>` appended when asked from a move (`ply` 0 is the start,
+1 after White's first move, at most 999, no leading zero); the console and the page both
+match it whole.<!-- (A0306, cites-as-live) --> Each id is its own item, so a question from
+move 23 and one from the summary are two sessions. The kickoff is empty, as for a journal
+entry: the app's question is the first turn. The seed, the directory and the owning scope
+come from the jobs source's `board/items/chess-game/<id>` (the item resolver, in
+`docs/console-jobs-source.md`); the console puts its fixed coach header around the seed.
+
+The session's tools are `board_draw` and `board_suggest`. `board_draw` moves things on the
+app's board and is accepted only from a session bound to a `chess-game` item; every field is
+checked before an event is written and every event is stamped `by: "coach"`, so the app can
+draw a coach move apart from the game's own.<!-- (A0305, cites-as-live) --> The event is
+`{type: "draw", by: "coach", clear?, position?, play?, arrows?, squares?}`, applied in that
+order:
+
+| Field | Value |
+|---|---|
+| `clear` | `all`, `arrows` or `squares`: what to remove first |
+| `position` | `{fen}` (a FEN of the coach's own: eight ranks, one king a side, six fields, at most 100 characters) or `{ply}` (a ply 0 to 999 of the game the item names) |
+| `play` | 1 to 40 UCI moves (`e2e4`, `e7e8q`), played from the position shown after `position`, and drawn as the coach's line; one that is illegal there is the app's to refuse |
+| `arrows` | 1 to 16 of `{from, to, role}` |
+| `squares` | 1 to 16 of `{square, role}` |
+
+`role` is `good`, `bad`, `idea` or `warn`, the four colours of the PGN `[%cal]` and `[%csl]`
+comment commands lichess and chess.com read (green, red, blue, yellow). The board page relays
+each event once per page to the app's frame as `session/draw` (the fields above, re-checked
+by the page), and the same events are in `session/items` with role `draw`, so a frame that
+opens late rebuilds the annotations from the items in order.
+
+A dispatched finding has one record and one writer. It moves
+`working`, `needs_you`, `fix_ready`, `merging`, `done` or `stopped` only through the table in
+`board_dispatch.py`. A watcher thread measures: qe's check must exit with the code that
+means the test now passes, every gate in the finding's `fix.gates` must pass, and the diff must
+touch nothing `config/ownership.json` gives another scope. Then a `qe` session marks qe's test
+fixed on the same branch, and only then is the fix ready. The session reports no state;
+a refusal by a guard (`~/.thalamus/guards/`), a window waiting on a prompt for more than 90
+seconds, a session that ended, or three failed measurements each put the record in `needs_you`,
+and entering `needs_you` is the only thing that posts a notification to the source. Merge
+pushes the branch, opens the pull request, merges it, and is `done` only when GitHub says so.
+Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/`, and a
+fix's worktree and branch are removed once its merge is `done`.
+
+The same table and the same watcher carry a second kind, a sensorium job branch in conflict
+with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`
+(a qe finding's is `dispatch/<id>.json`). What differs is the `plan` the item's provider gives
+in place of qe's `fix`: `land: branch` and `auto_land: true`, so a resolved branch skips
+`fix_ready` and merges at once. Every git write on the instance's repository is a call to the
+jobs source (`landing/<id>/prepare`, `accept`, `release`); the console keeps the session,
+runs the plan's `checks` in the worktree and compares them with the same checks run on main
+when the dispatch began, passing a failure only where main failed the same way. A resolution
+the source takes in lands as `merging`, then `done` once the commit is on main; a branch
+that waits on the operator's uncommitted edits at that moment is muted, pushes nothing and
+clears by itself. A branch not in conflict is never sent (the source answers 409). Undo
+(`dispatch/<id>/undo`) takes the merge back off main and answers a refusal as data. A
+conflict nobody has sent is pushed once per episode when its job's `landing.escalate` makes
+it a row that needs the operator (`escalate` in the watcher, every minute).
+
 ## Keeping it running
 
 The console runs under whatever supervises processes on the box — systemd on Linux,
@@ -798,7 +990,7 @@ launchd on macOS — and the admin sheet's Services section drives both: `--serv
 names a systemd `--user` unit or a launchd label, `restart` and **INFRA → Build →
 deploy** work the same on either, and a host with neither reports `no service manager`
 in place of a state rather than hiding the control. A macOS cell also serves the shell
-and passes both asset checks on every push (`.github/workflows/qe-macos.yml`).
+and passes both asset checks on every pull request and every push to master (`.github/workflows/qe-macos.yml`).
 
 ### Linux
 

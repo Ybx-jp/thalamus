@@ -7,6 +7,11 @@
 
 body.board { --bar: #565e69; /* --muted at .55 over --panel, flattened */ }
 
+/* ---- job commits not in main yet (N11 L4): its own widget above the grid; the card's rules
+   are surface.css's (.lb, .fc). */
+.b-landing { padding: .75rem .75rem 0; }
+.b-landing[hidden] { display: none; }
+
 /* ---- header and chips -------------------------------------------------- */
 
 .b-head .b-edit { color: var(--muted); padding: 0 .4rem; }
@@ -339,7 +344,11 @@ body.b-editing .b-card { cursor: pointer; }
   background: var(--panel); border-radius: 16px 16px 0 0; border-top: 1px solid var(--hair);
   padding: .5rem 1rem calc(1rem + env(safe-area-inset-bottom));
 }
-.b-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--hair); margin: .25rem auto .75rem; }
+/* Pulls the sheet down to close it (sheet.js). The sheet opens below 1024 px only; a
+   window widened past that with it open hides the bar and the drag with it. */
+.b-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--hair); margin: .25rem auto .75rem;
+  cursor: grab; touch-action: none; }
+@media (min-width: 1024px) { .b-grab { visibility: hidden; } }
 .b-addp-h { display: flex; align-items: center; justify-content: space-between; }
 .b-addp-t { font: 600 1.05rem var(--ui); color: var(--ink); margin: .2rem 0 .8rem; }
 .b-x { appearance: none; background: transparent; border: 0; color: var(--muted); font-size: 1rem;
@@ -420,6 +429,8 @@ body.b-editing .b-card { cursor: pointer; }
   }
 
   .b-notices { padding: 1.25rem 1.5rem 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .b-landing { padding: 1.25rem 1.5rem 0; }
+  .b-landing > .lb-wid { max-width: 760px; }
   .b-wrap { display: flex; align-items: flex-start; }
   .b-main { flex: 1; min-width: 0; padding: 1.25rem 1.5rem 2rem; }
   .b-grid {
@@ -437,7 +448,8 @@ body.b-editing .b-card { cursor: pointer; }
   .b-card { overflow: visible; }
   .b-card-b { overflow: hidden; }
   .b-card[data-kind="table"] .b-card-b, .b-card[data-kind="inbox"] .b-card-b,
-  .b-card[data-kind="pair"] .b-card-b, .b-card[data-kind="changes"] .b-card-b { overflow: auto; }
+  .b-card[data-kind="pair"] .b-card-b, .b-card[data-kind="changes"] .b-card-b,
+  .b-card[data-kind="finding"] .b-card-b { overflow: auto; }
   .b-drop-desk { display: inline; }
   .b-drop-phone { display: none; }
   .b-handle { min-width: 32px; min-height: 32px; margin: -.5rem -.5rem -.4rem 0; }
@@ -474,4 +486,12 @@ body.b-editing .b-card { cursor: pointer; }
   .b-dock .b-editor { position: static; inset: auto; background: transparent; margin: -1.1rem -1.25rem; }
   .b-dock .b-ed-body { overflow: visible; }
   .b-dock .b-ed-foot { position: sticky; bottom: 0; }
+}
+
+/* ---- What qe found (S3): one card per finding in the widget, changed in place. The card's
+   own rules are surface.css's (.fc), shared with the job-branch card on the jobs pages. */
+.b-found { display: flex; flex-direction: column; }
+.b-found > .fc + .fc { border-top: 1px solid var(--hair); margin-top: 14px; padding-top: 14px; }
+@media (min-width: 1024px) {
+  .b-card[data-kind="finding"] .b-card-b { overflow: auto; }
 }

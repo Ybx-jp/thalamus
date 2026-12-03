@@ -47,6 +47,8 @@ from thalamus.harness.extraction import asked_questions
 from thalamus.harness.transcripts import CLAUDE_PROJECTS, peer_origin, tool_result_text
 
 from thalamus_console import media as md
+from thalamus_console.background import Background
+from thalamus_console.background import counts_words as background_counts
 from thalamus_console import voices
 from thalamus_console.phrase import label as tool_label
 
@@ -104,7 +106,8 @@ KIND_WORDS = {"Read": ("read", "reads"), "Edit": ("edit", "edits"),
               "Grep": ("search", "searches"), "Glob": ("search", "searches"),
               "WebFetch": ("web call", "web calls"), "WebSearch": ("web call", "web calls"),
               "Agent": ("agent", "agents"), "Task": ("agent", "agents")}
-# At most this many kinds are named on a line; the rest are counted as "N more".
+# At most this many kinds are named on a closed line; the rest are counted as "N more".
+# An open line names every kind.
 LINE_KINDS = 3
 
 IMAGE_MARKER = re.compile(r"\s*\[Image #\d+\]")
@@ -427,6 +430,12 @@ class Feed:
     # A background agent's id and its Agent call's description, read when the call's
     # result says it launched: the report it hands back names the agent, not the call.
     _agent_titles: dict = field(default_factory=dict)
+    # The notice the last compaction boundary drew, waiting for its summary.
+    _compaction: dict | None = None
+    # What is still running in the background (the read view's strip), and a tail on
+    # each running subagent's own transcript for the strip row's second line.
+    _bg: Background | None = None
+    _subtails: dict = field(default_factory=dict)
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -455,6 +464,42 @@ class Feed:
         for item in reversed(self.items):
             if not item.get("sidechain"):
                 return item
+
+    @property
+    def tasks(self) -> Background:
+        """This session's background tasks, fed by `refresh` with every main-thread
+        record (`background.py`)."""
+        if self._bg is None:
+            self._bg = Background(
+                lambda tid: (self._by_tool_id.get(tid) or {}).get("id"))
+        return self._bg
+
+    def background(self, phrase_of=lambda summary: None) -> list[dict]:
+        """The strip's rows (`/api/read`'s `background`), each agent's with its second
+        line, `sub`, when its own transcript says something (designer, frame 13b).
+
+        `sub` is the agent's own background work while it has any ("waiting on 2
+        shells of its own"), or else its newest call the way a call row says it: the
+        tool's name and the call's description or its cached phrase
+        (`phrase_of(summary)`). A subagent's calls are never sent to be phrased
+        (phrase.py), so a call with neither gives no `sub`: the tool's name alone tells
+        the reader nothing. Nor does an agent whose transcript is not on disk.
+        """
+        rows = self.tasks.running()
+        live = {r["id"] for r in rows if r["kind"] == "agent"}
+        for gone in set(self._subtails) - live:
+            del self._subtails[gone]
+        for row in rows:
+            if row["kind"] != "agent":
+                continue
+            tail = self._subtails.get(row["id"])
+            if tail is None:
+                path = self.path.with_suffix("") / "subagents" / f"agent-{row['id']}.jsonl"
+                tail = self._subtails[row["id"]] = SubagentTail(path)
+            sub = tail.sub(self.cwd, phrase_of)
+            if sub:
+                row["sub"] = sub
+        return rows
         return None
 
     def _join_run(self, item: dict) -> None:
@@ -479,9 +524,11 @@ class Feed:
     def run_line(self, rid: int) -> dict | None:
         """What a run's line says, composed here so the client only prints it.
 
-        `parts` are (count, word) pairs for at most LINE_KINDS kinds, in the order the
-        kinds first appear; `more` counts the calls of every other kind; `failed`
-        counts calls that ended in an error. `start` is when the thing before the run
+        `all_parts` are (count, word) pairs for every kind, in the order the kinds
+        first appear, which an open line prints; `parts` are the first LINE_KINDS of
+        them and `more` counts the calls of every other kind, which a closed line
+        prints; `failed` counts calls that ended in an error. `start` is when the
+        thing before the run
         was read (the prompt, the prose, the answer), or its first call's start when
         that is unknown; `end` is its last call's end (epoch seconds, None while a call
         is open); `open` is the id of the call open now, if any. Thinking is listed but
@@ -495,16 +542,16 @@ class Feed:
         for it in calls:
             word = kind_word(it["name"])
             counts[word] = counts.get(word, 0) + 1
-        named = list(counts.items())[:LINE_KINDS]
-        parts = [[n, word[1] if n != 1 else word[0]] for word, n in named]
-        more = sum(n for _, n in list(counts.items())[LINE_KINDS:])
+        all_parts = [[n, word[1] if n != 1 else word[0]] for word, n in counts.items()]
+        more = sum(n for n, _ in all_parts[LINE_KINDS:])
         starts = [it["start"] for it in calls if it.get("start") is not None]
         open_ = [it for it in calls if it["status"] == "pending"]
         ends = [it["end"] for it in calls if it.get("end") is not None]
         return {
             "id": rid,
             "calls": len(calls),
-            "parts": parts,
+            "parts": all_parts[:LINE_KINDS],
+            "all_parts": all_parts,
             "more": more,
             "failed": sum(1 for it in calls if it["status"] == "error"),
             "start": run.get("anchor") if run.get("anchor") is not None
@@ -577,6 +624,8 @@ class Feed:
             self._turn_paths = set()
             self.turn = 0
             self._queue = []
+            self._bg = None
+            self._subtails = {}
         if size == self.offset:
             return
         try:
@@ -606,6 +655,8 @@ class Feed:
             if now is not None and (self._latest is None or now > self._latest):
                 self._latest = now
             self._ingest(record)
+            if isinstance(record, dict) and not record.get("isSidechain"):
+                self.tasks.ingest(record, now)
 
     def _ingest(self, record: dict) -> None:
         if not isinstance(record, dict):
@@ -630,6 +681,14 @@ class Feed:
         if kind == "queue-operation":
             self._queue_op(record)
             return
+        if kind == "system" and record.get("subtype") == "compact_boundary" \
+                and not record.get("isSidechain"):
+            self._end_run()
+            self._compaction = self._emit({
+                **voices.compaction(record.get("compactMetadata") or {}),
+                "kind": "notice", "summary": "", "summary_lines": 0,
+                "sidechain": False, "turn": self.turn})
+            return
         if kind not in ("user", "assistant"):
             return
 
@@ -637,6 +696,12 @@ class Feed:
         message = record.get("message") or {}
         content = message.get("content")
 
+        if kind == "user" and record.get("isCompactSummary"):
+            # The summary a compaction writes is not his turn: it fills the notice its
+            # boundary drew, and draws one itself when no boundary came first.
+            if not sidechain:
+                self._compacted(content)
+            return
         if kind == "user":
             # A bare string is the operator typing; a list is tool results coming
             # back, or the operator typing with a picture pasted in. Meta records are
@@ -971,6 +1036,21 @@ class Feed:
             self._agent_titles[launched["agentId"]] = title
             _cap(self._agent_titles)
 
+    def _compacted(self, content: object) -> None:
+        if isinstance(content, list):
+            content = "\n".join(b.get("text", "") for b in content
+                                if isinstance(b, dict) and b.get("type") == "text")
+        summary = voices.compaction_summary(content if isinstance(content, str) else "")
+        item = self._compaction
+        if item is None:
+            self._end_run()
+            item = self._emit({**voices.compaction({}), "kind": "notice",
+                               "sidechain": False, "turn": self.turn})
+        item["summary"] = summary
+        item["summary_lines"] = summary.count("\n") + 1 if summary else 0
+        self._touch(item)
+        self._compaction = None
+
     def _notice(self, n: dict) -> None:
         if "agent" in n:
             report = self._reports.get(n["agent"])
@@ -1245,6 +1325,58 @@ class Feed:
             if item["id"] == item_id:
                 return item.get("result") or ""
         return None
+
+
+class SubagentTail:
+    """A running subagent's own transcript, tailed for the strip row's second line.
+
+    Read from the end it reached, so each poll costs only what the agent wrote since;
+    every record of a subagent's file is its own (`isSidechain` throughout), so none is
+    skipped. A missing file is no line, and is looked for again on the next poll.
+    """
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.offset = 0
+        self.buffer = b""
+        self.tasks = Background()
+
+    def refresh(self) -> None:
+        try:
+            size = self.path.stat().st_size
+            if size < self.offset:
+                self.offset, self.buffer, self.tasks = 0, b"", Background()
+            if size == self.offset:
+                return
+            with self.path.open("rb") as fh:
+                fh.seek(self.offset)
+                chunk = fh.read()
+        except OSError:
+            return
+        self.offset += len(chunk)
+        lines = (self.buffer + chunk).split(b"\n")
+        self.buffer = lines.pop()
+        for raw in lines:
+            try:
+                record = json.loads(raw.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict):
+                self.tasks.ingest(record, _epoch(record.get("timestamp") or ""))
+
+    def sub(self, cwd: str, phrase_of) -> str:
+        self.refresh()
+        own = self.tasks.running()
+        if own:
+            return f"waiting on {background_counts(own)} of its own"
+        call = self.tasks.newest_call
+        if call is None:
+            return ""
+        block = {"name": call["name"], "input": call["input"]}
+        said = _description(block) or phrase_of(shorten(call_line(block), cwd)) or ""
+        # A tool's name alone says nothing about the work (designer, drift review of
+        # 13b: "Not known: no second line"), so an undescribed, unphrased call has none.
+        return f"{tool_label(call['name'])}: {said}" if said else ""
 
 
 def mirror_queue(queue: list, record: dict, now: float | None) -> None:

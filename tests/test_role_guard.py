@@ -21,6 +21,7 @@ from thalamus.contract.manifest import (
     CapabilityBoundary,
     ExpertManifest,
     WriteBoundary,
+    shell_confinement,
     available_scopes,
     load_manifest,
 )
@@ -106,13 +107,78 @@ class TestWriteBoundary:
         assert boundary.denies("/r/src/App.tsx") == "*.tsx"
 
 
+class TestWriteRoots:
+    """`write_roots`: bounded by place, and the other way round from the globs —
+    beneath a listed directory or nowhere."""
+
+    def test_only_paths_beneath_a_root_are_writable(self, tmp_path):
+        (tmp_path / "work").mkdir()
+        boundary = WriteBoundary(write_roots=[str(tmp_path / "work")])
+        assert boundary.denies(str(tmp_path / "work" / "new" / "drive_penpot.py")) is None
+        assert boundary.denies(str(tmp_path / "elsewhere.md")) == "outside write_roots"
+        assert boundary.denies(str(tmp_path / "work-sibling" / "x")) == "outside write_roots"
+
+    def test_a_symlink_out_of_a_root_is_denied(self, tmp_path):
+        """Both spellings have to sit beneath a root, so a link inside one that points
+        out of it does not carry the write along."""
+        (tmp_path / "work").mkdir()
+        (tmp_path / "repo").mkdir()
+        (tmp_path / "work" / "into").symlink_to(tmp_path / "repo")
+        boundary = WriteBoundary(write_roots=[str(tmp_path / "work")])
+        assert boundary.denies(str(tmp_path / "work" / "into" / "a.js")) == "outside write_roots"
+
+    def test_tilde_and_star_are_expanded_and_absent_roots_grant_nothing(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        for project in ("a", "b"):
+            (tmp_path / ".claude" / "projects" / project / "memory").mkdir(parents=True)
+        boundary = WriteBoundary(write_roots=["~/.claude/projects/*/memory", "~/not-yet"])
+        assert boundary.roots() == [str(tmp_path / ".claude/projects" / p / "memory")
+                                    for p in ("a", "b")]
+        assert boundary.denies(str(tmp_path / "not-yet" / "x")) == "outside write_roots"
+
+    def test_an_undeclared_root_list_denies_nothing(self, tmp_path):
+        assert WriteBoundary().denies(str(tmp_path / "x.py")) is None
+        assert not WriteBoundary().declared
+
+
+class TestShellConfinement:
+    def test_a_scope_declaring_neither_half_is_not_confined(self):
+        assert shell_confinement(ExpertManifest(scope="x", name="X")) is None
+
+    def test_write_roots_confine_and_always_hide_the_token_store(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        (tmp_path / ".thalamus" / "credentials").mkdir(parents=True)
+        (tmp_path / "work").mkdir()
+        manifest = ExpertManifest(scope="x", name="X",
+                                  write_boundary={"write_roots": ["~/work"]})
+        spec = shell_confinement(manifest)
+        assert spec["write"] == [str(tmp_path / "work")]
+        assert spec["hide"] == [str(tmp_path / ".thalamus" / "credentials")]
+
+    def test_credentials_alone_confine_reads_but_not_writes(self, tmp_path, monkeypatch):
+        """A scope can carry a scoped token without being bounded on writes."""
+        monkeypatch.setenv("HOME", str(tmp_path))
+        manifest = ExpertManifest(scope="x", name="X", credentials={
+            "env": {"GH_TOKEN": "~/.thalamus/credentials/x/github"},
+            "strip_env": ["*_TOKEN"]})
+        spec = shell_confinement(manifest)
+        assert spec["write"] is None
+        assert spec["env"] == {"GH_TOKEN": str(tmp_path / ".thalamus/credentials/x/github")}
+        assert spec["strip_env"] == ["*_TOKEN"]
+
+
 class TestShippedManifests:
-    def test_designer_is_bounded_off_software_but_not_off_design_artifacts(self):
-        boundary = load_manifest("designer").write_boundary
-        for blocked in ("/r/app.js", "/r/view.tsx", "/r/style.css", "/r/run.sh", "/r/m.py"):
-            assert boundary.denies(blocked), f"{blocked} should be outside designer"
-        for allowed in ("/r/mock.svg", "/r/spec.md", "/r/tokens.json", "/r/page.html"):
-            assert boundary.denies(allowed) is None, f"{allowed} is a design artifact"
+    def test_designer_writes_only_beneath_its_roots(self, tmp_path):
+        """Scripts under /tmp are its working material; a repository, a design file
+        included, belongs to the repository's owner."""
+        manifest = load_manifest("designer")
+        boundary = manifest.write_boundary
+        assert boundary.deny_globs == []
+        for name in ("app.js", "drive_penpot.py", "mock.svg", "spec.md"):
+            assert boundary.denies(str(REPO / name)), f"{name} is inside a repository"
+            assert boundary.denies(str(tmp_path / name)) is None, f"{name} is under /tmp"
+        assert boundary.denies(str(Path.home() / ".claude" / "settings.json"))
+        assert shell_confinement(manifest) is not None
 
     def test_architect_carries_no_boundary_by_charter(self):
         """It writes the changes it proposes; a path deny would block the work rather
@@ -132,7 +198,7 @@ class TestShippedManifests:
         expert added after it was written."""
         declared = [
             scope for scope in available_scopes()
-            if load_manifest(scope).write_boundary.deny_globs
+            if load_manifest(scope).write_boundary.declared
         ]
         assert declared, "no shipped manifest declares a write boundary"
         for scope in declared:
@@ -321,7 +387,7 @@ class TestRoleGuardHook:
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
         assert result.returncode == 2
-        assert "*.js" in result.stderr
+        assert "outside write_roots" in result.stderr
         assert "config/experts/designer.yaml" in result.stderr
 
     def test_it_routes_the_artifacts_connector_to_the_capability_boundary(self, tmp_path):
@@ -335,13 +401,15 @@ class TestRoleGuardHook:
         read = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-architect"})
         assert read.returncode == 0, read.stderr
 
-    def test_it_passes_a_design_artifact_from_the_same_scope(self, tmp_path):
+    def test_it_passes_a_script_beneath_a_root(self, tmp_path):
+        """What the boundary exists to permit: a designer script that drives the
+        design tool, written to scratch."""
         result = run_guard(
-            write_payload(f"{REPO}/docs/wireframe.svg"),
+            write_payload(str(tmp_path / "scratch" / "drive_penpot.py")),
             tmp_path,
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
-        assert result.returncode == 0
+        assert result.returncode == 0, result.stderr
 
     def test_main_reaches_no_manifest_on_an_unowned_path(self, tmp_path):
         """`main` has no manifest by design, so the short-circuit still returns before
@@ -372,7 +440,7 @@ class TestRoleGuardHook:
         payload["agent_type"] = "thalamus-designer"
         result = run_guard(payload, tmp_path, {"THALAMUS_SCOPE": "main"})
         assert result.returncode == 2
-        assert "*.js" in result.stderr
+        assert "outside write_roots" in result.stderr
 
     def test_a_generic_subagent_still_inherits_the_pin(self, tmp_path):
         """`Explore` and `general-purpose` name no manifest, so resolution falls
@@ -525,13 +593,14 @@ class TestRoleGuardHook:
         assert result.returncode == 2, result
         assert "mcp__penpot__*" in result.stderr
 
-    def test_it_governs_the_edit_tools_and_nothing_else(self, tmp_path):
-        """Bash can still write, and that miss is deliberate — a miss is the cheaper
-        error than a false positive. The guard must not pretend otherwise by firing
-        on tools it cannot bound."""
-        payload = write_payload(f"{REPO}/src/x.py", tool_name="Bash")
-        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-designer"})
+    def test_a_glob_bounded_scope_shell_is_not_read(self, tmp_path):
+        """`deny_globs` binds the editors only: what a qe command writes is not read,
+        and the guard does not pretend to parse the shell."""
+        payload = {"session_id": "rg-1", "cwd": str(REPO), "tool_name": "Bash",
+                   "tool_input": {"command": f"echo x > {REPO}/src/x.py"}}
+        result = run_guard(payload, tmp_path, {"CLAUDE_CODE_AGENT": "thalamus-qe"})
         assert result.returncode == 0
+        assert result.stdout == ""
 
     def test_notebook_edits_are_bounded_under_their_own_key(self, tmp_path):
         payload = {
@@ -573,7 +642,7 @@ class TestRoleGuardHook:
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
         run_guard(
-            write_payload(f"{REPO}/docs/wireframe.svg"),
+            write_payload(str(tmp_path / "scratch" / "wireframe.svg")),
             tmp_path,
             {"CLAUDE_CODE_AGENT": "thalamus-designer"},
         )
@@ -585,7 +654,7 @@ class TestRoleGuardHook:
         assert {row["verdict"] for row in rows} == {"block", "pass"}
         assert all(row["guard"] == "role-boundary" for row in rows)
         blocked = next(row for row in rows if row["verdict"] == "block")
-        assert blocked["pattern"] == "*.js"
+        assert blocked["pattern"] == "outside write_roots"
         assert blocked["scope"] == "designer"
 
 
@@ -600,7 +669,7 @@ def test_the_guard_is_wired_into_the_installer():
                 if (event, script) == ("PreToolUse", "role-guard.sh")]
     assert len(matchers) == 1, "the role guard should be wired exactly once"
     wired = set(matchers[0].split("|"))
-    for tool in ("Edit", "Write", "NotebookEdit", "Skill", "Artifact", "Bash",
+    for tool in ("Edit", "Write", "NotebookEdit", "Skill", "Artifact", "Bash", "Monitor",
                  "mcp__penpot__.*", "mcp__claude-artifacts__.*"):
         assert tool in wired, f"{tool} is bounded by the guard but never routed to it"
 

@@ -35,6 +35,14 @@ none
 
 ## Verdicts
 
+- 2026-11-30T20:38:15-08:00 · contested · grade: argued · author: propagation
+  evidence: yaml: arch/model.yaml § "rules" =sha256:a424b4258c5c09b16055017277be1170fdd7a60e08efc5337ef21be88fdf29c5
+  artifact: sha256:fd3529dcdb1c715b3755613f4241e23b8aac70d49f7f111744f2587996dd3a75
+  note: propagated from a moved ground
+- 2026-11-30T20:38:21-08:00 · corroborated · grade: measured · author: main
+  evidence: yaml: arch/model.yaml § "rules" =sha256:fd3529dcdb1c715b3755613f4241e23b8aac70d49f7f111744f2587996dd3a75
+  note: the rules gained the meeting layer; the plugin-arch rule is unchanged and may depend on nothing, so the assertion is unaffected
+
 ## References
 
 - CLAUDE.md · standing · cites-as-live

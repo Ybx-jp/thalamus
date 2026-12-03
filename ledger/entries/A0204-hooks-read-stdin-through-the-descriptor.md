@@ -48,3 +48,4 @@ none
 ## References
 
 - packages/thalamus-reflex/src/thalamus_reflex/hooks/claude-code/reflex-pointer-tap.sh · standing · cites-as-live
+- packages/thalamus-console/src/thalamus_console/hooks/claude-code/bash-description.sh · standing · cites-as-live

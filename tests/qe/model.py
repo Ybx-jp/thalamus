@@ -48,10 +48,19 @@ class Substrate(str, Enum):
     NEEDS_NODE = "needs-node"
     NEEDS_JQ = "needs-jq"
     NEEDS_CODEX = "needs-codex"
+    # A kernel with Landlock, which `harness/confine.py` needs to confine a scope's shell
+    # at all. Without it the launcher refuses to run the command, so a case about what a
+    # confined command can do has nothing to measure.
+    NEEDS_LANDLOCK = "needs-landlock"
     # The `qe-browser` extra and a Chromium it can launch. Probed by launching it,
     # because the package and the browser build are installed separately and a
     # Playwright upgrade leaves the package importable and the browser missing.
     NEEDS_PLAYWRIGHT = "needs-playwright"
+    # A sensorium checkout (QE_SENSORIUM_SRC, default ~/code/sensorium) that carries the landing
+    # feature, with the interpreter that runs it. The framework is a separate repository with its
+    # own environment; the cases that drive its server through HTTP skip, naming it, where it is
+    # absent or older than the feature.
+    NEEDS_SENSORIUM = "needs-sensorium"
     # A console surface the design board specifies and `src/` does not serve yet. Not
     # a property of the box, unlike every member above: a property of the tree. These
     # members let a case be written from the board before the code exists and arm
@@ -215,8 +224,16 @@ def available(substrate: Substrate) -> bool:
         # server's env before any model call resolves, so it needs no credentials
         # either — auth state is not this substrate's business.
         return shutil.which("codex") is not None
+    if substrate is Substrate.NEEDS_LANDLOCK:
+        from thalamus.harness.confine import landlock_abi
+
+        return landlock_abi() > 0
     if substrate is Substrate.NEEDS_PLAYWRIGHT:
         return _playwright_launches()
+    if substrate is Substrate.NEEDS_SENSORIUM:
+        from .cases._landing_world import served
+
+        return served()
     if substrate.value.startswith("console-unbuilt:"):
         # Imported here: the probes read the console's source tree, and `model` is
         # imported by everything, including cases that never touch the console.

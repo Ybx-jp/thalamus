@@ -10,12 +10,12 @@
 // removed files from the cache.
 const VERSION = "console-v2";
 const SHELL = [
-  "./", "index.html", "markdown.js", "app.js", "media.js", "work.js", "style.css",
+  "./", "index.html", "markdown.js", "sheet.js", "app.js", "media.js", "work.js", "style.css",
   "manifest.webmanifest", "bud-192.png", "bud-512.png", "bud-maskable-512.png",
   "apple-touch-icon-180.png", "favicon.svg", "favicon-32.png", "favicon-16.png",
   // The jobs and board pages. Listed so a phone that cannot reach the box shows their
   // shell and its own error, not the browser's; each must be in the server's STATIC.
-  "jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js",
+  "jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "dispatch.js",
   "board.html", "board.js", "board.css",
   // The faces are part of the shell, not an enhancement: `install` fails as a whole
   // if any entry 404s, so a font listed here must be one the server's STATIC
