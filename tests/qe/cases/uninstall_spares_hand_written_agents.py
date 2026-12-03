@@ -118,4 +118,5 @@ CASE = Case(
             "generator's stamp",
     run=run,
     issue=449,
+    fixed=True,
 )

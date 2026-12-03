@@ -122,4 +122,5 @@ CASE = Case(
     summary="after `init` then `init --uninstall`, ~/.claude/settings.json is what it was",
     run=run,
     issue=441,
+    fixed=True,
 )
