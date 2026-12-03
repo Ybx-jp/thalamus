@@ -104,13 +104,6 @@
       "note": "Issue #439. _cmd_bootstrap checks for the None that _claude_bootstrap_groups returns after listing only on the cursor/codex branch (7c685da swapped the branches and left both checks under else:), so `thalamus bootstrap` with no project dir prints the listing and then dies iterating None. The pin is the exit code and the TypeError line; a fix that returns on None for every harness makes the listing exit 0 and this entry goes stale."
     },
     {
-      "case": "uninstall-removes-the-subagent-model-install-set",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "settings.json env after install+uninstall carries {'CLAUDE_CODE_SUBAGENT_MODEL': 'sonnet'}",
-      "triaged_at_rev": "6d28cae",
-      "note": "Issue #441. install() sets env.CLAUDE_CODE_SUBAGENT_MODEL in ~/.claude/settings.json and uninstall() strips only the hooks, so the key survives the round trip. Stripping the key when it names VANILLA_SUBAGENT_MODEL makes this entry stale."
-    },
-    {
       "case": "codex-profile-server-keys-round-trip",
       "failure_class": "invariant-falsified",
       "witness_contains": "dotted name: declared=['docs.local'] parsed=['docs']",
@@ -123,13 +116,6 @@
       "witness_contains": "verdict=verified results=0 external_texts=[]",
       "triaged_at_rev": "b022e67",
       "note": "Issue #448. read_path replaces a tool-result's recorded toolName with its call's name without comparing them, so a WebFetch-framed result under a Read call's id is classed local, dropped from the corpus, and the reading is VERIFIED. A fix that refuses the disagreement goes stale here."
-    },
-    {
-      "case": "uninstall-spares-hand-written-thalamus-prefixed-files",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "uninstall deleted hand-written file(s): ['thalamus-my-reviewer.md', 'thalamus-mine.config.toml']",
-      "triaged_at_rev": "6d28cae",
-      "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
     }
   ]
 }

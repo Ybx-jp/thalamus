@@ -54,6 +54,13 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: argued · author: architect
   evidence: code: src/thalamus/harness/install.py § "uninstall" =sha256:7a54165e8d75270e9af17884a0af95e1541aa96ad6820e2c40c568138e9bcfd0
   note: uninstall also removes the hook library record when it names this install; the codex profile rewrite is unchanged, so the assertion is unaffected
+- 2026-12-03T14:33:49-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/harness/install.py § "uninstall" =sha256:7a54165e8d75270e9af17884a0af95e1541aa96ad6820e2c40c568138e9bcfd0
+  artifact: sha256:daf30ff1e1d2bb95ab814b93bc22e01eca7f238c21f09b05c9f199aa6ddf0c82
+  note: propagated from a moved ground
+- 2026-12-03T14:40:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: src/thalamus/harness/install.py § "uninstall" =sha256:daf30ff1e1d2bb95ab814b93bc22e01eca7f238c21f09b05c9f199aa6ddf0c82
+  note: uninstall now removes a derived agent or codex profile only when it carries the generator's stamp for its own scope (#449), and the subagent model while it holds install's value (#441); the codex profile rewrite after deregistering is unchanged, so the assertion is unaffected
 
 ## References
 
