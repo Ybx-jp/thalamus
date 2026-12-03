@@ -69,13 +69,6 @@
       "note": "Issue #327. /api/send (packages/thalamus-console/src/thalamus_console/server.py) calls tmux send-keys -l -- <text> without reading the return code; tmux rejects an argv over about 16340 bytes with 'command too long' (rc 1) and types nothing, the handler still answers 200 {ok: true}, and with submit on (the default) it then sends Enter into a composer that received no text. The pin is the 200 plus the pane holding only the Enter, with tmux's own refusal as the cause; a fix that answers non-2xx and skips the Enter, or that delivers long text through a buffer, makes this entry go stale."
     },
     {
-      "case": "send-concurrent-picture-attachments-reach-their-own-window",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "two concurrent picture attachments did not each reach only their own window",
-      "triaged_at_rev": "8865c64",
-      "note": "Issue #481. _attach in packages/thalamus-console/src/thalamus_console/server.py names its paste buffer thalamus-attach-<pid>, one name per process, while the console serves each POST on its own thread; two /api/send requests carrying pictures at once overwrite each other's buffer, and paste-buffer -d puts one path in the wrong window (or the right one) and leaves the other with nothing. The pin is the fixed sentence; which window got which varies with thread order. Naming the buffer per call makes this entry go stale."
-    },
-    {
       "case": "session-end-shell-quote-injection",
       "failure_class": "invariant-falsified",
       "witness_contains": "claude-code/session_id: injected `touch` ran and created ['QE335_MARKER']; codex/session_id: injected `touch` ran and created ['QE335_MARKER']",

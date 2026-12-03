@@ -1,12 +1,13 @@
 """Two picture attachments sent at once each reach their own window, and only it.
 
-Issue #481. `/api/send` with an attached picture goes through `_attach`
-(`console/server.py`), which puts the path in a named tmux buffer and pastes it with
-`paste-buffer -p -d`. The buffer is named `thalamus-attach-<pid>`: one name for the whole
-process. The console serves every POST on its own thread (`ThreadingHTTPServer`), so two
-sends in flight at once write the same buffer, and the first paste takes whichever path
-was set last and deletes it. One window gets the other's picture or its own, and the
-other gets nothing.
+Issue #481, fixed; this case is its regression guard. `/api/send` with an attached
+picture goes through `_attach` (`console/server.py`), which puts the path in a named tmux
+buffer and pastes it with `paste-buffer -p -d`. The console serves every POST on its own
+thread (`ThreadingHTTPServer`), so the buffer name has to be fresh per paste
+(`thalamus-attach-<uuid4 hex>`). A name shared by the whole process
+(`thalamus-attach-<pid>`, as it shipped) lets two sends in flight at once write the same
+buffer: the first paste takes whichever path was set last and deletes it, so one window
+gets the other's picture or its own, and the other gets nothing.
 
 The property: concurrent `_attach` calls to two windows leave each window holding its own
 picture's path and not the other's.
@@ -17,8 +18,11 @@ runs for real, and a barrier after `set-buffer` holds each thread until both hav
 theirs, which is the interleaving two request threads can take on their own.
 
 **Control.** The same two attachments sent one after the other must each land in their
-own window, or the paste path itself is not observable here. Drive the case green by
-naming the buffer per call (the thread id, or a fresh token).
+own window, or the paste path itself is not observable here.
+
+**Shown capable of going red.** Put `_attach`'s buffer name back to
+`f"thalamus-attach-{os.getpid()}"` and run the case: the concurrent half fails with
+INVARIANT_FALSIFIED while the sequential control still passes.
 """
 
 from __future__ import annotations
@@ -149,5 +153,5 @@ CASE = Case(
             "window and no other",
     run=run,
     issue=481,
-    fixed=False,
+    fixed=True,
 )
