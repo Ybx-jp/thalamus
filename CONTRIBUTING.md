@@ -298,7 +298,7 @@ That pairing uses this checkout's core, which always has what a plugin imports. 
 cannot see is a plugin importing a core name newer than the `thalamus-memory` floor it
 declares: a user who already has the core at that floor keeps it, and the import fails
 on their machine. `tools/check-plugin-floors.sh`, run as CI's `plugin-floors` job on
-every push and pull request, installs each plugin beside `thalamus-memory==<its floor>`
+every pull request and push to master, installs each plugin beside `thalamus-memory==<its floor>`
 from PyPI and imports every module again. A floor that names a pre-release is reported
 as waiting on the core rather than failed; the release workflow runs the same check
 with `--release`, where it fails.<!-- (A0244, cites-as-live) -->

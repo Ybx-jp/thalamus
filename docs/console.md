@@ -990,7 +990,7 @@ launchd on macOS — and the admin sheet's Services section drives both: `--serv
 names a systemd `--user` unit or a launchd label, `restart` and **INFRA → Build →
 deploy** work the same on either, and a host with neither reports `no service manager`
 in place of a state rather than hiding the control. A macOS cell also serves the shell
-and passes both asset checks on every push (`.github/workflows/qe-macos.yml`).
+and passes both asset checks on every pull request and every push to master (`.github/workflows/qe-macos.yml`).
 
 ### Linux
 
