@@ -125,6 +125,20 @@ def agent_name(scope: str) -> str:
     return f"{AGENT_PREFIX}{scope}"
 
 
+def is_generated(path: Path, scope: str) -> bool:
+    """Whether `path` is a file this module derived from `scope`'s manifest.
+
+    The proof is the stamp `render_agent` and `render_codex_profile` write into every
+    file they produce. A name alone proves nothing: an operator's own agent or codex
+    profile may share the `thalamus-` prefix, and deleting it has no undo.
+    """
+    try:
+        text = path.read_text(errors="replace")
+    except OSError:
+        return False
+    return f"GENERATED from config/experts/{scope}.yaml" in text
+
+
 def resolve_pin(env: os._Environ | dict[str, str] | None = None,
                 base: Path | None = None) -> str:
     """The scope this process is pinned to — the picked agent first, env second.
@@ -466,9 +480,7 @@ def write_all_agents(agents_dir: Path, base: Path | None = None) -> None:
         manifest = load_manifest(scope, base)
         if manifest.executor:
             stale = agents_dir / f"{agent_name(scope)}.md"
-            if stale.is_file() and (
-                f"GENERATED from config/experts/{scope}.yaml" in stale.read_text()
-            ):
+            if is_generated(stale, scope):
                 stale.unlink()
             continue
         write_agent(manifest, agents_dir=agents_dir, base=base)
@@ -725,9 +737,7 @@ def write_all_codex_profiles(home: Path | None = None, base: Path | None = None)
 
             target_home = home or codex_home()
             stale = target_home / f"{codex_profile_name(scope)}.config.toml"
-            if stale.is_file() and (
-                f"GENERATED from config/experts/{scope}.yaml" in stale.read_text()
-            ):
+            if is_generated(stale, scope):
                 stale.unlink()
             continue
         written.append(write_codex_profile(manifest, home=home, base=base))

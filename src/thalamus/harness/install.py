@@ -62,6 +62,7 @@ from thalamus.contract.manifest import config_root
 from thalamus.contract.paths import CHECKOUT, INSTALL_IDENTITY, PACKAGE_DIR, cli_argv, mcp_argv
 from thalamus.harness.pin import (
     USER_AGENTS_DIR,
+    is_generated,
     write_all_agents,
     write_all_codex_profiles,
 )
@@ -752,6 +753,21 @@ def _strip_thalamus_hooks(settings: dict) -> dict:
         settings["hooks"] = cleaned
     else:
         settings.pop("hooks", None)
+    return settings
+
+
+def _strip_thalamus_user_settings(settings: dict) -> dict:
+    """`_strip_thalamus_hooks`, plus the subagent model `install` sets in the same file.
+
+    The key goes only while it still holds the value `install` wrote: an operator who
+    has since chosen another model made it theirs. An `env` left empty goes with it.
+    """
+    settings = _strip_thalamus_hooks(settings)
+    env = settings.get("env")
+    if isinstance(env, dict) and env.get("CLAUDE_CODE_SUBAGENT_MODEL") == VANILLA_SUBAGENT_MODEL:
+        env.pop("CLAUDE_CODE_SUBAGENT_MODEL")
+        if not env:
+            settings.pop("env")
     return settings
 
 
@@ -2308,7 +2324,9 @@ def uninstall(dry_run: bool = False) -> list[str]:
 
     The mirror of `install`, and it removes only what we can prove is ours: hook
     entries are dropped by the same `_strip_*` helpers the install uses to avoid
-    duplicating itself, a skill link is removed only when it is a symlink
+    duplicating itself, the subagent model only while it holds the value install
+    wrote, a derived agent or codex profile only when it carries the generator's
+    stamp for its own scope, a skill link is removed only when it is a symlink
     resolving into this package's skill dir, and the MCP server goes out through
     `claude mcp remove` for the same reason it went in that way — `~/.claude.json`
     belongs to the CLI.
@@ -2321,7 +2339,8 @@ def uninstall(dry_run: bool = False) -> list[str]:
     actions: list[str] = []
 
     for path, strip, label in (
-        (USER_SETTINGS, _strip_thalamus_hooks, "Claude Code user hooks"),
+        (USER_SETTINGS, _strip_thalamus_user_settings,
+         "Claude Code user hooks and subagent model"),
         (USER_CURSOR_HOOKS, _strip_cursor_hooks, "Cursor user hooks"),
         # Codex's file takes the Claude Code stripper because it is the Claude Code
         # schema. There is no project-scope leg to mirror: `$CODEX_HOME/hooks.json` is
@@ -2392,7 +2411,12 @@ def uninstall(dry_run: bool = False) -> list[str]:
                    f"{USER_SKILLS_DIR}: {', '.join(removed)}" if removed
                    else f"no skill links of ours in {USER_SKILLS_DIR}")
 
-    agents = sorted(USER_AGENTS_DIR.glob("thalamus-*.md")) if USER_AGENTS_DIR.is_dir() else []
+    # A derived file is the generator's name AND the generator's stamp for the scope
+    # that name carries (`pin.is_generated`). The name alone is not proof: an operator's
+    # own `thalamus-reviewer.md` shares the prefix, and deleting it has no undo.
+    agents = ([a for a in sorted(USER_AGENTS_DIR.glob("thalamus-*.md"))
+               if is_generated(a, a.name.removeprefix("thalamus-").removesuffix(".md"))]
+              if USER_AGENTS_DIR.is_dir() else [])
     if agents:
         actions.append(f"{'would remove' if dry_run else 'removed'} {len(agents)} derived "
                        f"agent(s) from {USER_AGENTS_DIR}")
@@ -2404,8 +2428,11 @@ def uninstall(dry_run: bool = False) -> list[str]:
 
     # Matched to the generator's own name, not to `*.config.toml`: the operator's own
     # profiles live in the same directory under names of their choosing, and a glob
-    # wide enough to catch those would make uninstall destructive.
-    profiles = (sorted(CODEX_HOME.glob("thalamus-*.config.toml"))
+    # wide enough to catch those would make uninstall destructive. The stamp then
+    # spares one of theirs that happens to take the generator's prefix.
+    profiles = ([p for p in sorted(CODEX_HOME.glob("thalamus-*.config.toml"))
+                 if is_generated(p, p.name.removeprefix("thalamus-")
+                                 .removesuffix(".config.toml"))]
                 if CODEX_HOME.is_dir() else [])
     if profiles:
         actions.append(f"{'would remove' if dry_run else 'removed'} {len(profiles)} derived "
