@@ -132,18 +132,11 @@
       "note": "Issue #449. uninstall() deletes every ~/.claude/agents/thalamus-*.md and $CODEX_HOME/thalamus-*.config.toml by name, without the GENERATED stamp pin.write_all_agents checks before unlinking. Checking the stamp makes this entry stale."
     },
     {
-      "case": "rebound-get-reaches-pane-text-unchecked",
-      "failure_class": "boundary-leak",
-      "witness_contains": "GET /api/panes Host=evil.example Origin=http://evil.example: status=200, marker present=True; _route_get references _origin_ok/same_origin: False",
-      "triaged_at_rev": "ebc0d0c",
-      "note": "Issue #133. _route_get calls neither _origin_ok nor same_origin anywhere, so a GET carrying an attacker Host and matching Origin — what a completed DNS rebind hands the server — reads live pane text exactly as a same-origin request would. The pin is the 200 plus the marker present, with the structural absence as the second half; a fix that adds a Host or Origin gate to _route_get makes the structural half find a reference and this entry goes stale."
-    },
-    {
-      "case": "rebound-write-lands-where-cross-site-is-refused",
-      "failure_class": "boundary-leak",
-      "witness_contains": "POST /api/send Host=evil.example Origin=http://evil.example: status=200 (control 2 refused the same Origin under the console's own Host), typed=True",
-      "triaged_at_rev": "ebc0d0c",
-      "note": "Issue #133. same_origin(Origin, Host) returns True whenever the two agree, which a completed DNS rebind guarantees regardless of which hostname either names — the browser fills in Host from the address it just resolved and Origin from the same navigation. The pin is the rebound request landing on the pane while the identical Origin under the console's own Host (control 2, #132's fixed defect) is still refused; a fix that checks Host against something the attacker does not control (not a default allowlist, not X-Forwarded-Host — see the issue's \"Deliberately not to be done\") makes control 2 and the property agree and this entry goes stale."
+      "case": "host-gate-answers-a-host-field-it-cannot-read-unambiguously",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "Host=[b'console.qe-proxy.example', b'evil.example'] (listed Host line first, foreign second): status=200, pane=True",
+      "triaged_at_rev": "b1693a7",
+      "note": "Issue #532. host_allowed reads the first Host line and parses the value as a URL authority, so a second Host line, userinfo, or a path is answered as the listed host; RFC 9112 \u00a73.2 requires 400. Not reachable from a browser (Host is a forbidden fetch header). A fix that refuses all three shapes makes this entry stale."
     }
   ]
 }
