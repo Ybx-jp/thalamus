@@ -802,3 +802,40 @@ def test_the_waiting_clock_survives_a_reread_from_disk(disp):
     env.panes["%1"]["waiting"] = False
     bd.tick_all(h)
     assert bd.get(FID)["waiting_since"] is None
+
+
+def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp_path, monkeypatch):
+    """#516: behind `tailscale serve` the request's Host names the tailnet host, which a session on this
+    host cannot reach; the session is handed the socket the console is bound to."""
+    import threading
+    from http.client import HTTPConnection
+
+    from thalamus_console import server
+
+    handed: list[str] = []
+    monkeypatch.setattr(server, "board_host", lambda cfg, url: handed.append(url) or url)
+    monkeypatch.setattr(board_routes, "handle", lambda *a: (200, {}))
+    httpd = server.ConsoleServer(("127.0.0.1", 0), server.Handler)
+    httpd.config = server.Config(session="t", project_root=tmp_path)
+    threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True).start()
+    try:
+        conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        conn.request("POST", "/api/board/session", "{}",
+                     {"Host": "console.example.net", "Content-Type": "application/json"})
+        assert conn.getresponse().status == 200
+        conn.close()
+    finally:
+        httpd.shutdown()
+    assert handed == [f"http://127.0.0.1:{httpd.server_address[1]}"]
+
+
+@pytest.mark.parametrize(("address", "url"), [
+    (("127.0.0.1", 8378), "http://127.0.0.1:8378"),
+    (("0.0.0.0", 8378), "http://127.0.0.1:8378"),
+    (("192.0.2.10", 8378), "http://192.0.2.10:8378"),
+    (("::1", 8378, 0, 0), "http://[::1]:8378"),
+])
+def test_own_url_reaches_the_bound_socket_from_this_host(address, url):
+    from thalamus_console.server import own_url
+
+    assert own_url(address) == url

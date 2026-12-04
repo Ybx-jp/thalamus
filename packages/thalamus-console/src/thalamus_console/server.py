@@ -2633,7 +2633,7 @@ class Handler(BaseHTTPRequestHandler):
     def _board(self, method: str, path: str, query: str, data: dict) -> None:
         """Board sessions and dispatch (`board_routes.py`): the routes are pure, this builds the host."""
         status, obj = board_routes.handle(method, path, query, data,
-                                          board_host(self.cfg, f"http://{self.headers.get('Host', '')}"))
+                                          board_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
     def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
@@ -3506,6 +3506,20 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"error": "not found"})
 
 
+def own_url(address) -> str:
+    """The address a process on this host reaches the console at, from the socket it is bound to.
+
+    A board session posts its `board_*` tools here (`THALAMUS_CONSOLE_URL`), and it runs on this
+    host, so it is handed the bound socket, never the request's `Host`: behind `tailscale serve`
+    that header names the tailnet host, whose port 80 answers nothing and whose `/console` mount
+    the proxy strips before the console sees it (#516).
+    """
+    host, port = address[0], address[1]
+    if host in ("", "0.0.0.0", "::"):
+        host = "127.0.0.1"
+    return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+
+
 def board_host(cfg: Config, console_url: str = "") -> board_sessions.Host:
     """The console's side of `board_sessions.Host`: tmux, the read view, the jobs source."""
     import json as _json
@@ -3569,7 +3583,7 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
         ) from exc
     httpd.config = cfg
     if cfg.jobs_source:
-        board_dispatch.Watcher(lambda: board_host(cfg, f"http://127.0.0.1:{port}")).start()
+        board_dispatch.Watcher(lambda: board_host(cfg, own_url(httpd.server_address))).start()
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()
