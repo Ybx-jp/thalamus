@@ -58,6 +58,13 @@ events fired, every payload they received, and whose transcript the hook's
 in the session's transcript can be the subagent's relayed reply rather than a delivery;
 read the record's type (`hook_additional_context` with `isSidechain` is a delivery).
 
+Two probes measure the MCP side, with logging stdio servers in `mcp-servers/`.
+`probe-subagent-mcp.sh` shows which server process serves a subagent's call when its
+definition declares an inline server with the session server's name, with its own name,
+or none (A0308). `probe-mcp-stamp.sh` shows what a server receives when a PreToolUse
+hook's `updatedInput` adds a field to an MCP call, across schemas and under
+bypassPermissions and auto (A0309). Both exclude the operator's settings and servers.
+
 **The operator runs it.** An auto-mode session's classifier refuses a nested `claude`
 that spawns agents, and a copied credential store is refused as leakage. Hand the command
 over for `! bash …` and do not route around the refusal.
