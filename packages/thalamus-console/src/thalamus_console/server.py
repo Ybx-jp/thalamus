@@ -33,6 +33,7 @@ import contextlib
 import errno
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -889,6 +890,11 @@ class Config:
     # addressed. It exists for the proxy that rewrites `Host` to the upstream, where
     # same-origin is true of the page and unprovable from the headers.
     allowed_origins: list[str] = field(default_factory=list)
+    # Hostnames a request may be addressed to (see `host_allowed`). Empty — the
+    # default — checks nothing, because no default list fits every deployment in
+    # docs/console.md: the console is reached at a tailnet name or at a domain only
+    # the operator knows. Any entry turns the check on for every request.
+    allowed_hosts: list[str] = field(default_factory=list)
     # The jobs source (`jobs_source.py`): the base URL of the program that runs the
     # operator's scheduled jobs, and a file holding its bearer token. Empty — the
     # default — means no jobs, board or app-widget screens; nothing is invented.
@@ -2547,6 +2553,56 @@ def origin_key(origin: str) -> str | None:
     return f"{scheme}://{hostname.lower()}:{port}"
 
 
+# A page that reaches the console by DNS rebinding is same-origin with it: its
+# hostname now resolves to the console's address, so the browser lets it read every
+# reply, and the `Origin` check above passes because `Origin` and `Host` both carry
+# that hostname. The one header that gives it away is `Host`, which names a host the
+# console was never meant to answer to. `--allow-host` lists the ones it is, and once
+# any is given a request addressed to any other is refused, a read included.
+#
+# A request addressed to an IP address or to `localhost` (or a name under
+# `.localhost`) is accepted whatever the list says: no DNS answer can put another
+# site's page at one of those names, so none of them can be the rebound one. That is
+# what keeps an SSH tunnel, the board sessions — handed the console's bound socket,
+# not its public name — and a proxy that rewrites `Host` to `127.0.0.1` working
+# without listing them. Vite's dev server draws the same line for the same attack
+# (`server.allowedHosts`, https://vite.dev/config/server-options).
+
+
+def host_allowed(host_header: str, allowed: list[str]) -> bool:
+    """May a request addressed to `host_header` be answered, given `--allow-host`?
+
+    An empty `allowed` checks nothing. The port plays no part: a rebinding page
+    reaches the console on the console's own port, so the port never tells the two
+    apart.
+    """
+    if not allowed:
+        return True
+    _, hostname, _ = _authority(f"//{host_header}") or ("", None, None)
+    if not hostname:
+        return False  # absent, empty, or unparseable: nothing to vouch for
+    hostname = hostname.lower().rstrip(".")
+    if hostname == "localhost" or hostname.endswith(".localhost"):
+        return True
+    try:
+        ipaddress.ip_address(hostname)
+        return True
+    except ValueError:
+        pass
+    return hostname in {allowed_hostname(name) for name in allowed}
+
+
+def allowed_hostname(entry: str) -> str:
+    """The hostname an `--allow-host` entry names, lower-cased.
+
+    `name`, `name:port` and a pasted `https://name/` all mean the host, so an operator
+    who copies the address bar is not silently left with a list that matches nothing.
+    """
+    entry = entry.strip()
+    _, hostname, _ = _authority(entry if "//" in entry else f"//{entry}") or ("", None, None)
+    return (hostname or entry).lower().rstrip(".")
+
+
 class ConsoleServer(ThreadingHTTPServer):
     """The server object that carries this console's `Config` to every handler."""
 
@@ -2629,6 +2685,17 @@ class Handler(BaseHTTPRequestHandler):
         key = origin_key(claimed)
         return key is not None and any(key == origin_key(allowed)
                                        for allowed in self.cfg.allowed_origins)
+
+    def _host_ok(self) -> bool:
+        """Was this request addressed to a host the console answers to (`host_allowed`)?"""
+        return host_allowed(self.headers.get("Host", ""), self.cfg.allowed_hosts)
+
+    def _refuse_host(self) -> None:
+        # The host is echoed so a proxy that forwards a name nobody listed says which
+        # name to add, rather than the console simply going dark.
+        self._send(403, {"error": "request addressed to a host this console does not "
+                                  "answer to; add it with --allow-host",
+                         "host": self.headers.get("Host", "")})
 
     def _board(self, method: str, path: str, query: str, data: dict) -> None:
         """Board sessions and dispatch (`board_routes.py`): the routes are pure, this builds the host."""
@@ -2892,6 +2959,8 @@ class Handler(BaseHTTPRequestHandler):
 
     @_answered("GET")
     def do_GET(self):
+        if not self._host_ok():
+            return self._refuse_host()
         self._route_get()
 
     def _route_get(self):
@@ -3148,6 +3217,8 @@ class Handler(BaseHTTPRequestHandler):
         # origin gate precedes every route and that every route survives a
         # malformed body, and a body moved elsewhere reads to it as no routes at all.
         path = self.path.split("?", 1)[0]
+        if not self._host_ok():
+            return self._refuse_host()
         if not self._origin_ok():
             # Refused before the body is read, so a rejected request costs nothing.
             return self._send(403, {"error": "cross-origin request refused"})

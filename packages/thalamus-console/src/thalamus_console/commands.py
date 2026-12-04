@@ -339,6 +339,7 @@ def console(args):
         frames_file=args.frames,
         fetch_interval_s=max(0.0, args.fetch_interval) * 60,
         allowed_origins=args.allow_origin,
+        allowed_hosts=args.allow_host,
         jobs_source=args.jobs_source,
         jobs_token_file=args.jobs_token_file,
     )
