@@ -85,6 +85,8 @@ CASE_MODULES = (
     "qe.cases.console_write_origin",
     "qe.cases.console_rebinding_read_no_check",
     "qe.cases.console_rebinding_write_host_equals_origin",
+    "qe.cases.console_host_gate_hostile_shapes",
+    "qe.cases.console_host_gate_ambiguous_host",
     "qe.cases.bootstrap_list_crash",
     "qe.cases.confined_scope_spawn",
     "qe.cases.console_close_reads_pane_death",
