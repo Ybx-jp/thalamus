@@ -2495,26 +2495,38 @@ def test_a_proxy_that_rewrites_host_is_what_allowed_origins_is_for(tmp_path):
     assert (allowed, other) == (200, 403)
 
 
-# ---- a request addressed to a host nobody listed is refused, a read included ----
+# ---- a request addressed to a name that is not the console's own is refused ----
 # DNS rebinding (#133): a page whose hostname has been re-pointed at the console is
 # same-origin with it, so `Origin` matches `Host` and the browser lets it read the
 # reply. `Host` is the header that still names the attacker's site.
 
 TAILNET = "some-box.some-tailnet.ts.net"
+PROXY = "console.example.com"
+_REAL_TAILSCALE_DNS_NAME = server.tailscale_dns_name
+
+
+@pytest.fixture(autouse=True)
+def _no_real_tailscale(monkeypatch):
+    """No test here asks this machine's tailscale; one that needs a name supplies it."""
+    monkeypatch.setattr(server, "tailscale_dns_name", lambda: None)
 
 
 @pytest.mark.parametrize("host,expected", [
-    # Listed, with and without a port, in any case, with a trailing root dot.
+    # The Tailscale name and a listed proxy domain, with and without a port, in any
+    # case, with a trailing root dot.
     (TAILNET, True),
     (f"{TAILNET}:443", True),
     ("Some-Box.Some-Tailnet.TS.net", True),
     (f"{TAILNET}.", True),
-    # A rebound page: any name nobody listed.
+    (PROXY, True),
+    (f"{PROXY}:8443", True),
+    # A rebound page: any other name.
     ("evil.example", False),
     ("evil.example:8378", False),
-    # A listed name as a suffix or prefix is another name.
+    # A known name as a suffix or prefix is another name.
     (f"{TAILNET}.evil.example", False),
     (f"evil{TAILNET}", False),
+    (f"{PROXY}.evil.example", False),
     # No DNS answer can put another site at an IP literal or a loopback name, so these
     # are always answered: an SSH tunnel, a board session handed the bound socket, a
     # proxy that rewrites Host to the upstream.
@@ -2528,26 +2540,85 @@ TAILNET = "some-box.some-tailnet.ts.net"
     ("[::1", False),
     ("127.0.0.1:99999", False),
 ])
-def test_a_host_is_answered_only_when_listed_or_unrebindable(host, expected):
-    assert server.host_allowed(host, [TAILNET]) is expected
+def test_a_host_is_answered_only_when_it_is_the_consoles_own(host, expected):
+    assert server.host_allowed(host, [PROXY], TAILNET) is expected
 
 
-def test_with_no_allow_host_every_host_is_answered_as_before():
-    """Opt-in: no default list fits a tailnet name and a domain only the operator knows."""
-    assert server.host_allowed("evil.example", []) is True
-    assert server.host_allowed("", []) is True
+def test_by_default_only_unrebindable_names_and_the_tailnet_name_are_answered():
+    """No flag: a direct connection and `tailscale serve` work, a rebound page does not."""
+    assert server.host_allowed("127.0.0.1:8378", []) is True
+    assert server.host_allowed(TAILNET, [], TAILNET) is True
+    assert server.host_allowed("evil.example", [], TAILNET) is False
+    # Without Tailscale there is no name to answer to but the unrebindable ones.
+    assert server.host_allowed(TAILNET, [], None) is False
+
+
+def test_a_star_answers_every_host():
+    assert server.host_allowed("evil.example", ["*"]) is True
+    assert server.host_allowed("", ["*"]) is True
 
 
 @pytest.mark.parametrize("entry", [
-    TAILNET, f"{TAILNET}:443", f"https://{TAILNET}/console/", f"  {TAILNET.upper()}  ",
+    PROXY, f"{PROXY}:443", f"https://{PROXY}/console/", f"  {PROXY.upper()}  ",
 ])
 def test_an_allow_host_entry_names_its_host_however_it_was_pasted(entry):
-    assert server.host_allowed(TAILNET, [entry]) is True
+    assert server.host_allowed(PROXY, [entry]) is True
 
 
-def test_a_rebound_read_is_refused_before_any_route_runs(tmp_path):
-    """The read is the harm #133 names: pane text is what a rebound page would take."""
-    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+def _fake_tailscale(tmp_path, monkeypatch, status: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    exe = bin_dir / "tailscale"
+    exe.write_text(f"#!/bin/sh\ncat <<'EOF'\n{status}\nEOF\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+
+def test_the_tailnet_name_is_read_from_the_local_tailscale(tmp_path, monkeypatch):
+    """`tailscale status --json` reports the name with a trailing root dot."""
+    _fake_tailscale(tmp_path, monkeypatch,
+                    json.dumps({"Self": {"DNSName": "Some-Box.Some-Tailnet.TS.net."}}))
+    assert _REAL_TAILSCALE_DNS_NAME() == TAILNET
+
+
+@pytest.mark.parametrize("status", [
+    "not json", json.dumps({"Self": {"DNSName": ""}}), json.dumps({}), json.dumps([]),
+])
+def test_a_tailscale_that_reports_no_name_gives_none(tmp_path, monkeypatch, status):
+    _fake_tailscale(tmp_path, monkeypatch, status)
+    assert _REAL_TAILSCALE_DNS_NAME() is None
+
+
+def test_without_a_tailscale_cli_there_is_no_tailnet_name(monkeypatch):
+    monkeypatch.setattr(server.shutil, "which", lambda name: None)
+    assert _REAL_TAILSCALE_DNS_NAME() is None
+
+
+def test_a_tailnet_name_that_arrives_late_is_picked_up_without_a_restart(monkeypatch):
+    """The console can start before tailscaled. An unknown name asks again, but no more
+    than once per interval, which bounds what a page sending junk names can cost."""
+    answers = iter([None, TAILNET])
+    calls = []
+
+    def lookup():
+        calls.append(1)
+        return next(answers)
+
+    monkeypatch.setattr(server, "tailscale_dns_name", lookup)
+    clock = iter([0.0, 10.0, 40.0, 41.0])
+    name = server.TailnetName(clock=lambda: next(clock))
+    assert name.get() is None                   # first use looks up: no name yet
+    assert name.get(refresh=True) is None       # 10s later: too soon to ask again
+    assert name.get(refresh=True) == TAILNET    # 40s: asks again, and it has arrived
+    assert name.get(refresh=True) == TAILNET    # cached, not asked
+    assert len(calls) == 2
+
+
+def test_a_rebound_read_is_refused_before_any_route_runs(tmp_path, monkeypatch):
+    """The read is the harm #133 names: pane text is what a rebound page would take.
+    No flag is given — the default is what refuses it."""
+    monkeypatch.setattr(server, "tailscale_dns_name", lambda: TAILNET)
+    cfg = Config(session="t", project_root=_repo(tmp_path))
     with _serving(cfg, windows=WINDOW_FIELDS) as post:
         status, body = post.get_status("/api/panes", {"Host": "evil.example",
                                                        "Origin": "http://evil.example"})
@@ -2555,7 +2626,7 @@ def test_a_rebound_read_is_refused_before_any_route_runs(tmp_path):
         assert body["host"] == "evil.example"
         assert "--allow-host" in body["error"]
         assert not [c for c in post.fake.calls if "capture-pane" in c]
-        # The control: the same read addressed to the listed host is answered.
+        # The control: the same read addressed to the Tailscale name is answered.
         allowed, _ = post.get_status("/api/panes", {"Host": TAILNET})
     assert allowed == 200
 
@@ -2563,7 +2634,7 @@ def test_a_rebound_read_is_refused_before_any_route_runs(tmp_path):
 def test_a_rebound_write_is_refused_although_origin_matches_host(tmp_path):
     """The #132 gate passes this request — `Origin` and `Host` agree — so the host
     gate is what refuses it, and the tmux call must not happen."""
-    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[PROXY])
     with _serving(cfg, windows=WINDOW_FIELDS) as post:
         status, _ = post("/api/send", {"index": 0, "text": "rm -rf /"},
                          {"Content-Type": "text/plain", "Host": "evil.example",
@@ -2571,14 +2642,14 @@ def test_a_rebound_write_is_refused_although_origin_matches_host(tmp_path):
         assert status == 403
         assert not [c for c in post.fake.calls if "send-keys" in c]
         listed, _ = post("/api/send", {"index": 0, "text": "hello"},
-                         {"Content-Type": "text/plain", "Host": TAILNET,
-                          "Origin": f"https://{TAILNET}"})
+                         {"Content-Type": "text/plain", "Host": PROXY,
+                          "Origin": f"https://{PROXY}"})
     assert listed == 200
 
 
 def test_a_local_client_on_the_bound_socket_is_never_locked_out(tmp_path):
     """curl, a board session's tools: addressed to 127.0.0.1, which no rebind reaches."""
-    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+    cfg = Config(session="t", project_root=_repo(tmp_path))
     with _serving(cfg, windows=WINDOW_FIELDS) as post:
         read, _ = post.get_status("/api/panes")
         write, _ = post("/api/send", {"index": 0, "text": "x"},

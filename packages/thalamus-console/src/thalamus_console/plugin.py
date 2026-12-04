@@ -346,17 +346,16 @@ def register_commands(subparsers, commands) -> None:
              "(repeatable; default: none — only the origin the request was addressed "
              "to is accepted)"
     )
-    # Off by default: the console is reached at a tailnet name or a domain only the
-    # operator knows, so no default list could close DNS rebinding without refusing a
-    # documented deployment on its first request. An IP address or `localhost` is
-    # always accepted (see `host_allowed`).
+    # The console answers an IP address, localhost and this machine's Tailscale name
+    # without being told; a request addressed to any other name is refused, which is
+    # what stops a DNS-rebinding page (see `host_allowed`). A proxy reached at its own
+    # domain names that domain here.
     console_parser.add_argument(
         "--allow-host", action="append", default=[], metavar="NAME",
         dest="allow_host",
-        help="Answer only requests addressed to this hostname, e.g. "
-             "my-box.my-tailnet.ts.net — refuses a DNS-rebinding page, reads included "
-             "(repeatable; IP addresses and localhost are always accepted; default: "
-             "none — any host is answered)"
+        help="Also answer requests addressed to this hostname, e.g. the domain a "
+             "Caddy proxy serves (repeatable; IP addresses, localhost and this "
+             "machine's Tailscale name are always answered; '*' answers every host)"
     )
     console_parser.add_argument(
         "--jobs-source", default="", metavar="URL",

@@ -890,11 +890,14 @@ class Config:
     # addressed. It exists for the proxy that rewrites `Host` to the upstream, where
     # same-origin is true of the page and unprovable from the headers.
     allowed_origins: list[str] = field(default_factory=list)
-    # Hostnames a request may be addressed to (see `host_allowed`). Empty — the
-    # default — checks nothing, because no default list fits every deployment in
-    # docs/console.md: the console is reached at a tailnet name or at a domain only
-    # the operator knows. Any entry turns the check on for every request.
+    # Hostnames a request may be addressed to besides an IP address, `localhost` and
+    # this machine's Tailscale name (see `host_allowed`): a proxy's domain. `*`
+    # answers every host.
     allowed_hosts: list[str] = field(default_factory=list)
+    # This machine's Tailscale name, looked up on first use. Runtime state rather than
+    # configuration, carried here because the config is what every handler can reach.
+    tailnet: TailnetName = field(default_factory=lambda: TailnetName(), repr=False,
+                                 compare=False)
     # The jobs source (`jobs_source.py`): the base URL of the program that runs the
     # operator's scheduled jobs, and a file holding its bearer token. Empty — the
     # default — means no jobs, board or app-widget screens; nothing is invented.
@@ -2557,26 +2560,33 @@ def origin_key(origin: str) -> str | None:
 # hostname now resolves to the console's address, so the browser lets it read every
 # reply, and the `Origin` check above passes because `Origin` and `Host` both carry
 # that hostname. The one header that gives it away is `Host`, which names a host the
-# console was never meant to answer to. `--allow-host` lists the ones it is, and once
-# any is given a request addressed to any other is refused, a read included.
+# console was never meant to answer to. So every request, a read included, must be
+# addressed to a name the console knows is its own:
 #
-# A request addressed to an IP address or to `localhost` (or a name under
-# `.localhost`) is accepted whatever the list says: no DNS answer can put another
-# site's page at one of those names, so none of them can be the rebound one. That is
-# what keeps an SSH tunnel, the board sessions — handed the console's bound socket,
-# not its public name — and a proxy that rewrites `Host` to `127.0.0.1` working
-# without listing them. Vite's dev server draws the same line for the same attack
-# (`server.allowedHosts`, https://vite.dev/config/server-options).
+# - an IP address, `localhost`, or a name under `.localhost`. No DNS answer can put
+#   another site's page at one of those, so none can be the rebound one. That covers
+#   a direct connection, an SSH tunnel, the board sessions (handed the bound socket,
+#   not a public name) and a proxy that rewrites `Host` to `127.0.0.1`.
+# - this machine's Tailscale name, as the local `tailscale` reports it. That is what
+#   `tailscale serve` forwards, so the deployment docs/console.md recommends first
+#   needs no flag, and no website can make the local daemon report its name as ours.
+# - a name given with `--allow-host`, for every other proxy (a Caddy domain).
+#
+# `--allow-host '*'` answers every host, the escape hatch for a setup none of these
+# fit. Vite's dev server draws the same lines for the same attack and also refuses
+# by default (`server.allowedHosts`, https://vite.dev/config/server-options).
+
+ANY_HOST = "*"
 
 
-def host_allowed(host_header: str, allowed: list[str]) -> bool:
-    """May a request addressed to `host_header` be answered, given `--allow-host`?
+def host_allowed(host_header: str, allowed: list[str], tailnet_name: str | None = None) -> bool:
+    """May a request addressed to `host_header` be answered?
 
-    An empty `allowed` checks nothing. The port plays no part: a rebinding page
-    reaches the console on the console's own port, so the port never tells the two
-    apart.
+    `allowed` is `--allow-host`; `tailnet_name` is this machine's Tailscale name, or
+    None when there is none. The port plays no part: a rebinding page reaches the
+    console on the console's own port, so the port never tells the two apart.
     """
-    if not allowed:
+    if ANY_HOST in allowed:
         return True
     _, hostname, _ = _authority(f"//{host_header}") or ("", None, None)
     if not hostname:
@@ -2589,6 +2599,8 @@ def host_allowed(host_header: str, allowed: list[str]) -> bool:
         return True
     except ValueError:
         pass
+    if tailnet_name and hostname == tailnet_name:
+        return True
     return hostname in {allowed_hostname(name) for name in allowed}
 
 
@@ -2601,6 +2613,52 @@ def allowed_hostname(entry: str) -> str:
     entry = entry.strip()
     _, hostname, _ = _authority(entry if "//" in entry else f"//{entry}") or ("", None, None)
     return (hostname or entry).lower().rstrip(".")
+
+
+def tailscale_dns_name() -> str | None:
+    """This machine's MagicDNS name from the local `tailscale`, or None.
+
+    None when the CLI is absent, the daemon does not answer within two seconds, or
+    MagicDNS gives the machine no name.
+    """
+    exe = shutil.which("tailscale")
+    if not exe:
+        return None
+    try:
+        out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True,
+                             timeout=2, check=False).stdout
+        name = json.loads(out).get("Self", {}).get("DNSName", "")
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+    return name.lower().rstrip(".") or None
+
+
+class TailnetName:
+    """This machine's Tailscale name, looked up lazily and again when it may have changed.
+
+    A request addressed to a name outside every list asks again, at most once per
+    `REFRESH_S`: the console may have started before `tailscaled`, and a name that
+    arrives later must not need a restart. The interval bounds what a page sending
+    unknown names can cost to one subprocess per interval.
+    """
+
+    REFRESH_S = 30.0
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._name: str | None = None
+        self._looked_at: float | None = None
+
+    def get(self, refresh: bool = False) -> str | None:
+        with self._lock:
+            now = self._clock()
+            stale = self._looked_at is None or (
+                refresh and now - self._looked_at >= self.REFRESH_S)
+            if stale:
+                self._name = tailscale_dns_name()
+                self._looked_at = now
+            return self._name
 
 
 class ConsoleServer(ThreadingHTTPServer):
@@ -2687,8 +2745,16 @@ class Handler(BaseHTTPRequestHandler):
                                        for allowed in self.cfg.allowed_origins)
 
     def _host_ok(self) -> bool:
-        """Was this request addressed to a host the console answers to (`host_allowed`)?"""
-        return host_allowed(self.headers.get("Host", ""), self.cfg.allowed_hosts)
+        """Was this request addressed to a host the console answers to (`host_allowed`)?
+
+        Tailscale is asked only for a name nothing else accounts for, and asked again
+        before that name is refused, in case the machine's name arrived after the first
+        lookup.
+        """
+        host, allowed = self.headers.get("Host", ""), self.cfg.allowed_hosts
+        return (host_allowed(host, allowed)
+                or host_allowed(host, allowed, self.cfg.tailnet.get())
+                or host_allowed(host, allowed, self.cfg.tailnet.get(refresh=True)))
 
     def _refuse_host(self) -> None:
         # The host is echoed so a proxy that forwards a name nobody listed says which
@@ -3662,6 +3728,14 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
     if build.get("vcs"):
         print(f"Serving {build.get('branch')}@{build.get('sha')} from {build.get('root')}")
     print(f"Control plane on http://{host}:{port}  (tmux session `{cfg.session}`)")
+    if ANY_HOST in cfg.allowed_hosts:
+        print("  ! --allow-host '*': answering every host, so a DNS-rebinding page can "
+              "read and drive this console.")
+    else:
+        names = ["IP addresses", "localhost"]
+        names += [n for n in [cfg.tailnet.get()] if n]
+        names += [allowed_hostname(n) for n in cfg.allowed_hosts]
+        print(f"  answering requests addressed to: {', '.join(names)}")
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("  ! bound off-loopback and this server has NO authentication — "
               "anything that can reach it can drive your sessions.")
