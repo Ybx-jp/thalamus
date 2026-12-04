@@ -876,11 +876,18 @@ def _tick_flip(host: Host, rec: dict, fst: dict) -> None:
 
 MERGEABLE = ("CLEAN", "UNSTABLE", "HAS_HOOKS")     # mergeStateStatus values GitHub will merge now
 FAILED = ("FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE")
+# RUNNER keeps only the last 4000 characters, and a whole statusCheckRollup is longer than that on any pull
+# request with a few workflows. The rollup is read on its own, only for a BLOCKED pull request, and cut down
+# to the checks still running or failed, each to its name and outcome, so the JSON arrives whole.
+_ROLLUP_JQ = ('{statusCheckRollup: [.statusCheckRollup[] | '
+              '{name: ((.name // .context // "a check")[:60]), status, conclusion, state} | '
+              'select((.status != null and .status != "COMPLETED") or ((.conclusion // .state // "") | '
+              'IN(' + ",".join(f'"{x}"' for x in FAILED + ("PENDING", "EXPECTED")) + ')))][:20]}')
 
 
-def _pr_view(rec: dict) -> dict | None:
+def _pr_view(rec: dict, fields: str = "state,mergeStateStatus", jq: str = "") -> dict | None:
     pr = rec.get("pr") or {}
-    c, out = RUNNER(["gh", "pr", "view", pr.get("url", ""), "--json", "state,mergeStateStatus,statusCheckRollup"],
+    c, out = RUNNER(["gh", "pr", "view", pr.get("url", ""), "--json", fields, *(["--jq", jq] if jq else [])],
                     Path(rec["worktree"]), 60)
     if c:
         return None
@@ -893,13 +900,13 @@ def _pr_view(rec: dict) -> dict | None:
 
 def _checks(info: dict) -> tuple[list[str], list[str]]:
     """(pending, failed) check names from a statusCheckRollup: a CheckRun has status and conclusion, a
-    StatusContext has state."""
+    StatusContext has state and a null status."""
     pending, failed = [], []
     for c in info.get("statusCheckRollup") or []:
         if not isinstance(c, dict):
             continue
         name = c.get("name") or c.get("context") or "a check"
-        if "status" in c:
+        if c.get("status"):
             if c.get("status") != "COMPLETED":
                 pending.append(name)
             elif c.get("conclusion") in FAILED:
@@ -940,7 +947,10 @@ def _tick_merging(host: Host, rec: dict) -> None:
         if c:
             _needs(host, rec, "merge", "The merge was refused", out.strip()[-250:])
     elif status == "BLOCKED":
-        pending, failed = _checks(info)
+        rollup = _pr_view(rec, "statusCheckRollup", _ROLLUP_JQ)
+        if rollup is None:
+            return
+        pending, failed = _checks(rollup)
         if pending:
             return
         if failed:

@@ -35,6 +35,15 @@ none
 
 ## Verdicts
 
+- 2026-12-03T14:41:35-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_tick_merging" =sha256:024cf9418dfcdba4ced8e1db4053e5ba5e6a9ddec36b36103d5e1b1e01f879f1
+  artifact: sha256:b2fa64a00106612246d434bebadcadc2c3720a3cb4da29379bce9f70b9c05d4b
+  note: propagated from a moved ground
+
+- 2026-12-03T14:43:00-08:00 · corroborated · grade: argued · author: main
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_tick_merging" =sha256:b2fa64a00106612246d434bebadcadc2c3720a3cb4da29379bce9f70b9c05d4b
+  note: _tick_merging now reads the check rollup in a second, cut-down view only for a BLOCKED pull request, because the runner keeps the last 4000 characters and a whole rollup outgrew it, so every view failed to parse. Merging only on a mergeable read, the BLOCKED handling and the absence of an auto-merge call are unchanged; the assertion is unaffected.
+
 ## References
 
 - docs/console.md · standing · cites-as-live
