@@ -160,6 +160,9 @@ your.domain {
 `handle_path` (not `handle`) is the prefix-stripping form. Reached without the
 trailing slash, the page redirects to add it before any resource loads.
 
+Start the console with `--allow-host your.domain`: it refuses a request addressed to
+a name it does not know as its own (see below).
+
 ### What reachability does not cover
 
 Everything above is about which network can reach the console. It leaves out
@@ -204,22 +207,31 @@ console's address. Your browser still believes it is talking to that site, so th
 page is now same-origin with the console: it can read every reply, transcripts
 included, and its writes pass the check above, because `Origin` and `Host` both
 carry the attacker's name. The one header that gives it away is `Host`, which names
-a host the console was never meant to answer to. Name the ones it is:
+a host the console was never meant to answer to.
+
+So the console answers a request only when it is addressed to a name that is its
+own, and refuses any other with `403` — reads as well as writes — naming the refused
+host in the body.<!-- (A0311, cites-as-live) --> Its own names are:
+
+- an IP address, `localhost` or a name under `.localhost` — no DNS answer can put
+  another site at one of those. A direct connection, an SSH tunnel, a board
+  session's tools and a proxy that rewrites `Host` to `127.0.0.1` all send one.
+- this machine's Tailscale name, which the console asks the local `tailscale` for.
+  That is what `tailscale serve` forwards, so option 1 above needs nothing
+  configured. If the console starts before Tailscale does, it asks again the first
+  time an unknown name arrives.
+- any name you give with `--allow-host`. A proxy reached at its own domain — Caddy,
+  or nginx with `proxy_set_header Host $host` — needs it:
 
 ```bash
-thalamus console --allow-host your-machine.your-tailnet.ts.net
+thalamus console --allow-host your.domain
 ```
 
-Once any `--allow-host` is given, a request addressed to any other name is refused —
-reads as well as writes — with `403` and the refused name in the body, so a proxy
-forwarding a name you did not list says which one to
-add.<!-- (A0310, cites-as-live) --> A request addressed to an
-IP address, `localhost` or a name under `.localhost` is always answered: no DNS answer
-can put another site at one of those, and it is what an SSH tunnel, a board
-session's tools and a proxy that rewrites `Host` to `127.0.0.1` send. The flag is off
-by default because no default list fits every setup above — the console cannot know
-your tailnet name or your Caddy domain — so a console reached by name is only covered
-once you list that name.
+A refusal reads `403 {"error": "request addressed to a host this console does not
+answer to; add it with --allow-host", "host": "your.domain"}`, so the name to add is
+in the reply. `--allow-host '*'` answers every host and gives up this protection;
+the console prints a warning at startup when it is set. At startup it also prints
+the names it is answering to.
 
 ### What not to do
 
@@ -1266,7 +1278,7 @@ nothing about one operator's setup is baked into the code.
 | `--service UNIT` | none | A unit the admin sheet may restart — a systemd `--user` unit, or a launchd label on macOS (repeatable) |
 | `--frames PATH` | none | Frame-theme definitions for the desktop client (see "On a desktop browser") |
 | `--allow-origin ORIGIN` | none | Also accept writes from this origin, for a proxy that rewrites `Host` (repeatable — see "What reachability does not cover") |
-| `--allow-host NAME` | none | Answer only requests addressed to this hostname, refusing a DNS-rebinding page; IP addresses and `localhost` are always answered (repeatable — see "What reachability does not cover") |
+| `--allow-host NAME` | none | Also answer requests addressed to this hostname — a proxy's own domain. IP addresses, `localhost` and this machine's Tailscale name are always answered, any other name is refused; `*` answers every host (repeatable — see "What reachability does not cover") |
 | `--fetch-interval MIN` | `10` | How often to fetch the checkout's remote, so "behind" is a fact rather than a report on the last manual fetch. `0` disables it |
 | `--jobs-source URL` | none | The program that runs your scheduled jobs; the jobs pages read it (see "Jobs") |
 | `--jobs-token-file PATH` | none | A file holding that program's bearer token |

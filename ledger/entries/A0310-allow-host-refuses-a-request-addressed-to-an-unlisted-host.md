@@ -37,6 +37,8 @@ none
 
 ## Verdicts
 
-## References
+- 2026-12-04T03:25:00-08:00 · superseded · grade: argued · author: architect
+  evidence: entry: A0311-the-console-answers-only-names-that-are-its-own · supersedes
+  note: the host check is now on by default and answers the machine's Tailscale name without a flag; host_allowed and the request gates in do_GET and do_POST are otherwise unchanged
 
-- docs/console.md · standing · cites-as-live
+## References
