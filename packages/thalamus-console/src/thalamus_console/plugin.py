@@ -346,6 +346,18 @@ def register_commands(subparsers, commands) -> None:
              "(repeatable; default: none — only the origin the request was addressed "
              "to is accepted)"
     )
+    # Off by default: the console is reached at a tailnet name or a domain only the
+    # operator knows, so no default list could close DNS rebinding without refusing a
+    # documented deployment on its first request. An IP address or `localhost` is
+    # always accepted (see `host_allowed`).
+    console_parser.add_argument(
+        "--allow-host", action="append", default=[], metavar="NAME",
+        dest="allow_host",
+        help="Answer only requests addressed to this hostname, e.g. "
+             "my-box.my-tailnet.ts.net — refuses a DNS-rebinding page, reads included "
+             "(repeatable; IP addresses and localhost are always accepted; default: "
+             "none — any host is answered)"
+    )
     console_parser.add_argument(
         "--jobs-source", default="", metavar="URL",
         help="Base URL of the program that runs your scheduled jobs; the jobs, board "

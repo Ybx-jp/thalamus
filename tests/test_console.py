@@ -1911,9 +1911,9 @@ class _serving:
             conn.close()
             return body
 
-        def get_status(path: str) -> tuple[int, dict]:
+        def get_status(path: str, headers: dict | None = None) -> tuple[int, dict]:
             conn = HTTPConnection("127.0.0.1", port, timeout=5)
-            conn.request("GET", path)
+            conn.request("GET", path, headers=headers or {})
             response = conn.getresponse()
             body = json.loads(response.read() or "{}")
             conn.close()
@@ -2493,6 +2493,97 @@ def test_a_proxy_that_rewrites_host_is_what_allowed_origins_is_for(tmp_path):
                         {"Content-Type": "text/plain",
                          "Origin": "https://evil.example"})
     assert (allowed, other) == (200, 403)
+
+
+# ---- a request addressed to a host nobody listed is refused, a read included ----
+# DNS rebinding (#133): a page whose hostname has been re-pointed at the console is
+# same-origin with it, so `Origin` matches `Host` and the browser lets it read the
+# reply. `Host` is the header that still names the attacker's site.
+
+TAILNET = "some-box.some-tailnet.ts.net"
+
+
+@pytest.mark.parametrize("host,expected", [
+    # Listed, with and without a port, in any case, with a trailing root dot.
+    (TAILNET, True),
+    (f"{TAILNET}:443", True),
+    ("Some-Box.Some-Tailnet.TS.net", True),
+    (f"{TAILNET}.", True),
+    # A rebound page: any name nobody listed.
+    ("evil.example", False),
+    ("evil.example:8378", False),
+    # A listed name as a suffix or prefix is another name.
+    (f"{TAILNET}.evil.example", False),
+    (f"evil{TAILNET}", False),
+    # No DNS answer can put another site at an IP literal or a loopback name, so these
+    # are always answered: an SSH tunnel, a board session handed the bound socket, a
+    # proxy that rewrites Host to the upstream.
+    ("127.0.0.1:8378", True),
+    ("[::1]:8378", True),
+    ("192.0.2.10", True),
+    ("localhost:8378", True),
+    ("app.localhost:8378", True),
+    # Nothing to vouch for.
+    ("", False),
+    ("[::1", False),
+    ("127.0.0.1:99999", False),
+])
+def test_a_host_is_answered_only_when_listed_or_unrebindable(host, expected):
+    assert server.host_allowed(host, [TAILNET]) is expected
+
+
+def test_with_no_allow_host_every_host_is_answered_as_before():
+    """Opt-in: no default list fits a tailnet name and a domain only the operator knows."""
+    assert server.host_allowed("evil.example", []) is True
+    assert server.host_allowed("", []) is True
+
+
+@pytest.mark.parametrize("entry", [
+    TAILNET, f"{TAILNET}:443", f"https://{TAILNET}/console/", f"  {TAILNET.upper()}  ",
+])
+def test_an_allow_host_entry_names_its_host_however_it_was_pasted(entry):
+    assert server.host_allowed(TAILNET, [entry]) is True
+
+
+def test_a_rebound_read_is_refused_before_any_route_runs(tmp_path):
+    """The read is the harm #133 names: pane text is what a rebound page would take."""
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, body = post.get_status("/api/panes", {"Host": "evil.example",
+                                                       "Origin": "http://evil.example"})
+        assert status == 403
+        assert body["host"] == "evil.example"
+        assert "--allow-host" in body["error"]
+        assert not [c for c in post.fake.calls if "capture-pane" in c]
+        # The control: the same read addressed to the listed host is answered.
+        allowed, _ = post.get_status("/api/panes", {"Host": TAILNET})
+    assert allowed == 200
+
+
+def test_a_rebound_write_is_refused_although_origin_matches_host(tmp_path):
+    """The #132 gate passes this request — `Origin` and `Host` agree — so the host
+    gate is what refuses it, and the tmux call must not happen."""
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, _ = post("/api/send", {"index": 0, "text": "rm -rf /"},
+                         {"Content-Type": "text/plain", "Host": "evil.example",
+                          "Origin": "http://evil.example"})
+        assert status == 403
+        assert not [c for c in post.fake.calls if "send-keys" in c]
+        listed, _ = post("/api/send", {"index": 0, "text": "hello"},
+                         {"Content-Type": "text/plain", "Host": TAILNET,
+                          "Origin": f"https://{TAILNET}"})
+    assert listed == 200
+
+
+def test_a_local_client_on_the_bound_socket_is_never_locked_out(tmp_path):
+    """curl, a board session's tools: addressed to 127.0.0.1, which no rebind reaches."""
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[TAILNET])
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        read, _ = post.get_status("/api/panes")
+        write, _ = post("/api/send", {"index": 0, "text": "x"},
+                        {"Content-Type": "application/json"})
+    assert (read, write) == (200, 200)
 
 
 # ---- the bridge runs under a bare python3, which is a claim with an entry point ----

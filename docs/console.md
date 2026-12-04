@@ -160,10 +160,12 @@ your.domain {
 `handle_path` (not `handle`) is the prefix-stripping form. Reached without the
 trailing slash, the page redirects to add it before any resource loads.
 
-### The one thing reachability does not cover
+### What reachability does not cover
 
-Everything above is about which network can reach the console. It leaves out the
-request that comes from the machine you already trust: a page open in your own
+Everything above is about which network can reach the console. It leaves out
+requests that come from the machine you already trust, in two shapes.
+
+**A write from another site.** A page open in your own
 browser can POST to the console cross-site, and because the server reads JSON
 whatever content type is declared, `text/plain` makes that a CORS *simple* request
 — no preflight, delivered. The reply is unreadable to the page that sent it, but
@@ -195,6 +197,29 @@ thalamus console --allow-origin https://console.example.com
 
 A refused request answers `403 {"error": "cross-origin request refused"}`, so a
 proxy misconfigured this way says what is wrong rather than failing silently.
+
+**A page that re-points its own name at the console (DNS rebinding).** A site you
+visit can change what its hostname resolves to — after the first load, to the
+console's address. Your browser still believes it is talking to that site, so the
+page is now same-origin with the console: it can read every reply, transcripts
+included, and its writes pass the check above, because `Origin` and `Host` both
+carry the attacker's name. The one header that gives it away is `Host`, which names
+a host the console was never meant to answer to. Name the ones it is:
+
+```bash
+thalamus console --allow-host your-machine.your-tailnet.ts.net
+```
+
+Once any `--allow-host` is given, a request addressed to any other name is refused —
+reads as well as writes — with `403` and the refused name in the body, so a proxy
+forwarding a name you did not list says which one to
+add.<!-- (A0310, cites-as-live) --> A request addressed to an
+IP address, `localhost` or a name under `.localhost` is always answered: no DNS answer
+can put another site at one of those, and it is what an SSH tunnel, a board
+session's tools and a proxy that rewrites `Host` to `127.0.0.1` send. The flag is off
+by default because no default list fits every setup above — the console cannot know
+your tailnet name or your Caddy domain — so a console reached by name is only covered
+once you list that name.
 
 ### What not to do
 
@@ -1232,7 +1257,8 @@ nothing about one operator's setup is baked into the code.
 | `--scan ROOT` | the project root's parent | Offer every git repo one level under ROOT (repeatable) |
 | `--service UNIT` | none | A unit the admin sheet may restart — a systemd `--user` unit, or a launchd label on macOS (repeatable) |
 | `--frames PATH` | none | Frame-theme definitions for the desktop client (see "On a desktop browser") |
-| `--allow-origin ORIGIN` | none | Also accept writes from this origin, for a proxy that rewrites `Host` (repeatable — see "The one thing reachability does not cover") |
+| `--allow-origin ORIGIN` | none | Also accept writes from this origin, for a proxy that rewrites `Host` (repeatable — see "What reachability does not cover") |
+| `--allow-host NAME` | none | Answer only requests addressed to this hostname, refusing a DNS-rebinding page; IP addresses and `localhost` are always answered (repeatable — see "What reachability does not cover") |
 | `--fetch-interval MIN` | `10` | How often to fetch the checkout's remote, so "behind" is a fact rather than a report on the last manual fetch. `0` disables it |
 | `--jobs-source URL` | none | The program that runs your scheduled jobs; the jobs pages read it (see "Jobs") |
 | `--jobs-token-file PATH` | none | A file holding that program's bearer token |
