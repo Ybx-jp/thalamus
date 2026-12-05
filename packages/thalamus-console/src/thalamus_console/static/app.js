@@ -480,22 +480,27 @@ function el$(tag, cls, text) {
 
 // A body held to `rows` lines with `shut` (say "show all · N lines") under it, opening
 // in place to `open`. The button shows when the source runs past `rows` lines or the text wraps
-// past them; the open state lives on the row, so a re-render keeps it.
+// past them; the open state lives on the row, so a re-render keeps it. The row carries
+// `held-open` while it is open, for anything drawn on the row that follows the state.
 function heldBody(row, body, rows, lines, shut, opened) {
   body.style.setProperty("--rows", String(rows));
   body.classList.add("held");
   const more = el$("button", "rd-more");
   more.type = "button";
   const open = row.dataset.open === "1";
-  body.classList.toggle("open", open);
-  const words = () => (row.dataset.open === "1" ? opened : shut);
-  more.textContent = words();
+  const sync = () => {
+    const now = row.dataset.open === "1";
+    body.classList.toggle("open", now);
+    row.classList.toggle("held-open", now);
+    more.textContent = now ? opened : shut;
+    more.setAttribute("aria-expanded", String(now));
+  };
+  sync();
   more.hidden = !(lines > rows || open);
   more.addEventListener("click", (e) => {
     e.stopPropagation();
     row.dataset.open = row.dataset.open === "1" ? "" : "1";
-    body.classList.toggle("open", row.dataset.open === "1");
-    more.textContent = words();
+    sync();
   });
   if (more.hidden) {
     requestAnimationFrame(() => {
@@ -559,21 +564,98 @@ function renderVoiceCard(el, it) {
   const sender = report ? null : windows.find((w) => w.index === it.from_index);
   if (sender) el.style.setProperty("--card-rule", hueOf(sender));
   else el.style.removeProperty("--card-rule");
+  // While the card is open its head sticks to the top of the read pane and carries a
+  // second `show less`, so a long card can be shut from anywhere in it (#484). The name
+  // keeps its ellipsis and gives up the width.
   const head = el$("div", "rd-card-head");
-  head.append(el$("span", "rd-card-kind", report ? "report" : "from"), " ",
+  const name = el$("span", "rd-card-name");
+  name.append(el$("span", "rd-card-kind", report ? "report" : "from"), " ",
               el$("span", "rd-card-title",
                   report ? it.title || "" : it.from_window || it.from_name || "another session"));
+  const less = el$("button", "rd-card-less", "show less");
+  less.type = "button";
+  head.append(name, less);
   const body = el$("div", "rd-card-body");
   body.innerHTML = renderMarkdown(it.text || "");
   const foot = el$("div", "rd-card-foot");
   const lines = it.lines || 1;
-  foot.appendChild(heldBody(el, body, report ? 5 : 4, lines,
-                            `show all · ${lines} lines`, "show less"));
+  const more = heldBody(el, body, report ? 5 : 4, lines, `show all · ${lines} lines`,
+                        "show less");
+  const shown = () => {
+    less.hidden = el.dataset.open !== "1";
+    less.setAttribute("aria-expanded", String(!less.hidden));
+  };
+  shown();
+  // The foot button is the one path that opens and shuts the card; the head's button
+  // and a double-tap both go through it. A collapse from mid-card brings the head back
+  // to the top of the pane, and focus left on the head's button moves to the foot's.
+  more.addEventListener("click", () => {
+    const focused = document.activeElement === less;
+    shown();
+    if (el.dataset.open === "1") return;
+    keepHeadInView(head);
+    if (focused) more.focus({ preventScroll: true });
+  });
+  less.addEventListener("click", (e) => { e.stopPropagation(); more.click(); });
+  foot.appendChild(more);
   if (report && it.ran != null && typeof fmtSpan === "function") {
     foot.appendChild(el$("span", "rd-card-ran", "ran " + fmtSpan(it.ran)));
   }
   el.append(head, body, foot);
 }
+
+// How much of the read pane's top its own sticky notes cover (the wait banner, the
+// restart note; both stick at the top and the later one draws over the other). An
+// open card's head sticks under them rather than behind them, and a collapse lands
+// the head under them: #484 says `top: 0`, written without the banner in view.
+function paneCover() {
+  let h = 0;
+  for (const n of [els.recycleNote, els.readWait]) if (!n.hidden) h = Math.max(h, n.offsetHeight);
+  return h;
+}
+
+// After a card shuts: if its head is above the top of the pane, put it at the top,
+// directly and without a smooth scroll. A head already on screen stays where it is.
+// Without this the body shrinks above the reader and drops them in the feed below.
+function keepHeadInView(head) {
+  if (typeof scroller !== "function") return;
+  const sc = scroller();
+  const off = head.getBoundingClientRect().top - (sc.getBoundingClientRect().top + paneCover());
+  if (off < 0) sc.scrollTop += off;
+}
+
+// A touch double-tap on a report or message card opens or shuts it (#484): two
+// pointerups within 300 ms and 24 px on the same card. Pointer timing rather than
+// `dblclick`, which is unmeasured on Chrome for Android under this page's viewport.
+// A mouse double-click keeps selecting a word, and a single tap still does nothing.
+function isDoubleTap(prev, now) {
+  return !!prev && prev.card === now.card && now.t - prev.t <= 300 &&
+         Math.hypot(now.x - prev.x, now.y - prev.y) <= 24;
+}
+
+let lastCardTap = null;
+function onCardTap(e) {
+  if (e.pointerType !== "touch" || !e.isPrimary) return;
+  const card = e.target.closest(".rd-card");
+  // A tap on a link or a button is that control's, and it breaks a pair either side.
+  if (!card || e.target.closest("a, button")) { lastCardTap = null; return; }
+  const now = { card, t: e.timeStamp, x: e.clientX, y: e.clientY };
+  if (!isDoubleTap(lastCardTap, now)) { lastCardTap = now; return; }
+  lastCardTap = null;
+  // A live selection inside the card is someone copying; leave the card as it is.
+  const sel = window.getSelection();
+  if (sel && !sel.isCollapsed && sel.rangeCount && sel.getRangeAt(0).intersectsNode(card)) return;
+  const more = card.querySelector(".rd-card-foot .rd-more");
+  if (!more || more.hidden) return;
+  more.click();
+  // The browser's own click for this tap is hit-tested after the card has shut and the
+  // pane has moved, so it lands on whatever is now under the finger, a link or another
+  // card's button included (measured on a 390 px render). Swallow that one click.
+  const ghost = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+  window.addEventListener("click", ghost, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", ghost, { capture: true }), 400);
+}
+els.read.addEventListener("pointerup", onCardTap);
 
 // What a slash or `!` command printed: a closed line that opens to the text.
 function renderOutput(el, it) {
@@ -693,6 +775,7 @@ function renderRead(idx) {
   const wait = waitWords(st.pendingAsk, windows.find((w) => w.index === idx));
   els.readWait.hidden = !wait;
   els.readWait.textContent = wait;
+  els.read.style.setProperty("--pane-cover", `${paneCover()}px`);
   // The background strip (work.js) follows the same window and the same poll.
   if (typeof renderBackground === "function") renderBackground(idx);
 
