@@ -34,6 +34,13 @@
       "note": "Issue #172. references.py's _CANDIDATE has two alternatives: a backticked span (any content) and a bare path that requires a '/'. A bare filename cited with neither backticks nor a directory component matches neither, so it is absent from report.references, report.dotted, and report.unconsumed alike, contradicting the module's own complement-shaped claim. The pin is the exact vanishing witness for the fixture's one citation; a fix that gives _CANDIDATE a bare-word-with-no-slash alternative moves this reference into one of the three buckets and this entry goes stale."
     },
     {
+      "case": "arch-refs-resolve-outside-tree",
+      "failure_class": "boundary-leak",
+      "witness_contains": "outside-tree citation judged: src/../../outside/secret.md:3 -> resolved ''; src/../../outside/secret.md:9 -> dangling 'file has 3 lines'",
+      "triaged_at_rev": "bc538b8",
+      "note": "Issue #491. _PATH_LINE admits '..' segments and _resolve_path joins the target onto the repo with no containment, so a comment citation reads a file outside the scanned tree and reports whether it exists and how many lines it has. The pin is the two outside-tree rows; a fix that contains resolution inside the repo turns both into 'no such file' and this entry goes stale."
+    },
+    {
       "case": "subagent-unticketed-recall-served-parent-scope",
       "failure_class": "boundary-leak",
       "witness_contains": "qe_subagent_call->scope='main'",
