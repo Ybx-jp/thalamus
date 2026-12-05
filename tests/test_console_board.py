@@ -805,8 +805,9 @@ def test_the_waiting_clock_survives_a_reread_from_disk(disp):
 
 
 def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp_path, monkeypatch):
-    """#516: behind `tailscale serve` the request's Host names the tailnet host, which a session on this
-    host cannot reach; the session is handed the socket the console is bound to."""
+    """#516: behind a proxy the request's Host names the proxy's host, which a session on this
+    host cannot reach; the session is handed the socket the console is bound to. The proxy's
+    name is listed, as `--allow-host` would, or the console refuses the request (#133)."""
     import threading
     from http.client import HTTPConnection
 
@@ -816,7 +817,8 @@ def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp
     monkeypatch.setattr(server, "board_host", lambda cfg, url: handed.append(url) or url)
     monkeypatch.setattr(board_routes, "handle", lambda *a: (200, {}))
     httpd = server.ConsoleServer(("127.0.0.1", 0), server.Handler)
-    httpd.config = server.Config(session="t", project_root=tmp_path)
+    httpd.config = server.Config(session="t", project_root=tmp_path,
+                                 allowed_hosts=["console.example.net"])
     threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True).start()
     try:
         conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
