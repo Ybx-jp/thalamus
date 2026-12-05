@@ -159,6 +159,13 @@
       "witness_contains": "deny_tools=['mcp__claude-artifacts__*']: ok=True scope `caponly` declares no boundary to enforce",
       "triaged_at_rev": "8364f43",
       "note": "Issue #519. forbidden_call builds a probe only for Artifact and mcp__penpot__ tools among deny_tools, so a scope bounded only by the claude-artifacts connector or Bash is passed as having no boundary, with no role-guard.sh wired. Probing those families makes this entry stale."
+    },
+    {
+      "case": "preflight-guard-armed-by-any-wiring",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "stale then working: ok=False role-guard.sh is wired but did not deny a `Write` call scope `main`'s boundary forbids",
+      "triaged_at_rev": "8364f43",
+      "note": "Issue #521. check_guards probes only guards[0], so a stale role-guard.sh wiring ahead of a working one reports the guard unarmed and stops an autonomous run. Probing every wiring makes this entry stale."
     }
   ]
 }
