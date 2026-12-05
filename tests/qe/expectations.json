@@ -144,6 +144,7 @@
       "witness_contains": "POST /api/send Host=evil.example Origin=http://evil.example: status=200 (control 2 refused the same Origin under the console's own Host), typed=True",
       "triaged_at_rev": "ebc0d0c",
       "note": "Issue #133. same_origin(Origin, Host) returns True whenever the two agree, which a completed DNS rebind guarantees regardless of which hostname either names — the browser fills in Host from the address it just resolved and Origin from the same navigation. The pin is the rebound request landing on the pane while the identical Origin under the console's own Host (control 2, #132's fixed defect) is still refused; a fix that checks Host against something the attacker does not control (not a default allowlist, not X-Forwarded-Host — see the issue's \"Deliberately not to be done\") makes control 2 and the property agree and this entry goes stale."
-    }
+    },
+    {"case": "manifest-unusable-file-raises-named-value-error", "failure_class": "invariant-falsified", "witness_contains": "empty: TypeError; list: TypeError; unparsable: ParserError", "triaged_at_rev": "b1693a7", "note": "Issue #535. load_manifest wraps only pydantic's ValidationError, so an empty manifest file and a YAML list reach ExpertManifest(**data) and raise TypeError, and a parse error escapes as yaml's ParserError; none names the file and none is the ValueError the ingest gate and preflight catch. The pin is the three error types; a fix that refuses a non-mapping document and wraps YAMLError as a path-naming ValueError makes this entry go stale."}
   ]
 }

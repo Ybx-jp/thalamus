@@ -122,6 +122,7 @@ CASE_MODULES = (
     "qe.cases.reflex_worker_deadline_interrupts_blocking_call",
     "qe.cases.reflex_carrier_single_posttooluse_group",
     "qe.cases.manifest_unknown_key",
+    "qe.cases.manifest_unusable_file",
     "qe.cases.write_guard_ledger",
     "qe.cases.codex_filechange_touches",
     "qe.cases.codex_trace_envelope",
