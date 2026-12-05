@@ -23,7 +23,7 @@ condition: Claude Code only; the records are not in the vendor's documentation, 
 - code: packages/thalamus-console/src/thalamus_console/background.py § "_WAITING" =sha256:0d966df0a68fcb38b0a1b5258592ca20473ae7b66d2625ae9c27a552ae879114
 - code: packages/thalamus-console/src/thalamus_console/background.py § "outlived" =sha256:f80dcec9401310e08992ecfc3548ab4d95123605995008d0f36df1e16db248d1
 - code: packages/thalamus-console/src/thalamus_console/background.py § "Background" =sha256:7736529ca146961022355c96266f0325930999424472c843dca4fb9140c135c4
-- search: corpus=~/.claude/projects/-tmp-claude-1000--home-ybx-code-thalamus-1f6b9262-e336-402a-9a0a-8ebc60356c1a-scratchpad-probe-restart2; query="<task-id>a3456b436df193171"; date=2026-12-01
+- search: corpus=~/.claude/projects/-tmp-claude-1000--home-op-code-thalamus-1f6b9262-e336-402a-9a0a-8ebc60356c1a-scratchpad-probe-restart2; query="<task-id>a3456b436df193171"; date=2026-12-01
 
 ## Warrant
 
