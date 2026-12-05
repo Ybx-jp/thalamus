@@ -166,6 +166,13 @@
       "witness_contains": "stale then working: ok=False role-guard.sh is wired but did not deny a `Write` call scope `main`'s boundary forbids",
       "triaged_at_rev": "8364f43",
       "note": "Issue #521. check_guards probes only guards[0], so a stale role-guard.sh wiring ahead of a working one reports the guard unarmed and stops an autonomous run. Probing every wiring makes this entry stale."
+    },
+    {
+      "case": "preflight-hook-command-expands-home",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "ok=False 1 wired hook script(s) cannot run: $HOME/hooks/ok.sh (on PreToolUse",
+      "triaged_at_rev": "8364f43",
+      "note": "Issue #523. _executable expands only CLAUDE_PROJECT_DIR, so a hook command spelled $HOME/... that the shell runs is reported unable to run. Expanding the environment makes this entry stale."
     }
   ]
 }
