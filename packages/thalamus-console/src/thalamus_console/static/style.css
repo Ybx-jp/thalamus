@@ -2182,4 +2182,3 @@ body[data-view="session"] .bgstrip:has(+ .cacheline:not([hidden])) { border-bott
   font-family: var(--mono); font-size: .68rem; color: var(--muted);
 }
 .srow-cache.t-pending { color: var(--pending); }
-.srow-cache.t-faint { color: var(--faint); }

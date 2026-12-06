@@ -25,8 +25,8 @@ check("warm", cacheWords(hour(41 * 60 + 10), now).text === "cache 41 min" &&
 check("ten minutes or less is pending",
   cacheWords(hour(600), now).tone === "pending" && cacheWords(hour(601), now).tone === "muted");
 check("under a minute", cacheWords(hour(30), now).text === "cache under 1 min");
-check("expired is faint", cacheWords(hour(-1), now).text === "cache expired" &&
-  cacheWords(hour(-1), now).tone === "faint");
+check("an expired cache leaves the row with no clock", cacheWords(hour(-1), now).text === "" &&
+  cacheWords(hour(0), now).text === "");
 check("a 5-minute cache is pending from its start",
   cacheWords({ expires_at: now + 300, ttl: 300, tokens: 1 }, now).tone === "pending");
 

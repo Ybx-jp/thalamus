@@ -470,8 +470,9 @@ up to 94k tokens` until the next send, with `at 21:52` at the right, or `at Fri 
 on an earlier day. The size is an upper bound:
 after an expiry the system prompt and tools can still come from the cache, kept warm
 by other sessions. The roster shows the same clock at the right of each row's second
-line, under the state: `cache 41 min`, `cache 6 min`, `cache under 1 min`,
-`cache expired`.
+line, under the state, while the cache is live: `cache 41 min`, `cache 6 min`,
+`cache under 1 min`. Once it has expired the row shows nothing: a row with no clock
+has expired or compacted, both inert, and the session's read view says which.
 The server reads the clock from the transcript: the newest main-thread call's usage,
 which says how long a lifetime the call wrote to the cache with, and its time; a call
 that only read keeps the last writer's lifetime, and one that wrote both lifetimes

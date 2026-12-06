@@ -1407,9 +1407,11 @@ function fmtOpened(epoch) {
 // {expires_at, ttl, tokens}, or null while a turn runs and wherever there is nothing to
 // read; the minutes left are worked out here against this device's clock, at draw
 // time. Minutes are floored, so the words change once a minute. Ten minutes or less is
-// the expiring band (`--pending`), which a 5-minute cache is in from its start; an
-// expired cache is `--faint` on a row and `--muted` on the read view's line, where it
-// stays until the next send and raises no alarm. Never money: tokens, rounded to k.
+// the expiring band (`--pending`), which a 5-minute cache is in from its start. An
+// expired cache is `--muted` on the read view's line, where it stays until the next
+// send and raises no alarm, and nothing on a roster row: a row with no clock has
+// expired or compacted, both inert, and opening the session says which. Never money:
+// tokens, rounded to k.
 
 /** The clock's state for `cache` at `now` (epoch seconds), or null for no cache. */
 function cacheClock(cache, now) {
@@ -1448,11 +1450,12 @@ function fmtTokens(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.max(0, Math.round(n || 0)));
 }
 
-/** A roster row's cache words and tone (frame 16), or text "" for none. */
+/** A roster row's cache words and tone (frame 16), or text "" for none: no cache,
+ *  or one that has expired. */
 function cacheWords(cache, now) {
   const c = cacheClock(cache, now);
   if (!c) return { text: "", tone: "" };
-  if (c.expired) return { text: "cache expired", tone: "faint" };
+  if (c.expired) return { text: "", tone: "" };
   return { text: c.mins < 1 ? "cache under 1 min" : `cache ${c.mins} min`,
            tone: c.soon ? "pending" : "muted" };
 }
