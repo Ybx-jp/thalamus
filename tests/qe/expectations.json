@@ -180,6 +180,13 @@
       "witness_contains": "cwd='/home/u/caf\\ufffd\\ufffd'",
       "triaged_at_rev": "ef28530",
       "note": "Issue #537. LedgerIndex.refresh reads the pin ledger in text mode with errors=replace, so a read ending inside a multi-byte character replaces both halves and the row's cwd is stored altered. Reading bytes and carrying the byte remainder makes this entry stale."
+    },
+    {
+      "case": "console-shorten-cuts-cwd-inside-other-path",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "shortened='Read /mnt/backupa.py'",
+      "triaged_at_rev": "ef28530",
+      "note": "Issue #539. shorten replaces cwd/ anywhere in the summary, so a path containing it further in is spliced. Anchoring the match to a path start makes this entry stale."
     }
   ]
 }
