@@ -276,6 +276,14 @@
   </div>
 </div>
 
+<!-- The prompt cache's clock (designer, frames 15–15c): read view only, and only once
+     the turn is over. Between the background strip and the session bar. -->
+<div class="cacheline" id="cacheline" hidden>
+  <div class="cl-row"><span class="cl-head" id="cl-head"></span><span class="cl-clock" id="cl-clock"></span></div>
+  <div class="cl-second" id="cl-second" hidden></div>
+  <div class="cl-track" aria-hidden="true"><div class="cl-fill" id="cl-fill"></div></div>
+</div>
+
 <!-- A session's media, newest first, grouped by the turn that made it. A sheet over
      the feed on a phone; a 400 px panel docked beside it on a desktop. -->
 <aside class="media" id="media" hidden aria-label="Media">

@@ -220,6 +220,8 @@ suite("rows: the client renders liveness, it does not decide it");
     extractFunction("groupSessions", src),
     extractFunction("annotateCollisions", src),
     extractFunction("sessionRow", src),
+    extractFunction("cacheClock", src),
+    extractFunction("cacheWords", src),
     extractFunction("rowControls", src),
     extractFunction("terminalBand", src),
     extractFunction("renderRoster", src),

@@ -51,6 +51,7 @@ from thalamus_console.background import Background
 from thalamus_console.background import counts_words as background_counts
 from thalamus_console import voices
 from thalamus_console.phrase import label as tool_label
+from thalamus_console.prompt_cache import is_compaction, usage_of
 
 PINS = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
 
@@ -118,6 +119,29 @@ IMAGE_SOURCE = re.compile(r"^\[Image: source: (.+)\]$")
 # after the process; the slack absorbs a loaded box without reaching the next
 # spawn in a burst.
 LEGACY_SKEW_SECONDS = 30.0
+
+# What Claude Code returns, as an error result, for a call its auto mode classifier
+# refused, and for one the classifier gave no verdict on (A0313, cites-as-live). The
+# first is a refusal and names its category in brackets; the second is not a judgment
+# at all, and the session may issue the call again.
+CLASSIFIER_DENIED = "Permission for this action was denied by the Claude Code auto mode classifier."
+CLASSIFIER_REASON = re.compile(r"Reason: \[([^\]\n]+)\]")
+CLASSIFIER_NO_VERDICT = "The server-side auto mode classifier gave no verdict for "
+# A refused call's `call` fact is its command or its call line, cut here.
+REFUSED_CALL_CAP = 600
+
+
+def classifier_outcome(text: str) -> tuple[str, str] | None:
+    """`("blocked", category)` for a classifier refusal, `("not_run", "")` for a call
+    it gave no verdict on, None for any other error. The category is spelled exactly
+    as Claude Code spells it."""
+    lead = text.lstrip()
+    if lead.startswith(CLASSIFIER_DENIED):
+        m = CLASSIFIER_REASON.search(lead, len(CLASSIFIER_DENIED))
+        return "blocked", m.group(1).strip() if m else ""
+    if lead.startswith(CLASSIFIER_NO_VERDICT):
+        return "not_run", ""
+    return None
 
 
 def project_slug(cwd: str) -> str:
@@ -438,6 +462,12 @@ class Feed:
     # each running subagent's own transcript for the strip row's second line.
     _bg: Background | None = None
     _subtails: dict = field(default_factory=dict)
+    # The newest main-thread call's usage, the lifetime of the newest one that wrote to
+    # the cache, and whether a compaction came after it: what tells a turn that read
+    # its whole context in fresh because the cache had expired (designer, frame 15d).
+    _usage: dict | None = None
+    _usage_ttl: int | None = None
+    _usage_compacted: bool = False
 
     def _now(self) -> float | None:
         """The current record's timestamp as epoch seconds, or None without one."""
@@ -539,7 +569,10 @@ class Feed:
         run = self.runs.get(rid)
         if run is None:
             return None
-        calls = [it for it in run["items"] if it["kind"] == "tool"]
+        tools = [it for it in run["items"] if it["kind"] == "tool"]
+        # A call auto mode refused or gave no verdict on never ran: it is counted apart,
+        # as "1 blocked" or "1 not run", and under neither its kind nor failed.
+        calls = [it for it in tools if "out_of" not in it]
         counts: dict = {}
         for it in calls:
             word = kind_word(it["name"])
@@ -556,6 +589,8 @@ class Feed:
             "all_parts": all_parts,
             "more": more,
             "failed": sum(1 for it in calls if it["status"] == "error"),
+            "blocked": sum(1 for it in tools if it["status"] == "blocked"),
+            "not_run": sum(1 for it in tools if it["status"] == "not_run"),
             "start": run.get("anchor") if run.get("anchor") is not None
                      else (min(starts) if starts else None),
             "end": None if open_ else (max(ends) if ends else None),
@@ -568,7 +603,7 @@ class Feed:
         for item in reversed(self.items):
             if item.get("sidechain"):
                 continue
-            return item.get("run")
+            return item.get("run") or item.get("out_of")
         return None
 
     def call_input(self, item_id: int) -> tuple[str, str] | None:
@@ -628,6 +663,7 @@ class Feed:
             self._queue = []
             self._bg = None
             self._subtails = {}
+            self._usage, self._usage_ttl, self._usage_compacted = None, None, False
         if size == self.offset:
             return
         try:
@@ -683,8 +719,8 @@ class Feed:
         if kind == "queue-operation":
             self._queue_op(record)
             return
-        if kind == "system" and record.get("subtype") == "compact_boundary" \
-                and not record.get("isSidechain"):
+        if is_compaction(record):
+            self._usage_compacted = True
             self._end_run()
             self._compaction = self._emit({
                 **voices.compaction(record.get("compactMetadata") or {}),
@@ -700,6 +736,7 @@ class Feed:
             return
         if kind == "assistant" and not record.get("isSidechain"):
             self._compaction_said = None
+            self._cache_reread(record)
 
         sidechain = bool(record.get("isSidechain"))
         message = record.get("message") or {}
@@ -829,13 +866,60 @@ class Feed:
         item["truncated"] = truncated
         item["status"] = "error" if block.get("is_error") else "done"
         item["end"] = self._now()
+        outcome = classifier_outcome(full) if block.get("is_error") else None
+        if outcome is not None:
+            self._refused(item, *outcome)
         if item.get("ask") and not item.get("sidechain"):
             self._mark = self._latest      # the answer: the next run counts from it
         self._tool_result_media(item, block, index, full)
         self._touch(item)
-        run = self.runs.get(item.get("run"))
+        run = self.runs.get(item.get("run") or item.get("out_of"))
         if run is not None:
             run["seq"] = self.seq
+
+    def _refused(self, item: dict, status: str, reason: str) -> None:
+        """A call auto mode refused, or gave no verdict on (designer, frames 14, 14b).
+
+        It is neither done nor failed: the call never ran. It leaves its work line, which
+        counts it apart (`run_line`), and is drawn as a notice row under that line from
+        the words `voices.refusal` composes. None of the harness's own text travels: not
+        its instructions to the model, not the tool_use_id, so the result is dropped.
+        """
+        item["status"] = status
+        item["result"], item["truncated"] = "", False
+        given = self.call_input(item["id"])
+        call = given[1] if given and given[0] == "command" else item.get("summary", "")
+        item["alert"] = {**voices.refusal(status, reason),
+                         "call": call[:REFUSED_CALL_CAP]}
+        rid = item.pop("run", None)
+        if rid is not None:
+            item["out_of"] = rid
+
+    def _cache_reread(self, record: dict) -> None:
+        """A notice under the turn whose call found the cache expired (frame 15d).
+
+        Measured from usage, never predicted: the gap since the previous call outran
+        that call's cache lifetime, no compaction came between, and less than half of
+        the previous context was read from the cache. The number is what this call read
+        in fresh. Some of the context can still come from the cache after an expiry —
+        the system prompt and tools are shared with other sessions and stay warm
+        through their traffic (A0312, cites-as-live) — so the sentence never says "all".
+        """
+        u = usage_of(record)
+        if u is None:
+            return
+        prev, ttl, compacted = self._usage, self._usage_ttl, self._usage_compacted
+        if prev is not None and u["id"] == prev["id"]:
+            return
+        if u["ttl"] is not None:
+            self._usage_ttl = u["ttl"]
+        self._usage, self._usage_compacted = u, False
+        if prev is None or compacted or ttl is None:
+            return
+        if u["at"] - prev["at"] > ttl and u["read"] < prev["tokens"] / 2:
+            self._end_run()
+            self._emit({**voices.reread(u["fresh"]), "kind": "notice",
+                        "sidechain": False, "turn": self.turn})
 
     # ---- media ----
     #

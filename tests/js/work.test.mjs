@@ -49,6 +49,14 @@ check("the details sheet's run text is the closed form",
   lineText(many) === "9 commands · 1 send message · 1 agent · 5 more · 2 failed");
 check("a failure is a word, not only a dot",
   lineWords(done_).some((w) => w.cls === "wl-failed" && w.text === "1 failed"));
+check("refused and unreviewed calls are counted apart, after failures",
+  lineText({ parts: [[2, "edits"], [1, "command"]], more: 0, failed: 0, blocked: 1, not_run: 0 }) ===
+    "2 edits · 1 command · 1 blocked" &&
+  lineText({ parts: [[1, "read"]], more: 0, failed: 1, blocked: 1, not_run: 2 }) ===
+    "1 read · 1 failed · 1 blocked · 2 not run");
+check("blocked is drawn in its own class, never as failed",
+  lineWords({ parts: [], more: 0, failed: 0, blocked: 1 }).some((w) => w.cls === "wl-blocked") &&
+  !lineWords({ parts: [], more: 0, failed: 0, blocked: 1 }).some((w) => w.cls === "wl-failed"));
 check("status words", callStatusWord({ status: "error" }) === "failed" &&
   callStatusWord({ status: "done" }) === "done" && callStatusWord({ status: "pending" }) === "running");
 
