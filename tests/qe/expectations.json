@@ -173,6 +173,13 @@
       "witness_contains": "ok=False 1 wired hook script(s) cannot run: $HOME/hooks/ok.sh (on PreToolUse",
       "triaged_at_rev": "8364f43",
       "note": "Issue #523. _executable expands only CLAUDE_PROJECT_DIR, so a hook command spelled $HOME/... that the shell runs is reported unable to run. Expanding the environment makes this entry stale."
+    },
+    {
+      "case": "console-ledger-row-split-inside-utf8-character",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "cwd='/home/u/caf\\ufffd\\ufffd'",
+      "triaged_at_rev": "ef28530",
+      "note": "Issue #537. LedgerIndex.refresh reads the pin ledger in text mode with errors=replace, so a read ending inside a multi-byte character replaces both halves and the row's cwd is stored altered. Reading bytes and carrying the byte remainder makes this entry stale."
     }
   ]
 }
