@@ -349,6 +349,17 @@ or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
   four lines.
   The messages a compaction keeps word for word are not written again after it, so
   nothing is drawn twice.
+- A call Claude Code's auto mode refused is a notice, `blocked`, beside the call's own
+  row words, with `auto mode refused it · Git Destructive` under them: the category
+  exactly as Claude Code names it. A call the classifier gave no verdict on is `not run`,
+  with `auto mode gave no verdict — not a refusal; the session can run it again`. A tap
+  opens the call and the time it was made. Neither is a failure, and none of Claude
+  Code's own text for them is shown.<!-- (A0313, cites-as-live) -->
+- A turn whose call found the prompt cache expired gets a notice under it, `re-read`:
+  `the cache had expired, so this turn read 64k tokens in fresh`. It is measured from
+  the call's usage: the call came longer after the previous one than that call's cache
+  lifetime, no compaction came between, and less than half the previous context was
+  read from the cache. The number is what was read fresh.
 - A slash command or a `!` command is yours and is drawn in mono under your rule; its
   output is a closed line, `output · N lines`. A paste inside your prompt is an inset
   under your rule, held to four lines.
@@ -366,7 +377,10 @@ actuate whichever option happened to be highlighted.
 turn, a question) are one *run*, and a run of two or more calls is drawn as one line
 that counts them by kind: `2 edits · 2 commands · 1 failed  1m 52s`. Closed, the line
 names at most three kinds and counts the rest as `N more`; open, it names every kind.
-Thinking is listed in the run but not counted. While the session works, its trailing run reads `working · …` with a ticking
+Thinking is listed in the run but not counted. A refused call leaves the run's calls:
+the line counts it apart, `2 edits · 1 command · 1 blocked` (or `1 not run`), under
+neither its kind nor `failed`, and it stands as its notice directly under the line.
+While the session works, its trailing run reads `working · …` with a ticking
 time and a second row naming the call open now, which adds `open 1m 12s` once that
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
@@ -444,6 +458,26 @@ still out. An agent launched before the window's process started is left out: a
 background agent runs inside the Claude Code process, so it died with the process that
 launched it, and Claude Code writes no end for it.<!-- (A0292, cites-as-live) -->
 Nothing is inferred from elapsed time and nothing is read from the pane.
+
+**The prompt cache.** Once a turn is over (the session idle, or stopped waiting on
+you), a line above the session bar says how long its cached context has left:
+`cache warm · 41 min left` with `until 21:52` at the right and a 2 px bar of the time
+left. At ten minutes or less it reads `cache expires in 6 min` in the pending colour,
+with `after that, a message re-reads up to 94k tokens` under it; a 5-minute cache reads
+this way from its start. Expired, it reads `cache expired 18 min ago` and `the next
+message re-reads up to 94k tokens` until the next send. The size is an upper bound:
+after an expiry the system prompt and tools can still come from the cache, kept warm
+by other sessions. The roster shows the same clock at the right of each row's second
+line, under the state: `cache 41 min`, `cache 6 min`, `cache under 1 min`,
+`cache expired`.
+The server reads the clock from the transcript: the newest main-thread call's usage,
+which says how long a lifetime the call wrote to the cache with, and its time; a call
+that only read keeps the last writer's lifetime, and one that wrote both lifetimes
+counts as 5 minutes. After a compaction there is no clock until the next call, because
+the compacted context is created afresh whichever minute it is sent. A running turn
+shows none, since every call it makes refreshes the cache, and neither does a shell, an
+ended window, a row whose status is out of reach, or a codex or Cursor session, whose
+transcript carries no usage.<!-- (A0312, cites-as-live) -->
 
 It is a second view, not a replacement, for one specific reason: **a pending
 permission prompt is never written to the transcript.** Nothing is recorded while

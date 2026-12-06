@@ -1309,6 +1309,7 @@ body.desktop .rsum-grab { display: none; }
 }
 
 .srow {
+  --more-w: 44px;
   position: relative;
   min-height: 60px;
   display: flex;
@@ -1328,7 +1329,7 @@ body.desktop .rsum-grab { display: none; }
   width: 4px;
   background: var(--tab, var(--faint));
 }
-.srow-1 { display: flex; align-items: center; gap: .5rem; --more-w: 44px; }
+.srow-1 { display: flex; align-items: center; gap: .5rem; }
 .srow-name {
   font-family: var(--mono);
   font-size: .875rem;
@@ -1361,7 +1362,7 @@ body.desktop .rsum-grab { display: none; }
 .srow-slot:last-child { margin-right: var(--more-w); }
 /* A row with the pill keeps only the name and the pill on line 1; its duration leads
    line 2 instead, in the slot's own type. */
-.srow-2 > .srow-slot { margin: 0; font-size: inherit; }
+.srow-quals > .srow-slot { margin: 0; font-size: inherit; }
 /* The expander keeps its place at the right of the column on that row too. */
 .srow-1 > .srow-pill + .srow-more { margin-left: auto; }
 /* The state slot's tones. Reinforcement only — each state is a word first, and the
@@ -2121,3 +2122,58 @@ body[data-view="session"] .bgstrip { border-bottom: 1px solid var(--hair); }
   flex: 0 0 auto; padding: 10px 14px 12px; border-top: 1px solid var(--hair);
   font-family: var(--mono); font-size: 11px; color: var(--muted);
 }
+
+/* ---- The prompt cache (designer, "Console activity — the work line", frames 15–15c) ----
+   A line on --bg between the background strip and the session bar, inset 16 px like
+   the feed: mono 12, the clock at the right in --faint, and under it a 2 px bar of the
+   time left, --muted on a --hair track. Ten minutes or less (`t-pending`) turns the
+   first line and the bar --pending; the second line stays --muted. Expired, the track
+   is empty. The words carry every state: `warm`, `expires in`, `expired`. */
+.cacheline {
+  flex: 0 0 auto; position: relative; z-index: 6;
+  padding: 10px 16px 14px; background: var(--bg);
+  font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--muted);
+}
+.cacheline[hidden] { display: none; }
+body:not([data-view="session"]) .cacheline { display: none; }
+/* The bar is the line's divider from the feed side, so the hairline above it goes. */
+body[data-view="session"] .screen-wrap:has(+ .bgstrip[hidden] + .cacheline:not([hidden])) { border-bottom-color: transparent; }
+body[data-view="session"] .bgstrip:has(+ .cacheline:not([hidden])) { border-bottom-color: transparent; }
+.cl-row { display: flex; align-items: baseline; gap: 12px; }
+.cl-head { flex: 1 1 auto; min-width: 0; }
+.cl-clock { flex: 0 0 auto; color: var(--faint); }
+.cl-second[hidden] { display: none; }
+.cl-track { height: 2px; margin-top: 4px; background: var(--hair); }
+.cl-fill { height: 100%; width: 0; background: var(--muted); }
+.cacheline.t-pending .cl-head { color: var(--pending); }
+.cacheline.t-pending .cl-fill { background: var(--pending); }
+
+/* ---- Refused calls (frames 14, 14b) ----
+   The notice's grammar: `blocked` in --warn in the word column, the call's own row
+   words in ink beside it, and the reason under them in --muted. The call's input opens
+   in mono. */
+.wl-blocked { color: var(--warn); }
+.nt-warn { color: var(--warn); }
+.rd-refused .nt-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+/* The call's row words, in ink and sans throughout: not the call row's identity-hued
+   name and muted phrase, since the notice is about the call, not the session. */
+.rd-refused .nt-call, .rd-refused .nt-call .rd-name, .rd-refused .nt-call .rd-phrase {
+  color: var(--ink); font-family: var(--ui); font-size: 14px;
+}
+.nt-why { font-family: var(--ui); font-size: 14px; line-height: 1.45; color: var(--muted);
+          overflow-wrap: anywhere; }
+.nt-code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- The cache on a roster row (frame 16) ----
+   Line 2 becomes a row: the qualifiers take the ellipsis and the cache never
+   truncates. Its right edge sits on the state slot's, keeping the expander's lane, so
+   state and cache read as one column. Mono at the slot's size. Its colour is its own
+   on a row that needs you: the red is the qualifiers' lane, not the cache's. */
+.srow-2 { display: flex; align-items: baseline; gap: .5rem; }
+.srow-quals { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow-cache {
+  flex: 0 0 auto; margin-right: var(--more-w); white-space: nowrap;
+  font-family: var(--mono); font-size: .68rem; color: var(--muted);
+}
+.srow-cache.t-pending { color: var(--pending); }
+.srow-cache.t-faint { color: var(--faint); }

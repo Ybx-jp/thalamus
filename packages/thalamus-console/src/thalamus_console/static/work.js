@@ -43,6 +43,10 @@ function lineWords(line, open) {
     out.push({ text: String(line.more), cls: "wl-n" }, { text: " more", cls: "wl-w" });
   }
   if (line.failed) { sep(); out.push({ text: `${line.failed} failed`, cls: "wl-failed" }); }
+  // Calls auto mode refused or did not review never ran: counted apart, under neither
+  // their kind nor failed, and each stands as a notice under the line (frame 14).
+  if (line.blocked) { sep(); out.push({ text: `${line.blocked} blocked`, cls: "wl-blocked" }); }
+  if (line.not_run) { sep(); out.push({ text: `${line.not_run} not run`, cls: "wl-w" }); }
   return out;
 }
 
@@ -552,3 +556,32 @@ async function jumpToCall(idx, item) {
 }
 
 document.getElementById("bg-head").addEventListener("click", () => setBgOpen(!bgOpen));
+
+// ---- The prompt cache (designer, "Console activity — the work line", frames 15–15c) ----
+//
+// One line above the session bar, under the background strip, once the turn is over:
+// how long the session's cached context has left, and what a message costs once it has
+// gone. The server serves `cache` on /api/read only while the session is idle or
+// waiting on the operator; the words are worked out against this device's clock
+// (`cacheLineWords`, app.js). Never the wait banner: that stays the only alarm.
+function renderCacheLine(idx) {
+  const line = document.getElementById("cacheline");
+  if (!line) return;
+  const st = idx == null ? null : readState.get(idx);
+  const words = readMode && idx === activeIdx && st && !st.reason
+    ? cacheLineWords(st.cache, Date.now() / 1000) : null;
+  line.hidden = !words;
+  if (!words) return;
+  const sig = JSON.stringify(words);
+  if (line.dataset.sig === sig) return;
+  line.dataset.sig = sig;
+  line.className = `cacheline t-${words.tone}`;
+  document.getElementById("cl-head").textContent = words.head;
+  document.getElementById("cl-clock").textContent = words.clock;
+  const second = document.getElementById("cl-second");
+  second.textContent = words.second;
+  second.hidden = !words.second;
+  document.getElementById("cl-fill").style.width = `${(words.frac * 100).toFixed(2)}%`;
+}
+// The minute tick: the words change once a minute, the bar a little every second.
+setInterval(() => { if (typeof activeIdx !== "undefined") renderCacheLine(activeIdx); }, 1000);

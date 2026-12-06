@@ -151,6 +151,25 @@ def compaction_line(content: object) -> tuple[str, str] | None:
     return parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
 
 
+def refusal(status: str, reason: str) -> dict:
+    """A call auto mode refused (`blocked`) or gave no verdict on (`not_run`), as its
+    notice row says it (designer, frames 14, 14b): the word in its column, its tone, and
+    the line under the call's phrase. Nothing of the harness's own text: the category is
+    the one piece of it shown, spelled as Claude Code spells it. No advice and no
+    settings link: the session's own next reply says what happens next."""
+    if status == "blocked":
+        why = "auto mode refused it" + (f" · {reason}" if reason else "")
+        return {"word": "blocked", "tone": "warn", "why": why}
+    return {"word": "not run", "tone": "muted",
+            "why": "auto mode gave no verdict — not a refusal; the session can run it again"}
+
+
+def reread(fresh: int) -> dict:
+    """The notice under a turn whose call found the cache expired (frame 15d)."""
+    return {"word": "re-read", "tone": "muted",
+            "text": f"the cache had expired, so this turn read {_tokens(fresh)} tokens in fresh"}
+
+
 def _tokens(n: int) -> str:
     return f"{round(n / 1000)}k" if n >= 1000 else str(n)
 

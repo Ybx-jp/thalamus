@@ -378,6 +378,7 @@ function applyView() {
   if (!readMode) { els.readWait.hidden = true; renderedText = null; pendingScreen = null; }
   else { readShownIdx = null; }   // force a re-attach of this window's nodes
   if (typeof renderBackground === "function") renderBackground(activeIdx);
+  if (typeof renderCacheLine === "function") renderCacheLine(activeIdx);
   refreshPlaceholder();
 }
 
@@ -444,7 +445,9 @@ function setCallWords(el, it) {
 }
 
 function updateReadNode(el, it) {
-  if (it.kind === "tool") {
+  if (it.kind === "tool" && it.alert) {
+    renderRefused(el, it);
+  } else if (it.kind === "tool") {
     setCallWords(el, it);
     el.querySelector(".rd-dot").className = "rd-dot " + (it.status || "pending");
     renderAsk(el.querySelector(".rd-ask"), it);
@@ -552,6 +555,51 @@ function renderNotice(el, it) {
     facts.hidden = more.hidden = el.dataset.open !== "1";
   });
   el.append(head, facts, more);
+}
+
+// A call auto mode refused, or gave no verdict on (designer, frames 14, 14b). The
+// server took it out of its work line, which counts it apart, and composed the word,
+// its tone and the line under the call: drawn here in the notice's grammar, the word in
+// its column and the call's own row words beside it, ink, with the reason under them.
+// A tap opens the call and when it was made. No advice and no settings link: the
+// session's next reply says what happens next. The row words keep `.rd-name` and
+// `.rd-phrase`, so a phrase that arrives later is set in place like any call's.
+function renderRefused(el, it) {
+  const a = it.alert;
+  el.classList.add("rd-notice", "rd-refused");
+  el.dataset.outOf = it.out_of != null ? String(it.out_of) : "";
+  el.textContent = "";
+  const head = el$("button", "nt-head");
+  head.type = "button";
+  const main = el$("span", "nt-main");
+  const call = el$("span", "nt-text nt-call");
+  call.append(el$("span", "rd-name"), document.createTextNode(" "), el$("span", "rd-phrase"));
+  main.append(call, el$("span", "nt-why", a.why || ""));
+  head.append(el$("span", "nt-word nt-" + (a.tone || "muted"), a.word || ""), main);
+  setCallWords(head, it);
+  const facts = el$("div", "nt-facts");
+  facts.hidden = el.dataset.open !== "1";
+  const fact = (k, v, cls) => {
+    if (v == null || v === "") return;
+    const row = el$("div", "nt-fact");
+    row.append(el$("span", "nt-k", k), el$("span", "nt-v" + (cls ? " " + cls : ""), String(v)));
+    facts.appendChild(row);
+  };
+  fact("call", a.call, "nt-code");
+  fact("at", fmtClock(it.start));
+  head.addEventListener("click", () => {
+    el.dataset.open = el.dataset.open === "1" ? "" : "1";
+    facts.hidden = el.dataset.open !== "1";
+  });
+  el.append(head, facts);
+}
+
+/** Epoch seconds → `20:41:07`, local time; "" for none. */
+function fmtClock(epoch) {
+  if (epoch == null) return "";
+  const d = new Date(epoch * 1000);
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, "0")).join(":");
 }
 
 // A subagent's report or another session's message: a card under the feed's own
@@ -776,8 +824,10 @@ function renderRead(idx) {
   els.readWait.hidden = !wait;
   els.readWait.textContent = wait;
   els.read.style.setProperty("--pane-cover", `${paneCover()}px`);
-  // The background strip (work.js) follows the same window and the same poll.
+  // The background strip and the cache line (work.js) follow the same window and the
+  // same poll.
   if (typeof renderBackground === "function") renderBackground(idx);
+  if (typeof renderCacheLine === "function") renderCacheLine(idx);
 
   if (st.reason) {
     els.read.className = "read read-note";
@@ -831,7 +881,13 @@ function renderRead(idx) {
     const wl = it.run && !it.sidechain && typeof workLineFor === "function"
       ? workLineFor(idx, st, it.run) : null;
     const top = wl ? wl.el : node;
-    if (!top.isConnected) {
+    // A call taken out of its work line (refused by auto mode) stands as a notice
+    // directly under that line, wherever it sat in the run; until the line is drawn
+    // it holds its own place. It may still be inside the line's list from when it was
+    // pending, so being attached is not being placed.
+    if (!wl && it.out_of != null && placeUnderLine(st, it.out_of, node)) {
+      /* placed */
+    } else if (!top.isConnected || (!wl && top.parentNode !== els.read)) {
       if (prev) prev.after(top);
       else els.read.prepend(top);
     }
@@ -865,6 +921,21 @@ function renderRead(idx) {
   if (atBottom) { const after = scroller(); after.scrollTop = after.scrollHeight; }
 }
 
+// Put `node` under run `rid`'s work line, after the line's other notices: true when
+// the line is drawn, false to leave the node to its own place.
+function placeUnderLine(st, rid, node) {
+  const line = st.runNodes && st.runNodes.get(rid);
+  if (!line || !line.el.isConnected || line.el.parentNode !== els.read) return false;
+  let after = line.el;
+  for (let n = line.el.nextElementSibling; n && n.dataset.outOf === String(rid);
+       n = n.nextElementSibling) {
+    if (n === node) return true;
+    after = n;
+  }
+  after.after(node);
+  return true;
+}
+
 // The read view's wait banner, or "" for none. Said only when it is known, never
 // inferred from how long a call has run. A question open on the main thread is waiting
 // on the reader by what it is; any other wait is known only from the window's
@@ -895,6 +966,7 @@ async function pollRead(idx) {
     readState.delete(idx);
     readShownIdx = null;
     if (typeof renderBackground === "function") renderBackground(idx);
+    if (typeof renderCacheLine === "function") renderCacheLine(idx);
     return;
   }
   st.sid = d.session_id;
@@ -919,6 +991,8 @@ async function pollRead(idx) {
   // composed on the server, drawn as given.
   st.background = d.background || [];
   st.backgroundWords = d.background_words || "";
+  // The prompt cache's clock once the turn is over, or null (work.js, renderCacheLine).
+  st.cache = d.cache || null;
   if (typeof settleEchoes === "function") settleEchoes(st, newTurns);
   // Phrases that arrived for calls already held: set in place, so the row's media
   // and everything else on it stay as they are.
@@ -1328,6 +1402,62 @@ function fmtOpened(epoch) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+// ---- The prompt cache's clock (designer, frames 15–16) ----
+// The server reads the clock out of the transcript and serves `cache` as
+// {expires_at, ttl, tokens}, or null while a turn runs and wherever there is nothing to
+// read; the minutes left are worked out here against this device's clock, at draw
+// time. Minutes are floored, so the words change once a minute. Ten minutes or less is
+// the expiring band (`--pending`), which a 5-minute cache is in from its start; an
+// expired cache is `--faint` on a row and `--muted` on the read view's line, where it
+// stays until the next send and raises no alarm. Never money: tokens, rounded to k.
+
+/** The clock's state for `cache` at `now` (epoch seconds), or null for no cache. */
+function cacheClock(cache, now) {
+  if (!cache || cache.expires_at == null) return null;
+  const left = cache.expires_at - now;
+  const mins = Math.floor(Math.abs(left) / 60);
+  return {
+    left, mins, expired: left <= 0,
+    soon: left > 0 && left <= 600,
+    span: mins < 1 ? "under a minute" : `${mins} min`,
+    frac: left > 0 && cache.ttl ? Math.min(1, left / cache.ttl) : 0,
+  };
+}
+
+/** `94k`: a token count as the cache line says it. */
+function fmtTokens(n) {
+  return n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.max(0, Math.round(n || 0)));
+}
+
+/** A roster row's cache words and tone (frame 16), or text "" for none. */
+function cacheWords(cache, now) {
+  const c = cacheClock(cache, now);
+  if (!c) return { text: "", tone: "" };
+  if (c.expired) return { text: "cache expired", tone: "faint" };
+  return { text: c.mins < 1 ? "cache under 1 min" : `cache ${c.mins} min`,
+           tone: c.soon ? "pending" : "muted" };
+}
+
+/** The read view's cache line (frames 15, 15b, 15c): its first line, the clock at the
+ *  right, the second line ("" for none), the tone and the bar's fill (0 to 1). */
+function cacheLineWords(cache, now) {
+  const c = cacheClock(cache, now);
+  if (!c) return null;
+  const at = fmtOpened(cache.expires_at);
+  const size = fmtTokens(cache.tokens);
+  if (c.expired) {
+    return { head: `cache expired ${c.span} ago`, clock: `at ${at}`,
+             second: `the next message re-reads up to ${size} tokens`, tone: "muted", frac: 0 };
+  }
+  if (c.soon) {
+    return { head: `cache expires in ${c.span}`, clock: `until ${at}`,
+             second: `after that, a message re-reads up to ${size} tokens`,
+             tone: "pending", frac: c.frac };
+  }
+  return { head: `cache warm · ${c.span} left`, clock: `until ${at}`, second: "",
+           tone: "muted", frac: c.frac };
+}
+
 /**
  * What the row's state slot says, or the band that replaces it.
  *
@@ -1594,7 +1724,9 @@ function renderRoster(windows, distill, now, graceS) {
   const groups = groupSessions(windows, distill);
   const sig = JSON.stringify(groups.map((g) => [g.key, g.rows.map((r) => {
     const s = rowState(r.w, r.d, now, graceS);
-    return [r.w && r.w.index, s.text, s.band, s.pill, r.showIndex, r.showCwd];
+    // The cache's words are in the signature so the minute they change redraws the row.
+    return [r.w && r.w.index, s.text, s.band, s.pill, r.showIndex, r.showCwd,
+            cacheWords(r.w && r.w.cache, now).text];
   })]));
   if (sig === rosterSig) return;
   rosterSig = sig;
@@ -1759,11 +1891,27 @@ function sessionRow(r, now, graceS) {
   if (r.showIndex) bits.push(`#${w.index}`);
   if (w && w.room) bits.push(`◈ ${w.room}`);
   line2.textContent = "";
+  // The qualifiers take the ellipsis; the cache, at the right, never truncates.
+  const quals = document.createElement("span");
+  quals.className = "srow-quals";
   if (st.pill && slotEl && st.text) {
-    line2.appendChild(slotEl);
-    if (bits.length) line2.appendChild(document.createTextNode(" · "));
+    quals.appendChild(slotEl);
+    if (bits.length) quals.appendChild(document.createTextNode(" · "));
   }
-  line2.appendChild(document.createTextNode(bits.join(" · ")));
+  quals.appendChild(document.createTextNode(bits.join(" · ")));
+  line2.appendChild(quals);
+  // The prompt cache's clock (frame 16), stacked under the state slot as one column:
+  // its right edge on the slot's, keeping the expander's lane. It keeps its own
+  // colour on a row that needs you: the red belongs to the qualifiers' lane. The
+  // server serves no cache on a row it must not show one on (busy, a shell, ended,
+  // no window, a harness with no usage, no assistant turn yet).
+  const cw = cacheWords(w && w.cache, now);
+  if (cw.text) {
+    const cache = document.createElement("span");
+    cache.className = `srow-cache t-${cw.tone}`;
+    cache.textContent = cw.text;
+    line2.appendChild(cache);
+  }
   row.appendChild(line2);
 
   if (st.band) row.appendChild(terminalBand(r, st));

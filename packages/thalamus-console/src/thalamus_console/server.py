@@ -56,6 +56,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from thalamus_console import board_dispatch, board_routes, board_sessions, panes
 from thalamus_console.background import counts_words as background_counts
 from thalamus_console.background import outlived
+from thalamus_console.prompt_cache import CacheClocks
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
@@ -679,6 +680,67 @@ def read_feed(cfg: Config, idx: int):
             return window, None, "pending"
         return window, _FEEDS.get(session_id, path, launch_cwd), None
 
+# The prompt cache's clock (`prompt_cache.py`), one reader per transcript for the
+# process, and each session's transcript path once found: the roster asks for every
+# live session's on every poll, and a glob over the projects directory per row per
+# poll is the cost the memo removes.
+_CLOCKS = CacheClocks()
+_CACHE_PATHS: dict[str, Path] = {}
+
+
+def _cache_shown(w: dict) -> bool:
+    """Whether a window's row may carry the cache's clock (designer, frames 15, 16).
+
+    Only once the turn is over — idle, or stopped waiting on the operator — since every
+    call a running turn makes refreshes the cache, and only for a Claude Code session,
+    the one harness whose transcript carries usage. Not on a shell, an ended window, or
+    a row whose liveness could not be observed: a turn might be refreshing that one.
+    Read off the reduction `attach_blocked` already made, so the two cannot disagree.
+    """
+    if w.get("shell") or w.get("dead") or (w.get("harness") or "claude") != "claude":
+        return False
+    if not w.get("observed"):
+        return False
+    if w.get("blocked"):
+        return True
+    dispatch = dispatch_module()
+    return bool(w.get("activity")) and dispatch is not None \
+        and w["activity"] != dispatch.BUSY_STATUS
+
+
+def cache_for(w: dict, path: Path | None = None) -> dict | None:
+    """`{"expires_at", "ttl", "tokens"}` for a window that went through
+    `attach_blocked` and carries its `session_id`, or None when it shows no clock.
+    The client works out the minutes left against its own clock at draw time."""
+    if not _cache_shown(w):
+        return None
+    tr = transcript_module()
+    if path is None:
+        sid = w.get("session_id") or ""
+        path = _CACHE_PATHS.get(sid)
+        if path is None and sid and tr is not None:
+            path = tr.transcript_path(sid, w.get("cwd") or "")
+            if path is not None:
+                _CACHE_PATHS[sid] = path
+    with READ_LOCK:
+        return _CLOCKS.state(path)
+
+
+def _cache_or_none(w: dict, path: Path) -> dict | None:
+    """`cache_for` inside a request that already holds `READ_LOCK`."""
+    return _CLOCKS.state(path) if _cache_shown(w) else None
+
+
+def attach_cache(windows: list[dict]) -> None:
+    """Each window's `cache`, in place (frame 16): the same reader the read view's
+    cache line uses. Depends on `attach_ledger_facts` and `attach_blocked`."""
+    for w in windows:
+        try:
+            w["cache"] = cache_for(w)
+        except Exception:  # noqa: BLE001 — a clock read must never fail the roster
+            w["cache"] = None
+
+
 # One watcher for the process. `.distill` is stdlib-only, but it is still reached
 # through an accessor like the rest of the package: a console run as a bare script
 # has no package to do a relative import from, and a missing widget is a better
@@ -1290,6 +1352,16 @@ def alternate_screens(cfg: Config) -> set[int]:
     return out
 
 
+def _observed(window: dict, session_id: str) -> dict:
+    """`window` with `session_id` and what `attach_blocked` reads for it."""
+    row = {**window, "session_id": session_id}
+    try:
+        attach_blocked([row])
+    except Exception:  # noqa: BLE001 - a status read must never fail the read view
+        row.update(observed=False, blocked=None, activity="")
+    return row
+
+
 def _window_working(window: dict, session_id: str) -> bool:
     """Whether session `session_id`, running in `window`, says it is busy or blocked
     on the operator.
@@ -1302,11 +1374,7 @@ def _window_working(window: dict, session_id: str) -> bool:
     already holds the id `read_feed` resolved, so it is handed over rather than joined
     again, and a row without it would read as unobserved on every call.
     """
-    row = {**window, "session_id": session_id}
-    try:
-        attach_blocked([row])
-    except Exception:  # noqa: BLE001 - a status read must never fail the read view
-        return False
+    row = _observed(window, session_id)
     dispatch = dispatch_module()
     busy = dispatch.BUSY_STATUS if dispatch is not None else None
     return bool(row.get("blocked")) or (busy is not None and row.get("activity") == busy)
@@ -3050,6 +3118,8 @@ class Handler(BaseHTTPRequestHandler):
             # Depends on the join above: the descriptor is keyed by session id, and
             # the session id is a ledger fact.
             attach_blocked(windows)
+            # The prompt cache's clock per row, from the reduction just made.
+            attach_cache(windows)
             # Distillation outlives the window that triggered it, so it rides the
             # poll the client already runs rather than getting a loop of its own.
             #
@@ -3112,7 +3182,8 @@ class Handler(BaseHTTPRequestHandler):
                 # The work lines for every run these items belong to, and always the
                 # trailing one: whether it is still working can change with no item
                 # changing, when the session goes idle between polls.
-                rids = {it["run"] for it in items if it.get("run")}
+                rids = {it.get("run") or it.get("out_of") for it in items
+                        if it.get("run") or it.get("out_of")}
                 trailing = feed._last_run()
                 if trailing:
                     rids.add(trailing)
@@ -3152,7 +3223,7 @@ class Handler(BaseHTTPRequestHandler):
                 last = feed.last_main()
                 waiting = None
                 if (working and last is not None and last.get("run") is None
-                        and not (last["kind"] == "tool" and last.get("status") == "pending")):
+                        and last.get("out_of") is None and not (last["kind"] == "tool" and last.get("status") == "pending")):
                     waiting = {"after": last["id"], "start": feed.mark}
                 return self._send(200, {
                     "available": True,
@@ -3175,6 +3246,9 @@ class Handler(BaseHTTPRequestHandler):
                     # then monitors, and the folded strip's counts in words.
                     "background": background,
                     "background_words": background_counts(background),
+                    # The prompt cache's clock once the turn is over, from the reader
+                    # the roster uses (designer, frames 15–15c); None while it runs.
+                    "cache": _cache_or_none(_observed(window, feed.session_id), feed.path),
                     # The header's "media N". Links are counted: the list holds them.
                     "media_count": len(feed.media),
                     "mode": feed.mode,
