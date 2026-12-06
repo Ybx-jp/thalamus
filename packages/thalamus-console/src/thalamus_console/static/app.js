@@ -1424,6 +1424,25 @@ function cacheClock(cache, now) {
   };
 }
 
+/** How long ago a cache expired, as its line says it: "18 min" under an hour, whole
+ *  hours under a day ("3 h"), whole days after ("2 d"); "under a minute" first. */
+function agoSpan(sec) {
+  const s = Math.max(0, sec);
+  if (s < 60) return "under a minute";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  return `${Math.floor(s / 86400)} d`;
+}
+
+/** The expiry as the line's clock says it: `21:52` on the day it is read, and the
+ *  weekday before it on an earlier day, `Fri 21:52`. No date. */
+function expiryClock(epoch, now) {
+  const at = new Date(epoch * 1000), today = new Date(now * 1000);
+  const same = at.toDateString() === today.toDateString();
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getDay()];
+  return (same ? "" : `${day} `) + fmtOpened(epoch);
+}
+
 /** `94k`: a token count as the cache line says it. */
 function fmtTokens(n) {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(Math.max(0, Math.round(n || 0)));
@@ -1443,10 +1462,10 @@ function cacheWords(cache, now) {
 function cacheLineWords(cache, now) {
   const c = cacheClock(cache, now);
   if (!c) return null;
-  const at = fmtOpened(cache.expires_at);
+  const at = expiryClock(cache.expires_at, now);
   const size = fmtTokens(cache.tokens);
   if (c.expired) {
-    return { head: `cache expired ${c.span} ago`, clock: `at ${at}`,
+    return { head: `cache expired ${agoSpan(-c.left)} ago`, clock: `at ${at}`,
              second: `the next message re-reads up to ${size} tokens`, tone: "muted", frac: 0 };
   }
   if (c.soon) {

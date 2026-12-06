@@ -2150,7 +2150,8 @@ body[data-view="session"] .bgstrip:has(+ .cacheline:not([hidden])) { border-bott
 
 /* ---- Refused calls (frames 14, 14b) ----
    The notice's grammar: `blocked` in --warn in the word column, the call's own row
-   words in ink beside it, and the reason under them in --muted. The call's input opens
+   words in ink beside it, and the reason under them in --muted at 13 px, a step below
+   the call's 14. The call's input opens
    in mono. */
 .wl-blocked { color: var(--warn); }
 .nt-warn { color: var(--warn); }
@@ -2160,9 +2161,14 @@ body[data-view="session"] .bgstrip:has(+ .cacheline:not([hidden])) { border-bott
 .rd-refused .nt-call, .rd-refused .nt-call .rd-name, .rd-refused .nt-call .rd-phrase {
   color: var(--ink); font-family: var(--ui); font-size: 14px;
 }
-.nt-why { font-family: var(--ui); font-size: 14px; line-height: 1.45; color: var(--muted);
+.nt-why { font-family: var(--ui); font-size: 13px; line-height: 1.45; color: var(--muted);
           overflow-wrap: anywhere; }
 .nt-code { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Frame 14b sets the two facts as a table: the values share one left edge, and the
+   rows stand apart. */
+.rd-refused .nt-facts { margin-top: .6rem; }
+.rd-refused .nt-k { min-width: 4ch; }
+.rd-refused .nt-fact + .nt-fact { margin-top: .6rem; }
 
 /* ---- The cache on a roster row (frame 16) ----
    Line 2 becomes a row: the qualifiers take the ellipsis and the cache never

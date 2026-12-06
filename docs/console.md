@@ -464,8 +464,10 @@ you), a line above the session bar says how long its cached context has left:
 `cache warm · 41 min left` with `until 21:52` at the right and a 2 px bar of the time
 left. At ten minutes or less it reads `cache expires in 6 min` in the pending colour,
 with `after that, a message re-reads up to 94k tokens` under it; a 5-minute cache reads
-this way from its start. Expired, it reads `cache expired 18 min ago` and `the next
-message re-reads up to 94k tokens` until the next send. The size is an upper bound:
+this way from its start. Expired, it reads `cache expired 18 min ago` (whole hours from
+an hour, `3 h ago`, and whole days from a day, `2 d ago`) and `the next message re-reads
+up to 94k tokens` until the next send, with `at 21:52` at the right, or `at Fri 21:52`
+on an earlier day. The size is an upper bound:
 after an expiry the system prompt and tools can still come from the cache, kept warm
 by other sessions. The roster shows the same clock at the right of each row's second
 line, under the state: `cache 41 min`, `cache 6 min`, `cache under 1 min`,

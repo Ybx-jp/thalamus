@@ -4,8 +4,9 @@
 
 import { extractFunction, evaluate, suite, check, done } from "./harness.mjs";
 
-const names = ["cacheClock", "fmtTokens", "cacheWords", "cacheLineWords", "fmtOpened"];
-const { cacheClock, fmtTokens, cacheWords, cacheLineWords, fmtOpened } =
+const names = ["cacheClock", "fmtTokens", "cacheWords", "cacheLineWords", "fmtOpened",
+               "agoSpan", "expiryClock"];
+const { cacheClock, fmtTokens, cacheWords, cacheLineWords, fmtOpened, agoSpan, expiryClock } =
   evaluate(names.map((n) => extractFunction(n)).join("\n"), names, {});
 
 const now = 1_800_000_000;
@@ -42,5 +43,20 @@ check("expired: how long ago, the next message, an empty track",
   gone.head === "cache expired 18 min ago" && gone.clock.startsWith("at ") &&
   gone.second === "the next message re-reads up to 94k tokens" && gone.frac === 0 &&
   gone.tone === "muted");
+
+suite("cache — how long ago it expired");
+check("minutes, then whole hours, then whole days",
+  agoSpan(30) === "under a minute" && agoSpan(59 * 60 + 59) === "59 min" &&
+  agoSpan(3600) === "1 h" && agoSpan(3 * 3600 + 3599) === "3 h" &&
+  agoSpan(86400) === "1 d" && agoSpan(2 * 86400 + 5) === "2 d");
+check("a night away reads in hours, not minutes",
+  cacheLineWords(hour(-14 * 3600), now).head === "cache expired 14 h ago");
+// Noon local, so an hour either side stays on the same day in any time zone.
+const noon = new Date(2027, 0, 15, 12, 0).getTime() / 1000;
+check("the clock is the time on the day it is read",
+  expiryClock(noon - 3600, noon) === fmtOpened(noon - 3600));
+const earlier = noon - 86400 * 2;   // Wednesday 13 January 2027
+check("on an earlier day the weekday leads it, no date",
+  expiryClock(earlier, noon) === `Wed ${fmtOpened(earlier)}`);
 
 done();
