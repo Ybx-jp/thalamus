@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "consultation-refusal-lists-own-scope",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "no expert manifest for `literatur`. Available: architect, designer, eval-methodology, qe",
+      "triaged_at_rev": "fc247e0",
+      "note": "Issue #550. refuse_reason accepts a self-consultation but its unknown-expert refusal filters the asker's own scope out of the Available list. Listing every available scope makes this entry stale."
     }
   ]
 }
