@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "consultation-design-kind-matches-hook",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "\"let's build a retry queue for ingestion\": hook=design question_kind=general",
+      "triaged_at_rev": "fc247e0",
+      "note": "Issue #548. consultation._DESIGN_RE is documented as the conditioning hook's classifier but differs from it, so a ticket's stored kind disagrees with the hook on the same text. Making the two one rule makes this entry stale."
     }
   ]
 }
