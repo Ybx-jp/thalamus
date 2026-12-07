@@ -291,7 +291,7 @@ deadends:
   report_unreferenced: false
   exemptions:
   - reason: >-
-      Called by sensorium (its retro, src/sensorium/retro.py), which supplies the
+      Called by a scheduled-jobs program outside this repository, which supplies the
       transport that launches each participant's turn headlessly. The console's tmux
       transport is the second caller this module is written for and does not call it yet.
     path: src/thalamus/meeting/__init__.py

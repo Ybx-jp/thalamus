@@ -1,7 +1,7 @@
 """A job branch in conflict, sent to the scope that owns it: board_dispatch's second kind.
 
 Interfaces: thalamus_console.board_dispatch and board_routes over a fake Host whose jobs source
-answers the landing endpoints sensorium serves (the contract is jobs_source.openapi.json).
+answers the landing endpoints a jobs source serves (the contract is jobs_source.openapi.json).
 Infrastructure: a scripted command runner and a fake tmux; no git, no network.
 Scope: the table the module's docstring holds for kind `job-branch`, one push per episode, and that
 a qe finding's record is where it was.
@@ -15,7 +15,7 @@ from thalamus_console import board_routes
 from thalamus_console import board_sessions as bs
 from thalamus_console.board_sessions import Refused
 
-ID = "resume-workbench--career-library-refine"
+ID = "notes-repo--notes-refine"
 CHECK = ["claims-ledger", "check"]
 
 
@@ -36,10 +36,12 @@ class Source(Fake):
         self.calls.append((method, rest, body, query))
         if rest == f"board/items/job-branch/{ID}":
             if self.state != "conflict":
-                return 409, {"error": f"jobs/career-library-refine is {self.state}; only a conflict is sent to a session"}
-            return 200, {"item": {"kind": "job-branch", "id": ID}, "title": "jobs/career-library-refine cannot merge into main",
-                         "repo": "resume-workbench", "owner": {"scope": "career", "reason": "the job names it"},
+                return 409, {"error": f"jobs/notes-refine is {self.state}; only a conflict is sent to a session"}
+            return 200, {"item": {"kind": "job-branch", "id": ID}, "title": "jobs/notes-refine cannot merge into main",
+                         "repo": "notes-repo", "owner": {"scope": "career", "reason": "the job names it"},
                          "dir": {"path": str(self.tmp)}, "seed": "the facts",
+                         "brief": "Conflict resolution: work only in this worktree. Never check out or move the job branch.",
+                         "kickoff": "Begin the board item in your context.", "tools": ["note", "needs_you"],
                          "plan": {"worktree": {"repo": str(self.tmp), "base_ref": "jobs/x", "branch_name": f"resolve/{ID}"},
                                   "prepare": f"landing/{ID}/prepare", "accept": f"landing/{ID}/accept",
                                   "release": f"landing/{ID}/release", "status": f"landing/{ID}",
@@ -51,9 +53,9 @@ class Source(Fake):
                          "repo": str(self.tmp), "reused": False}
         if rest == f"landing/{ID}/accept":
             if self.accept_state in ("merged", "waiting"):
-                return 200, {"ok": self.accept_state == "merged", "state": self.accept_state, "branch": "jobs/career-library-refine", "full": "ccc1234ccc", "commits": 3,
+                return 200, {"ok": self.accept_state == "merged", "state": self.accept_state, "branch": "jobs/notes-refine", "full": "ccc1234ccc", "commits": 3,
                              "accepted": {"state": self.accept_state, "merge": {"files": self.files if self.accept_state == "waiting" else []}}}
-            return 200, {"ok": False, "state": self.accept_state, "branch": "jobs/career-library-refine", "accepted": {"state": self.accept_state, "files": ["library.md"],
+            return 200, {"ok": False, "state": self.accept_state, "branch": "jobs/notes-refine", "accepted": {"state": self.accept_state, "files": ["library.md"],
                                                                                "reason": "main moved and clashes with the resolution"}}
         if rest == f"landing/{ID}" and method == "GET":
             return 200, {"state": self.state, "files": self.files, "commit": {"sha": "ccc1234", "on_main": self.on_main,
@@ -276,7 +278,7 @@ def test_stop_and_send_again(jb):
 
 def test_a_conflict_nobody_sent_gets_one_push_per_episode_and_none_while_it_is_live(jb):
     src, _ = jb
-    row = {"id": ID, "branch": "jobs/career-library-refine", "repo": {"name": "resume-workbench"}, "owner": "career",
+    row = {"id": ID, "branch": "jobs/notes-refine", "repo": {"name": "notes-repo"}, "owner": "career",
            "state": "conflict", "files": ["library.md"], "needs_you": True, "episode": "abc1234"}
     src.listing = {"repos": [{"branches": [row, {**row, "id": "r--waiting", "state": "waiting"},
                                           {**row, "id": "r--quiet", "needs_you": False}]}]}
@@ -311,7 +313,7 @@ def test_the_routes_carry_the_kind(jb):
 # ------------------------------------------------------------------ the contract
 
 def test_what_the_fake_source_answers_is_what_the_spec_says_a_source_answers(jb):
-    """The two repositories share no import graph: this fake and sensorium's own landing tests
+    """The console and a source share no import graph: this fake and the source's own landing tests
     (which validate the real answers) meet at jobs_source.openapi.json."""
     import json
     from pathlib import Path

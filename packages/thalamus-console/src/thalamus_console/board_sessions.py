@@ -1,4 +1,4 @@
-"""Board sessions — a board item (a journal entry, a qe finding, a chess game) and the pinned session started for it.
+"""Board sessions — a board item and the pinned session started for it.
 
 The board page asks, the console acts, and this module is the only writer of every record
 about those sessions. A *binding* (`bs-<12 hex>`) joins an item `{kind, id}` to a window: the
@@ -11,11 +11,16 @@ Everything stateful is under `~/.thalamus/board/` (`THALAMUS_BOARD_DIR` override
     bindings/<b>.json       item, scope, dir, worktree, via, app, declared, created_ms, closed_ms
     items/<kind>/<id>.json  {"bindings": [newest last]}
     seeds/<b>.md            what the session is seeded with
-    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, draw, note)
+    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, act, note)
 
-A `chess-game` item (see `board_chess`) is the one kind whose session also drives the page: its
-`board_draw` tool appends `draw` events, which `feed` hands to the board page as items of role
-`draw` and the page relays to the app's frame as `session/draw`.
+The console knows no kind of item. The jobs source answers every item with one block: the
+facts, the owner, the directory, the seed, and what the session is for: `brief` (its standing
+instructions, after the console's own header), `kickoff` (the first message typed to it),
+`tools` (which of the console's board tools it is offered) and `actions` (what `board_act`
+can ask the item's app to do). An `act` call goes to the source, which checks it and answers
+the line the model reads and, when the app should see it, an event; `feed` hands that event
+to the board page as an item of role `act`, and the page relays it to the app's frame as
+`session/act`.
 
 The module touches nothing of the console's: `Host` carries every call it needs (tmux, the
 jobs source, the read view), so server.py builds one and a test builds another. Stdlib only.
@@ -33,20 +38,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from thalamus_console import board_chess
-
 BINDING = re.compile(r"^bs-[0-9a-f]{12}$")
-ENTRY_ID = re.compile(r"^\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$")
-KIND_ID = {"journal-entry": ENTRY_ID, "qe-finding": re.compile(r"^[A-Za-z0-9_-]{1,64}$"),
-           "job-branch": re.compile(r"^[A-Za-z0-9_-]{1,64}$"), "chess-game": board_chess.GAME_ID}
+KIND = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+ITEM_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+ACTION = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
+TOOLS = ("point", "suggest", "scratch", "act", "note", "needs_you")
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 VIA = re.compile(r"^(board|app:[a-z0-9][a-z0-9-]{0,40})$")
 SCRATCH_ID = re.compile(r"^[0-9a-f]{16}$")
 
 MAX_SAY = 2000
 MAX_EVENT = 4096
-KICKOFF = {"journal-entry": "", "chess-game": "", "qe-finding": "Begin the board item in your context.",
-           "job-branch": "Begin the board item in your context."}
+MAX_BRIEF = 4000
+MAX_KICKOFF = 200
+MAX_ACTIONS = 12
+MAX_ABOUT = 600
 VIEW_LINE = re.compile(r"\A\[viewing[^\n]*\]\n")
 
 HEADER = """\
@@ -59,35 +65,6 @@ what he reads.
 Never route around a refusal by a hook, a guard or a classifier: stop that step and report it.
 
 """
-HEADER_RESOLVE = """\
-Conflict resolution: you are in a git worktree on a branch made for this one. Work only here and \
-commit on the branch. Never push, never check out or move the job branch, and never merge into main \
-yourself: when your commit passes the checks the console takes it into the job branch and merges it. \
-Resolve so that both sides' intent survives, and say what you are doing in one sentence with \
-board_note as you go. If resolving needs a fact only the operator knows, or a refusal stops a step, \
-call board_needs_you and stop.
-
-"""
-HEADER_CHESS = """\
-You are the operator's chess coach and he is reviewing the game below in the chess app. Answer him in \
-the conversation. Show him on his board with board_draw (set a position by FEN or by a ply of this \
-game, play a line in UCI, draw arrows and highlight squares with a role: good, bad, idea or warn; \
-clear when you are done). Your moves are drawn apart from the game's own, so say in words when a \
-line is a suggestion. Name no opponent and quote no PGN.
-
-"""
-HEADER_FIX = """\
-Fix work: you are in a git worktree on a branch made for this finding. Work only here and \
-commit on the branch. Never push and never merge; the operator merges from the card. Do not \
-edit anything `config/ownership.json` gives another scope (tests/qe/ is qe's): qe's test is \
-handed to qe by the console after your fix passes. Say what you are doing in one sentence \
-with board_note as you go. If a refusal stops a step, if the fix needs a decision only the \
-operator can make (what the docs or the claims ledger promise, a permission or grant, \
-anything touching deploy), if you think qe's reproduction asserts the wrong thing, or if you \
-cannot get qe's test and the gates green, call board_needs_you and stop.
-
-"""
-
 
 class Refused(Exception):
     """A request the console declines: carries the HTTP status and one sentence."""
@@ -160,7 +137,7 @@ def save_binding(rec: dict) -> None:
 
 
 def _item_path(kind: str, ident: str) -> Path:
-    if kind not in KIND_ID or not KIND_ID[kind].match(ident or ""):
+    if not KIND.match(kind or "") or not ITEM_ID.match(ident or ""):
         raise Refused(400, "not a board item")
     return board_dir() / "items" / kind / f"{ident}.json"
 
@@ -324,26 +301,43 @@ def _origin_slug(path: str) -> str:
     return m.group(1) if m else ""
 
 
-HEADER_FLIP = """\
-You are taking over qe's test for a finding whose fix is already committed on this branch. \
-Work only in this worktree, commit on the branch, never push, and change nothing outside the \
-test files the instructions below name.
+def _text(block: dict, key: str, limit: int) -> str:
+    v = block.get(key)
+    if v is None:
+        return ""
+    if not isinstance(v, str) or len(v) > limit:
+        raise Refused(502, f"the jobs source's {key} is not a string of at most {limit} characters")
+    return v.strip()
 
-"""
+
+def session_terms(block: dict) -> dict:
+    """What the block says the session is for, checked: {brief, kickoff, tools, actions}."""
+    tools = block.get("tools") or []
+    if not isinstance(tools, list) or not all(isinstance(t, str) and t in TOOLS for t in tools):
+        raise Refused(502, "the jobs source's tools are not a list of " + ", ".join(TOOLS))
+    actions = block.get("actions") or []
+    if (not isinstance(actions, list) or len(actions) > MAX_ACTIONS or not all(
+            isinstance(a, dict) and isinstance(a.get("name"), str) and ACTION.match(a["name"])
+            and isinstance(a.get("about"), str) and len(a["about"]) <= MAX_ABOUT for a in actions)):
+        raise Refused(502, "the jobs source's actions are not a list of {name, about}")
+    if actions and "act" not in tools:
+        tools = [*tools, "act"]
+    return {"brief": _text(block, "brief", MAX_BRIEF), "kickoff": _text(block, "kickoff", MAX_KICKOFF),
+            "tools": list(dict.fromkeys(tools)),
+            "actions": [{"name": a["name"], "about": a["about"].strip()} for a in actions]}
 
 
-def make_seed(block: dict, kind: str, extra_tools: bool, role: str = "") -> str:
-    tools = ("board_note, board_needs_you" if extra_tools else "board_draw, board_suggest"
-             if kind == "chess-game" else "board_point, board_suggest, board_scratch")
-    head = HEADER.format(tools=tools)
-    if role == "flip":
-        head = HEADER_FLIP
-    elif kind == "qe-finding":
-        head += HEADER_FIX
-    elif kind == "job-branch":
-        head += HEADER_RESOLVE
-    elif kind == "chess-game":
-        head += HEADER_CHESS
+def make_seed(block: dict, terms: dict, header: str | None = None) -> str:
+    """The seed: the console's header (or `header` in its place), the source's brief, the actions, the item."""
+    if header is not None:
+        head = header
+    else:
+        head = HEADER.format(tools=", ".join(f"board_{t}" for t in terms["tools"]) or "none")
+        if terms["brief"]:
+            head += terms["brief"] + "\n\n"
+    if terms["actions"]:
+        head += "What board_act can ask this item's app to do (action: what it does):\n" + "".join(
+            f"- {a['name']}: {a['about']}\n" for a in terms["actions"]) + "\n"
     declared = block.get("declared")
     tail = ""
     if declared:
@@ -358,12 +352,13 @@ def make_seed(block: dict, kind: str, extra_tools: bool, role: str = "") -> str:
 
 
 def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdir: Path | None = None,
-          extra: dict | None = None, role: str = "") -> dict:
+          extra: dict | None = None, role: str = "", header: str | None = None) -> dict:
     """Start (or find) the session for the item in `block`. Raises Refused, nothing started then."""
     item = block.get("item") or {}
     kind, ident = str(item.get("kind") or ""), str(item.get("id") or "")
     _item_path(kind, ident)
     chosen = scope or (block.get("owner") or {}).get("scope") or ""
+    terms = session_terms(block)
     if chosen not in host.known_scopes():
         raise Refused(400, "unknown scope")
     with LOCK:
@@ -376,7 +371,7 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
         cwd = str(workdir) if workdir else _resolve_dir(host, block)
         binding = "bs-" + secrets.token_hex(6)
         earlier = latest_binding(kind, ident)
-        seed = make_seed(block, kind, kind in ("qe-finding", "job-branch"), role)
+        seed = make_seed(block, terms, header)
         if earlier:
             seed += f"\n\nAn earlier conversation about this item was session {earlier.get('last_session') or earlier['binding']}.\n"
         seeds = board_dir() / "seeds"
@@ -384,7 +379,9 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
         (seeds / f"{binding}.md").write_text(seed, encoding="utf-8")
         rec = {"binding": binding, "item": {"kind": kind, "id": ident}, "scope": chosen, "dir": cwd,
                "via": via, "app": block.get("app") or "", "title": block.get("title") or "",
-               "declared": block.get("declared"), "role": role, "created_ms": int(host.now() * 1000), "closed_ms": None,
+               "declared": block.get("declared"), "role": role, "tools": terms["tools"],
+               "actions": [a["name"] for a in terms["actions"]], "kickoff": terms["kickoff"],
+               "created_ms": int(host.now() * 1000), "closed_ms": None,
                **(extra or {})}
         save_binding(rec)
         ip = _item_path(kind, ident)
@@ -394,7 +391,7 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
     env = {"THALAMUS_BOARD_BINDING": binding}
     if host.console_url:
         env["THALAMUS_CONSOLE_URL"] = host.console_url
-    ok, output = host.spawn(chosen, Path(cwd), env, KICKOFF.get(kind, ""))
+    ok, output = host.spawn(chosen, Path(cwd), env, terms["kickoff"])
     if not ok:
         with LOCK:
             rec["closed_ms"] = int(host.now() * 1000)
@@ -481,7 +478,7 @@ def feed(host: Host, binding: str, after: str = "0.0") -> dict:
         if got:
             _sid, raw, seq = got
             new_f = max(fseq, seq)
-            kickoff = KICKOFF.get(rec["item"]["kind"], "")
+            kickoff = rec.get("kickoff") or ""
             for it in raw:
                 if it.get("sidechain") or it.get("seq", 0) <= fseq:
                     continue
@@ -499,10 +496,9 @@ def feed(host: Host, binding: str, after: str = "0.0") -> dict:
     for ev in channel_read(binding, cseq):
         new_c = max(new_c, int(ev["seq"]))
         role = ev.get("type")
-        if role in ("point", "suggest", "scratch", "draw"):
+        if role in ("point", "suggest", "scratch", "act"):
             item = {"id": f"c{ev['seq']}", "t": ev.get("t"), "role": role,
-                    **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch", "by", "clear",
-                                                            "position", "play", "arrows", "squares")}}
+                    **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch", "action", "payload")}}
             if role == "point":
                 # The label the entry declared for what was pointed at, so the sheet can say it without
                 # holding the declared set; a cleared mark (null) has none.
@@ -529,6 +525,8 @@ def tool(host: Host, binding: str, name: str, args: Any) -> str:
     if not isinstance(args, dict):
         raise Refused(400, "arguments must be an object")
     declared = rec.get("declared") or {}
+    if name not in rec.get("tools", ()):
+        raise Refused(409, f"board_{name} is not one of this session's tools")
     if name == "point":
         view, mark = args.get("view"), args.get("mark")
         if view is None and "mark" not in args:
@@ -555,21 +553,38 @@ def tool(host: Host, binding: str, name: str, args: Any) -> str:
         return "Suggested."
     if name == "scratch":
         return _scratch(host, rec, args)
-    if name == "draw":
-        if rec["item"]["kind"] != "chess-game":
-            raise Refused(409, "board commands belong to a chess game")
-        try:
-            ev = board_chess.validate_draw(args)
-        except board_chess.DrawError as e:
-            raise Refused(400, str(e)) from None
-        channel_append(binding, ev)
-        return "Drawn. The app shows it if its board is open."
+    if name == "act":
+        return _act(host, rec, args)
     raise Refused(404, "no such tool")
 
 
+def _act(host: Host, rec: dict, args: dict) -> str:
+    """One `board_act` call: the source checks it against the item and answers the line the model reads and,
+    when the app should see it, the event the page relays to the app's frame."""
+    action, params = args.get("action"), args.get("args", {})
+    if not isinstance(action, str) or action not in rec.get("actions", []):
+        raise Refused(400, "action: one of " + (", ".join(rec.get("actions", [])) or "none, this item has no actions"))
+    if not isinstance(params, dict):
+        raise Refused(400, "args must be an object")
+    kind, ident = rec["item"]["kind"], rec["item"]["id"]
+    status, out = host.source("POST", f"board/items/{kind}/{ident}/act",
+                              body={"binding": rec["binding"], "action": action, "args": params}, timeout=60)
+    if status != 200 or not isinstance(out, dict):
+        raise Refused(400 if status == 400 else 409 if status in (403, 409) else 502,
+                      (out.get("error") if isinstance(out, dict) else None) or "the item's app did not take that action")
+    result, event = out.get("result"), out.get("event")
+    if not isinstance(result, str) or not result.strip():
+        raise Refused(502, "the jobs source answered the action with no result")
+    if event is not None:
+        if not isinstance(event, dict):
+            raise Refused(502, "the jobs source answered the action with an event that is not an object")
+        channel_append(rec["binding"], {"type": "act", "action": action, "payload": event})
+    return result.strip()[:300]
+
+
 def _scratch(host: Host, rec: dict, args: dict) -> str:
-    if rec["item"]["kind"] != "journal-entry" or not rec.get("app"):
-        raise Refused(409, "scratch views belong to a journal entry")
+    if not rec.get("app"):
+        raise Refused(409, "this item names no app to take a scratch view")
     title, rests = args.get("title"), args.get("rests_on")
     files, data = args.get("files"), args.get("data", {})
     if not (isinstance(title, str) and 1 <= len(title) <= 120 and isinstance(rests, str) and 1 <= len(rests) <= 200
@@ -580,10 +595,10 @@ def _scratch(host: Host, rec: dict, args: dict) -> str:
     status, out = host.source("POST", f"apps/{rec['app']}/scratch", body=body, timeout=180)
     if status != 200 or not isinstance(out, dict):
         raise Refused(409 if status in (400, 409) else 502,
-                      (out.get("error") if isinstance(out, dict) else None) or "the journal did not accept the view")
+                      (out.get("error") if isinstance(out, dict) else None) or "the app did not accept the view")
     sid, flags = str(out.get("id", "")), [str(f)[:300] for f in out.get("flags", [])][:20]
     if not SCRATCH_ID.match(sid):
-        raise Refused(502, "the journal answered with no view id")
+        raise Refused(502, "the app answered with no view id")
     channel_append(rec["binding"], {"type": "scratch", "scratch": {
         "id": sid, "entry": rec["item"]["id"], "title": title, "rests_on": rests, "flags": flags}})
     if flags:

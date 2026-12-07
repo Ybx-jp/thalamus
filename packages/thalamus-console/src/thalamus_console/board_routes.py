@@ -30,7 +30,7 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(r"/api/board/session"), "start"),
     ("GET", re.compile(rf"/api/board/session/{_B}/feed"), "feed"),
     ("POST", re.compile(rf"/api/board/session/{_B}/say"), "say"),
-    ("POST", re.compile(rf"/api/board/session/{_B}/tool/(point|suggest|scratch|draw|note|needs_you)"), "tool"),
+    ("POST", re.compile(rf"/api/board/session/{_B}/tool/(point|suggest|scratch|act|note|needs_you)"), "tool"),
     ("GET", re.compile(r"/api/board/dispatch"), "cards"),
     ("POST", re.compile(r"/api/board/dispatch"), "send"),
     ("GET", re.compile(rf"/api/board/dispatch/{_F}/diff"), "diff"),

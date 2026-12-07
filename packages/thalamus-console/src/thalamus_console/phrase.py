@@ -58,7 +58,7 @@ MODEL = "haiku"
 ENV = "THALAMUS_CONSOLE_PHRASES"
 
 # Code in a phrase: a backtick, a snake_case name, a call, a dotted or file name, a
-# flag, a camelCase name. sensorium's plain.py check for a finding's headline.
+# flag, a camelCase name: the jobs source's own check for a finding's headline, mirrored.
 _CODE = re.compile(r"`|\b\w*_\w+|\w\(|\b\w+\.[A-Za-z]\w+|(?<!\w)--?[a-z]|\b[a-z]+[A-Z]\w*")
 _ING = re.compile(r"^[A-Za-z]+ing\b")
 

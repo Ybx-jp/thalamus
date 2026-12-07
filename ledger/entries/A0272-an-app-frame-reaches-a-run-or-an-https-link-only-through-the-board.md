@@ -50,6 +50,14 @@ none
 - 2026-12-01T23:40:35-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "httpsUrl" =sha256:e68a1cbd960eb28773a4ea23f82ab056bd14d85f4286d40304c2f8eff69fcf78
   note: httpsUrl moved verbatim from board.js to dispatch.js, which the board loads before board.js and the jobs pages share; routeAppMessage in board.js still calls it, so the assertion is unaffected.
+- 2026-12-07T13:36:09-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  artifact: sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  note: propagated from a moved ground
+
+- 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  note: the section's span picked up the rewritten plain comment above `const SESSION_KIND`, which replaced the per-kind table that followed routeAppMessage; the run and link routing is unchanged
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

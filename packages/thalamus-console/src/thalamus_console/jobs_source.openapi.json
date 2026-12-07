@@ -645,7 +645,7 @@
         "example": {
          "sha": "43ade4c",
          "subject": "Apply a replay-gated change",
-         "body": "Applied-by: sensorium tune",
+         "body": "Applied-by: tune",
          "line": "today 01:13",
          "tag": "by tune",
          "by_tune": true,
@@ -931,7 +931,7 @@
          "$ref": "#/components/schemas/Events"
         },
         "example": {
-         "heading": "Resume library check · Nov 23 22:05 · 4 events",
+         "heading": "Notes check · Nov 23 22:05 · 4 events",
          "events": [
           {
            "seq": 0,
@@ -1462,8 +1462,8 @@
          "period": "W47",
          "foot": "games_weekly",
          "source": {
-          "text": "from chess.com games",
-          "job": "chess-sync"
+          "text": "from the weekly import",
+          "job": "weekly-import"
          }
         }
        }
@@ -1548,19 +1548,19 @@
         "example": {
          "apps": [
           {
-           "id": "chess-positions",
-           "title": "Chess positions",
+           "id": "positions-app",
+           "title": "Positions",
            "grant": {
             "read": [
              "run_id",
              "week",
-             "positions.n",
-             "positions.fen"
+             "cards.n",
+             "cards.prompt"
             ],
             "write": [
              "run_id",
              "n",
-             "move"
+             "answer"
             ]
            }
           }
@@ -1605,29 +1605,22 @@
         "example": {
          "run_id": "947d9612",
          "week": "2026-W48",
-         "positions": [
+         "cards": [
           {
            "n": 1,
-           "fen": "8/8/8/8/8/8/6k1/4K2R w K - 0 1",
-           "colour": "white",
-           "move_number": 32,
-           "phase": "endgame",
-           "game_move": "Re1",
-           "engine_move": "Kh6",
-           "engine_line": [
-            "Kh6",
-            "Rf7"
-           ],
-           "ep_lost": 0.81,
-           "clock_s": 3.1
+           "prompt": "Which of the three totals is largest?",
+           "choices": [
+            "a",
+            "b",
+            "c"
+           ]
           }
          ],
          "tries": [
           {
            "n": 1,
-           "move": "Kh6",
-           "found": true,
-           "ep_lost": 0.0,
+           "answer": "b",
+           "correct": true,
            "seconds": 18
           }
          ]
@@ -1692,29 +1685,22 @@
          "data": {
           "run_id": "947d9612",
           "week": "2026-W48",
-          "positions": [
+          "cards": [
            {
             "n": 1,
-            "fen": "8/8/8/8/8/8/6k1/4K2R w K - 0 1",
-            "colour": "white",
-            "move_number": 32,
-            "phase": "endgame",
-            "game_move": "Re1",
-            "engine_move": "Kh6",
-            "engine_line": [
-             "Kh6",
-             "Rf7"
-            ],
-            "ep_lost": 0.81,
-            "clock_s": 3.1
+            "prompt": "Which of the three totals is largest?",
+            "choices": [
+             "a",
+             "b",
+             "c"
+            ]
            }
           ],
           "tries": [
            {
             "n": 1,
-            "move": "Kh6",
-            "found": true,
-            "ep_lost": 0.0,
+            "answer": "b",
+            "correct": true,
             "seconds": 18
            }
           ]
@@ -1749,15 +1735,9 @@
        "example": {
         "run_id": "947d9612",
         "n": 1,
-        "move": "Kh6",
-        "uci": "g5h6",
-        "found": true,
-        "ep_lost": 0.0,
-        "engine_move": true,
-        "nodes": 250000,
-        "engine": "Stockfish 18 lite single",
+        "answer": "b",
+        "correct": true,
         "seconds": 18,
-        "engine_ms": 1650,
         "submitted_ms": 1795400000000
        }
       }
@@ -2689,7 +2669,7 @@
          "candidates": [
           {
            "id": "c_3fa09c2d41e8",
-           "job_label": "qe dive",
+           "job_label": "weekly review",
            "headline": "Check each finding against the latest master before reporting it",
            "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
            "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -2704,7 +2684,7 @@
             {
              "kind": "number",
              "text": "Findings you rated precise: 0 of 3",
-             "job_label": "qe dive"
+             "job_label": "weekly review"
             }
            ],
            "edit": {
@@ -2731,7 +2711,7 @@
            "status": "testing",
            "shipped_by": null,
            "acted": true,
-           "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+           "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
            "auto_apply_note": null,
            "route": "test",
            "held": null,
@@ -2781,7 +2761,7 @@
         },
         "example": {
          "id": "c_3fa09c2d41e8",
-         "job_label": "qe dive",
+         "job_label": "weekly review",
          "headline": "Check each finding against the latest master before reporting it",
          "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
          "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -2796,7 +2776,7 @@
           {
            "kind": "number",
            "text": "Findings you rated precise: 0 of 3",
-           "job_label": "qe dive"
+           "job_label": "weekly review"
           }
          ],
          "edit": {
@@ -2823,7 +2803,7 @@
          "status": "testing",
          "shipped_by": null,
          "acted": true,
-         "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+         "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
          "auto_apply_note": null,
          "route": "test",
          "held": null,
@@ -2899,7 +2879,7 @@
          "ok": true,
          "candidate": {
           "id": "c_3fa09c2d41e8",
-          "job_label": "qe dive",
+          "job_label": "weekly review",
           "headline": "Check each finding against the latest master before reporting it",
           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -2914,7 +2894,7 @@
            {
             "kind": "number",
             "text": "Findings you rated precise: 0 of 3",
-            "job_label": "qe dive"
+            "job_label": "weekly review"
            }
           ],
           "edit": {
@@ -2941,7 +2921,7 @@
           "status": "shipped",
           "shipped_by": "you",
           "acted": true,
-          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
           "auto_apply_note": null,
           "route": "test",
           "held": null,
@@ -3038,7 +3018,7 @@
          "ok": true,
          "candidate": {
           "id": "c_3fa09c2d41e8",
-          "job_label": "qe dive",
+          "job_label": "weekly review",
           "headline": "Check each finding against the latest master before reporting it",
           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -3053,7 +3033,7 @@
            {
             "kind": "number",
             "text": "Findings you rated precise: 0 of 3",
-            "job_label": "qe dive"
+            "job_label": "weekly review"
            }
           ],
           "edit": {
@@ -3080,7 +3060,7 @@
           "status": "dropped",
           "shipped_by": null,
           "acted": true,
-          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
           "auto_apply_note": null,
           "route": "test",
           "held": null,
@@ -3177,7 +3157,7 @@
          "ok": true,
          "candidate": {
           "id": "c_3fa09c2d41e8",
-          "job_label": "qe dive",
+          "job_label": "weekly review",
           "headline": "Check each finding against the latest master before reporting it",
           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -3192,7 +3172,7 @@
            {
             "kind": "number",
             "text": "Findings you rated precise: 0 of 3",
-            "job_label": "qe dive"
+            "job_label": "weekly review"
            }
           ],
           "edit": {
@@ -3219,7 +3199,7 @@
           "status": "undone",
           "shipped_by": null,
           "acted": true,
-          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
           "auto_apply_note": null,
           "route": "test",
           "held": null,
@@ -3316,7 +3296,7 @@
          "ok": true,
          "candidate": {
           "id": "c_3fa09c2d41e8",
-          "job_label": "qe dive",
+          "job_label": "weekly review",
           "headline": "Check each finding against the latest master before reporting it",
           "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
           "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -3331,7 +3311,7 @@
            {
             "kind": "number",
             "text": "Findings you rated precise: 0 of 3",
-            "job_label": "qe dive"
+            "job_label": "weekly review"
            }
           ],
           "edit": {
@@ -3358,7 +3338,7 @@
           "status": "shipped",
           "shipped_by": "itself",
           "acted": true,
-          "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+          "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
           "auto_apply_note": null,
           "route": "test",
           "held": null,
@@ -3442,7 +3422,7 @@
          "finding": {
           "id": "f7",
           "kind": "finding",
-          "meta": "Career discovery · role that fits · supported · found Thu 22:18",
+          "meta": "Weekly digest · item that fits · supported · found Thu 22:18",
           "headline": "Eval-engineering roles mostly ask for 1 to 5 years of software and testing, not ML research",
           "why": "The job checked whether roles that test AI agents want ML research years.",
           "code": {
@@ -3486,7 +3466,7 @@
              "style": "list",
              "items": [
               {
-               "text": "“3+ years of industry experience in ML engineering”",
+               "text": "“at least three years of the stated practice”",
                "source": "Scale AI · AI Research Engineer",
                "url": "https://example.com/scale"
               }
@@ -3589,13 +3569,7 @@
       "required": true,
       "schema": {
        "type": "string",
-       "enum": [
-        "journal-entry",
-        "qe-finding",
-        "chess-game",
-        "job-branch"
-       ],
-       "pattern": "^[a-z-]{1,20}$"
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
       }
      },
      {
@@ -3642,6 +3616,12 @@
           "repo": "Ybx-jp/thalamus"
          },
          "seed": "Issue #7 ...",
+         "brief": "Fix work: you are in a git worktree on a branch made for this finding. Never push and never merge.",
+         "kickoff": "Begin the board item in your context.",
+         "tools": [
+          "note",
+          "needs_you"
+         ],
          "fix": {
           "case": "references_outside_repo",
           "check": [
@@ -3692,6 +3672,124 @@
      }
     },
     "x-side-effect": false
+   }
+  },
+  "/board/items/{kind}/{id}/act": {
+   "post": {
+    "operationId": "actOnBoardItem",
+    "summary": "Check one board_act call against the item and answer what the session reads",
+    "x-side-effect": false,
+    "description": "A session started for the item asked its app to do one of the item's `actions`. The source checks `args` against the item and answers `result`, the line the model reads, and `event` when the app should see it: the console appends it to the session's channel and the board page relays it to the app's frame as `session/act` {action, payload: event}. A 400 carries the sentence the model reads as the refusal, and nothing is appended.",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "binding": {
+          "type": "string",
+          "pattern": "^bs-[0-9a-f]{12}$"
+         },
+         "action": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+         },
+         "args": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "binding",
+         "action",
+         "args"
+        ]
+       },
+       "example": {
+        "binding": "bs-0123456789ab",
+        "action": "show",
+        "args": {
+         "marks": [
+          "d4"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": false,
+         "properties": {
+          "result": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          "event": {
+           "type": [
+            "object",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "result"
+         ]
+        },
+        "example": {
+         "result": "Shown on his board.",
+         "event": {
+          "marks": [
+           "d4"
+          ]
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
    }
   },
   "/apps/{app}/scratch": {
@@ -3759,8 +3857,8 @@
        "example": {
         "binding": "bs-0123456789ab",
         "entry": "2026-12-01-0123456789abcdef",
-        "title": "Median base pay for three families, W47 to W49",
-        "rests_on": "Pay is listed on 26 of 64 boards.",
+        "title": "Weekly totals for three groups, W47 to W49",
+        "rests_on": "Totals are listed on 26 of 64 rows.",
         "files": {
          "index.html": "<!doctype html>..."
         },
@@ -3928,23 +4026,23 @@
          "needs_you": 1,
          "repos": [
           {
-           "id": "resume-workbench",
-           "name": "resume-workbench",
-           "path": "/home/op/Documents/resume-workbench",
+           "id": "notes-repo",
+           "name": "notes-repo",
+           "path": "/home/op/code/notes-repo",
            "branches": [
             {
-             "id": "resume-workbench--career-library-refine",
-             "branch": "jobs/career-library-refine",
+             "id": "notes-repo--notes-refine",
+             "branch": "jobs/notes-refine",
              "repo": {
-              "id": "resume-workbench",
-              "name": "resume-workbench",
-              "path": "/home/op/Documents/resume-workbench"
+              "id": "notes-repo",
+              "name": "notes-repo",
+              "path": "/home/op/code/notes-repo"
              },
-             "job": "career-library-refine",
-             "owner": "career-evidence",
+             "job": "notes-refine",
+             "owner": "notes",
              "state": "conflict",
              "files": [
-              "experience-library.md"
+              "notes.md"
              ],
              "reason": null,
              "ahead": 3,
@@ -3961,12 +4059,16 @@
              },
              "reported_by": {
               "run": "4b1d7c0a9e22",
-              "job": "career-library-refine",
+              "job": "notes-refine",
               "started_ms": 1796073000000,
               "sha": "a91e0d2"
              },
              "next_try_ms": 1796774400000,
-             "tuned": []
+             "tuned": [],
+             "feature": {
+              "name": "Notes edits",
+              "plural": true
+             }
             }
            ],
            "total": 4,
@@ -4020,18 +4122,18 @@
          "$ref": "#/components/schemas/LandingBranch"
         },
         "example": {
-         "id": "resume-workbench--career-library-refine",
-         "branch": "jobs/career-library-refine",
+         "id": "notes-repo--notes-refine",
+         "branch": "jobs/notes-refine",
          "repo": {
-          "id": "resume-workbench",
-          "name": "resume-workbench",
-          "path": "/home/op/Documents/resume-workbench"
+          "id": "notes-repo",
+          "name": "notes-repo",
+          "path": "/home/op/code/notes-repo"
          },
-         "job": "career-library-refine",
-         "owner": "career-evidence",
+         "job": "notes-refine",
+         "owner": "notes",
          "state": "conflict",
          "files": [
-          "experience-library.md"
+          "notes.md"
          ],
          "reason": null,
          "ahead": 3,
@@ -4048,12 +4150,16 @@
          },
          "reported_by": {
           "run": "4b1d7c0a9e22",
-          "job": "career-library-refine",
+          "job": "notes-refine",
           "started_ms": 1796073000000,
           "sha": "a91e0d2"
          },
          "next_try_ms": 1796774400000,
-         "tuned": []
+         "tuned": [],
+         "feature": {
+          "name": "Notes edits",
+          "plural": true
+         }
         }
        }
       }
@@ -4128,27 +4234,27 @@
         "example": {
          "ok": false,
          "merge": {
-          "branch": "jobs/career-library-refine",
+          "branch": "jobs/notes-refine",
           "state": "conflict",
           "files": [
-           "experience-library.md"
+           "notes.md"
           ],
           "reason": null,
           "sha": "0c4ad11"
          },
          "landing": {
-          "id": "resume-workbench--career-library-refine",
-          "branch": "jobs/career-library-refine",
+          "id": "notes-repo--notes-refine",
+          "branch": "jobs/notes-refine",
           "repo": {
-           "id": "resume-workbench",
-           "name": "resume-workbench",
-           "path": "/home/op/Documents/resume-workbench"
+           "id": "notes-repo",
+           "name": "notes-repo",
+           "path": "/home/op/code/notes-repo"
           },
-          "job": "career-library-refine",
-          "owner": "career-evidence",
+          "job": "notes-refine",
+          "owner": "notes",
           "state": "conflict",
           "files": [
-           "experience-library.md"
+           "notes.md"
           ],
           "reason": null,
           "ahead": 3,
@@ -4165,12 +4271,16 @@
           },
           "reported_by": {
            "run": "4b1d7c0a9e22",
-           "job": "career-library-refine",
+           "job": "notes-refine",
            "started_ms": 1796073000000,
            "sha": "a91e0d2"
           },
           "next_try_ms": 1796774400000,
-          "tuned": []
+          "tuned": [],
+          "feature": {
+           "name": "Notes edits",
+           "plural": true
+          }
          }
         }
        }
@@ -4262,7 +4372,7 @@
         },
         "example": {
          "ok": false,
-         "refused": "a later change touches the same lines in experience-library.md",
+         "refused": "a later change touches the same lines in notes.md",
          "commits": 3
         }
        }
@@ -4355,11 +4465,11 @@
          ]
         },
         "example": {
-         "worktree": "/home/op/.local/state/sensorium/landing/resume-workbench--career-library-refine",
-         "branch": "resolve/resume-workbench--career-library-refine",
+         "worktree": "/home/op/.local/state/jobs/landing/notes-repo--notes-refine",
+         "branch": "resolve/notes-repo--notes-refine",
          "expect_tip": "a91e0d2f",
          "main": "0c4ad11e",
-         "repo": "/home/op/Documents/resume-workbench",
+         "repo": "/home/op/code/notes-repo",
          "reused": false
         }
        }
@@ -4472,7 +4582,7 @@
         "example": {
          "ok": true,
          "state": "merged",
-         "branch": "jobs/career-library-refine",
+         "branch": "jobs/notes-refine",
          "accepted": {
           "state": "merged",
           "sha": "ccc1234"
@@ -4594,14 +4704,14 @@
          "$ref": "#/components/schemas/LandingDiff"
         },
         "example": {
-         "id": "resume-workbench--career-library-refine",
-         "branch": "jobs/career-library-refine",
+         "id": "notes-repo--notes-refine",
+         "branch": "jobs/notes-refine",
          "state": "conflict",
          "files": [
           {
-           "path": "experience-library.md",
+           "path": "notes.md",
            "main": {
-            "path": "experience-library.md",
+            "path": "notes.md",
             "added": 1,
             "removed": 1,
             "truncated": false,
@@ -4612,19 +4722,19 @@
              },
              {
               "op": "+",
-              "text": "- Python, Rust"
+              "text": "- first, second"
              }
             ]
            },
            "branch": {
-            "path": "experience-library.md",
+            "path": "notes.md",
             "added": 1,
             "removed": 0,
             "truncated": false,
             "lines": [
              {
               "op": "+",
-              "text": "### P5-D. Memory served to scheduled runs"
+              "text": "### A new section"
              }
             ]
            }
@@ -6350,7 +6460,7 @@
      {
       "id": "f7",
       "kind": "finding",
-      "meta": "Career discovery · role that fits · supported · found Thu 22:18",
+      "meta": "Weekly digest · item that fits · supported · found Thu 22:18",
       "headline": "Eval-engineering roles mostly ask for 1 to 5 years of software and testing, not ML research",
       "why": "The job checked whether roles that test AI agents want ML research years.",
       "code": {
@@ -6394,7 +6504,7 @@
          "style": "list",
          "items": [
           {
-           "text": "“3+ years of industry experience in ML engineering”",
+           "text": "“at least three years of the stated practice”",
            "source": "Scale AI · AI Research Engineer",
            "url": "https://example.com/scale"
           }
@@ -6756,7 +6866,7 @@
       "anyOf": [
        {
         "type": "string",
-        "description": "\"Resume library check · Nov 23 22:05 · 27 events\" on the first page, or null."
+        "description": "\"Notes check · Nov 23 22:05 · 27 events\" on the first page, or null."
        },
        {
         "type": "null"
@@ -6771,7 +6881,7 @@
     ],
     "examples": [
      {
-      "heading": "Resume library check · Nov 23 22:05 · 4 events",
+      "heading": "Notes check · Nov 23 22:05 · 4 events",
       "events": [
        {
         "seq": 0,
@@ -7036,7 +7146,7 @@
      {
       "sha": "43ade4c",
       "subject": "Apply a replay-gated change",
-      "body": "Applied-by: sensorium tune",
+      "body": "Applied-by: tune",
       "line": "today 01:13",
       "tag": "by tune",
       "by_tune": true,
@@ -8518,14 +8628,15 @@
       "period": "W47",
       "foot": "games_weekly",
       "source": {
-       "text": "from chess.com games",
-       "job": "chess-sync"
+       "text": "from the weekly import",
+       "job": "weekly-import"
       }
      }
     ]
    },
    "AppTile": {
     "type": "object",
+    "description": "An app widget's tile facts: the board draws its title and footer around the app's own frame.",
     "additionalProperties": false,
     "properties": {
      "title": {
@@ -8570,16 +8681,6 @@
        {
         "type": "string",
         "description": "Display text the source composed for this place. Printed as text."
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "fen": {
-      "anyOf": [
-       {
-        "type": "string"
        },
        {
         "type": "null"
@@ -8659,11 +8760,7 @@
            "type": "array",
            "items": {
             "type": "string",
-            "enum": [
-             "journal-entry",
-             "qe-finding",
-             "chess-game"
-            ]
+            "pattern": "^[a-z][a-z0-9-]{0,40}$"
            },
            "description": "The item kinds this app may start or watch a Claude session for (apps.toml `sessions`). Absent means none."
           }
@@ -8689,382 +8786,35 @@
      {
       "apps": [
        {
-        "id": "chess-positions",
-        "title": "Chess positions",
+        "id": "positions-app",
+        "title": "Positions",
         "grant": {
          "read": [
           "run_id",
           "week",
-          "positions.n",
-          "positions.fen"
+          "cards.n",
+          "cards.prompt"
          ],
          "write": [
           "run_id",
           "n",
-          "move"
+          "answer"
          ]
         }
        }
       ]
-     }
-    ]
-   },
-   "ChessData": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-     "run_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "week": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "positions": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "n": {
-         "type": "integer",
-         "minimum": 1
-        },
-        "fen": {
-         "type": "string"
-        },
-        "colour": {
-         "type": "string",
-         "enum": [
-          "white",
-          "black"
-         ]
-        },
-        "move_number": {
-         "type": "integer",
-         "minimum": 1
-        },
-        "phase": {
-         "type": "string",
-         "enum": [
-          "opening",
-          "middlegame",
-          "endgame"
-         ]
-        },
-        "game_move": {
-         "type": "string"
-        },
-        "engine_move": {
-         "type": "string"
-        },
-        "engine_line": {
-         "type": "array",
-         "items": {
-          "type": "string"
-         }
-        },
-        "ep_lost": {
-         "type": "number",
-         "minimum": 0
-        },
-        "clock_s": {
-         "anyOf": [
-          {
-           "type": "number",
-           "minimum": 0
-          },
-          {
-           "type": "null"
-          }
-         ]
-        }
-       },
-       "required": [
-        "n",
-        "fen",
-        "colour",
-        "move_number",
-        "phase",
-        "game_move",
-        "engine_move",
-        "engine_line",
-        "ep_lost",
-        "clock_s"
-       ]
-      }
-     },
-     "tries": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "n": {
-         "type": "integer",
-         "minimum": 1
-        },
-        "move": {
-         "type": "string"
-        },
-        "found": {
-         "anyOf": [
-          {
-           "type": "boolean"
-          },
-          {
-           "type": "null"
-          }
-         ]
-        },
-        "ep_lost": {
-         "anyOf": [
-          {
-           "type": "number",
-           "minimum": 0
-          },
-          {
-           "type": "null"
-          }
-         ]
-        },
-        "seconds": {
-         "type": "number",
-         "minimum": 0
-        }
-       },
-       "required": [
-        "n",
-        "move",
-        "found",
-        "ep_lost",
-        "seconds"
-       ],
-       "description": "A first try. found and ep_lost are null until the engine has scored it."
-      }
-     }
-    },
-    "required": [
-     "run_id",
-     "week",
-     "positions",
-     "tries"
-    ],
-    "description": "The chess-positions app's read grant, field for field. Opponent names, PGN, comments and chat have no field.",
-    "examples": [
-     {
-      "run_id": "947d9612",
-      "week": "2026-W48",
-      "positions": [
-       {
-        "n": 1,
-        "fen": "8/8/8/8/8/8/6k1/4K2R w K - 0 1",
-        "colour": "white",
-        "move_number": 32,
-        "phase": "endgame",
-        "game_move": "Re1",
-        "engine_move": "Kh6",
-        "engine_line": [
-         "Kh6",
-         "Rf7"
-        ],
-        "ep_lost": 0.81,
-        "clock_s": 3.1
-       }
-      ],
-      "tries": [
-       {
-        "n": 1,
-        "move": "Kh6",
-        "found": true,
-        "ep_lost": 0.0,
-        "seconds": 18
-       }
-      ]
-     }
-    ]
-   },
-   "ChessTry": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-     "run_id": {
-      "type": "string"
-     },
-     "n": {
-      "type": "integer",
-      "minimum": 1
-     },
-     "move": {
-      "type": "string",
-      "description": "SAN; rendered as text."
-     },
-     "uci": {
-      "type": "string",
-      "pattern": "^[a-h][1-8][a-h][1-8][qrbn]?$"
-     },
-     "found": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Must equal ep_lost <= 0.05; null until scored."
-     },
-     "ep_lost": {
-      "anyOf": [
-       {
-        "type": "number",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "engine_move": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "The try was exactly the engine move; null until scored."
-     },
-     "nodes": {
-      "anyOf": [
-       {
-        "type": "integer",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "engine": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 64
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "seconds": {
-      "anyOf": [
-       {
-        "type": "number",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "engine_ms": {
-      "anyOf": [
-       {
-        "type": "number",
-        "minimum": 0
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "submitted_ms": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "required": [
-     "run_id",
-     "n",
-     "move",
-     "uci",
-     "found",
-     "ep_lost",
-     "engine_move",
-     "nodes",
-     "engine",
-     "seconds",
-     "engine_ms",
-     "submitted_ms"
-    ],
-    "description": "The chess-positions app's write grant, one row per first try. Submit writes the row at once with the verdict fields null, which locks the position; a later write with the same uci and a verdict scores it. A row that has a verdict is never scored again (409). seconds and submitted_ms are required on the first write and may be null on the scoring write, where the stored values stand.",
-    "examples": [
-     {
-      "run_id": "947d9612",
-      "n": 1,
-      "move": "Kh6",
-      "uci": "g5h6",
-      "found": true,
-      "ep_lost": 0.0,
-      "engine_move": true,
-      "nodes": 250000,
-      "engine": "Stockfish 18 lite single",
-      "seconds": 18,
-      "engine_ms": 1650,
-      "submitted_ms": 1795400000000
-     },
-     {
-      "run_id": "947d9612",
-      "n": 2,
-      "move": "Nxc1",
-      "uci": "e2c1",
-      "found": null,
-      "ep_lost": null,
-      "engine_move": null,
-      "nodes": null,
-      "engine": null,
-      "seconds": 41,
-      "engine_ms": null,
-      "submitted_ms": 1795400000000
      }
     ]
    },
    "AppData": {
-    "oneOf": [
-     {
-      "$ref": "#/components/schemas/ChessData"
-     }
-    ],
-    "description": "Per app: only the fields its grant reads."
+    "type": "object",
+    "description": "Per app: the fields its grant reads. Their shape is the app's own.",
+    "x-app-owned": true
    },
    "AppRow": {
-    "oneOf": [
-     {
-      "$ref": "#/components/schemas/ChessTry"
-     }
-    ],
-    "description": "Per app: only the fields its grant writes."
+    "type": "object",
+    "description": "One row the app writes under its grant. Its shape is the app's own.",
+    "x-app-owned": true
    },
    "Ok": {
     "type": "object",
@@ -9117,7 +8867,7 @@
    "EvalSource": {
     "type": "object",
     "additionalProperties": false,
-    "description": "A widget's view-mode footer: where its numbers come from, in words (\"from chess.com games\"), and the job its link opens, or null. The edit-mode footer is `foot`, which keeps the table and column names.",
+    "description": "A widget's view-mode footer: where its numbers come from, in words (\"from the weekly import\"), and the job its link opens, or null. The edit-mode footer is `foot`, which keeps the table and column names.",
     "properties": {
      "text": {
       "type": "string",
@@ -9948,8 +9698,8 @@
      {
       "pair": {
        "id": "p_7f3a09c2d41e8b65",
-       "job": "qe-dive",
-       "job_label": "qe dive",
+       "job": "weekly-review",
+       "job_label": "weekly review",
        "input": "master at 4d6103b",
        "runs": [
         {
@@ -10370,7 +10120,7 @@
     "examples": [
      {
       "id": "c_3fa09c2d41e8",
-      "job_label": "qe dive",
+      "job_label": "weekly review",
       "headline": "Check each finding against the latest master before reporting it",
       "what": "The dive fetches origin/master first and drops any failure master no longer shows.",
       "why": "Three of the last eight qe findings were already fixed on master by the time you read them.",
@@ -10385,7 +10135,7 @@
        {
         "kind": "number",
         "text": "Findings you rated precise: 0 of 3",
-        "job_label": "qe dive"
+        "job_label": "weekly review"
        }
       ],
       "edit": {
@@ -10412,7 +10162,7 @@
       "status": "testing",
       "shipped_by": null,
       "acted": true,
-      "meta": "qe dive · a prompt edit the qe retro proposed on Nov 23",
+      "meta": "weekly review · a prompt edit the weekly retro proposed on Nov 23",
       "auto_apply_note": null,
       "route": "test",
       "held": null,
@@ -10424,7 +10174,7 @@
    "BoardItem": {
     "type": "object",
     "additionalProperties": false,
-    "description": "One item the board can start a Claude session for. The seed is the item as data; the console wraps it in its own fixed header. `fix` belongs to a qe finding and `plan` to a job branch.",
+    "description": "One item the board can start a Claude session for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list. `fix` and `plan` are read by dispatch.",
     "properties": {
      "item": {
       "type": "object",
@@ -10432,12 +10182,7 @@
       "properties": {
        "kind": {
         "type": "string",
-        "enum": [
-         "journal-entry",
-         "qe-finding",
-         "chess-game",
-         "job-branch"
-        ]
+        "pattern": "^[a-z][a-z0-9-]{0,40}$"
        },
        "id": {
         "type": "string",
@@ -10486,10 +10231,59 @@
      },
      "app": {
       "type": "string",
-      "description": "The app that serves the item, for a journal entry's scratch views."
+      "description": "The app that serves the item: the app `scratch` views go to and `act` events reach."
      },
      "seed": {
       "type": "string"
+     },
+     "brief": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "The session's standing instructions for this kind of item, written by the source. The console puts it after its own header and before the item."
+     },
+     "kickoff": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "The first message typed to the session once it starts; the feed does not show it. Absent: none."
+     },
+     "tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+       "type": "string",
+       "enum": [
+        "point",
+        "suggest",
+        "scratch",
+        "act",
+        "note",
+        "needs_you"
+       ]
+      },
+      "description": "Which of the console's board tools the session is offered. Absent: none. `act` is added when `actions` is not empty."
+     },
+     "actions": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "name": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+        },
+        "about": {
+         "type": "string",
+         "maxLength": 600
+        }
+       },
+       "required": [
+        "name",
+        "about"
+       ]
+      },
+      "description": "What `board_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST board/items/{kind}/{id}/act`)."
      },
      "declared": {
       "type": "object",
@@ -10940,6 +10734,28 @@
      "commits": {
       "type": "integer",
       "description": "On such a branch: how many commits went in."
+     },
+     "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a heading calls the branch's commits, from the job's landing block: a feature name, never the branch. `of` follows the jobs a tune or A/B branch changes (`tuned`). Absent: the job's name.",
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "plural": {
+        "type": "boolean"
+       },
+       "of": {
+        "type": "string",
+        "maxLength": 80
+       }
+      },
+      "required": [
+       "name",
+       "plural"
+      ]
      }
     },
     "required": [
@@ -10967,18 +10783,18 @@
     "description": "One job branch as the refs say it stands now.",
     "examples": [
      {
-      "id": "resume-workbench--career-library-refine",
-      "branch": "jobs/career-library-refine",
+      "id": "notes-repo--notes-refine",
+      "branch": "jobs/notes-refine",
       "repo": {
-       "id": "resume-workbench",
-       "name": "resume-workbench",
-       "path": "/home/op/Documents/resume-workbench"
+       "id": "notes-repo",
+       "name": "notes-repo",
+       "path": "/home/op/code/notes-repo"
       },
-      "job": "career-library-refine",
-      "owner": "career-evidence",
+      "job": "notes-refine",
+      "owner": "notes",
       "state": "conflict",
       "files": [
-       "experience-library.md"
+       "notes.md"
       ],
       "reason": null,
       "ahead": 3,
@@ -10995,12 +10811,16 @@
       },
       "reported_by": {
        "run": "4b1d7c0a9e22",
-       "job": "career-library-refine",
+       "job": "notes-refine",
        "started_ms": 1796073000000,
        "sha": "a91e0d2"
       },
       "next_try_ms": 1796774400000,
-      "tuned": []
+      "tuned": [],
+      "feature": {
+       "name": "Notes edits",
+       "plural": true
+      }
      }
     ]
    },
@@ -11069,23 +10889,23 @@
       "needs_you": 1,
       "repos": [
        {
-        "id": "resume-workbench",
-        "name": "resume-workbench",
-        "path": "/home/op/Documents/resume-workbench",
+        "id": "notes-repo",
+        "name": "notes-repo",
+        "path": "/home/op/code/notes-repo",
         "branches": [
          {
-          "id": "resume-workbench--career-library-refine",
-          "branch": "jobs/career-library-refine",
+          "id": "notes-repo--notes-refine",
+          "branch": "jobs/notes-refine",
           "repo": {
-           "id": "resume-workbench",
-           "name": "resume-workbench",
-           "path": "/home/op/Documents/resume-workbench"
+           "id": "notes-repo",
+           "name": "notes-repo",
+           "path": "/home/op/code/notes-repo"
           },
-          "job": "career-library-refine",
-          "owner": "career-evidence",
+          "job": "notes-refine",
+          "owner": "notes",
           "state": "conflict",
           "files": [
-           "experience-library.md"
+           "notes.md"
           ],
           "reason": null,
           "ahead": 3,
@@ -11102,12 +10922,16 @@
           },
           "reported_by": {
            "run": "4b1d7c0a9e22",
-           "job": "career-library-refine",
+           "job": "notes-refine",
            "started_ms": 1796073000000,
            "sha": "a91e0d2"
           },
           "next_try_ms": 1796774400000,
-          "tuned": []
+          "tuned": [],
+          "feature": {
+           "name": "Notes edits",
+           "plural": true
+          }
          }
         ],
         "total": 4,
@@ -11228,6 +11052,28 @@
        "$ref": "#/components/schemas/LandingBranch"
       },
       "description": "Every other unmerged branch in the repository."
+     },
+     "feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a heading calls the branch's commits, from the job's landing block: a feature name, never the branch. `of` follows the jobs a tune or A/B branch changes (`tuned`). Absent: the job's name.",
+      "properties": {
+       "name": {
+        "type": "string",
+        "maxLength": 80
+       },
+       "plural": {
+        "type": "boolean"
+       },
+       "of": {
+        "type": "string",
+        "maxLength": 80
+       }
+      },
+      "required": [
+       "name",
+       "plural"
+      ]
      }
     },
     "required": [
@@ -11246,23 +11092,27 @@
     "description": "Where a run's commits went, now: its record joined to the refs. Null for a run that landed nothing.",
     "examples": [
      {
-      "id": "resume-workbench--career-library-refine",
-      "branch": "jobs/career-library-refine",
+      "id": "notes-repo--notes-refine",
+      "branch": "jobs/notes-refine",
       "repo": {
-       "id": "resume-workbench",
-       "name": "resume-workbench",
-       "path": "/home/op/Documents/resume-workbench"
+       "id": "notes-repo",
+       "name": "notes-repo",
+       "path": "/home/op/code/notes-repo"
       },
       "sha": "a91e0d2",
       "landed": true,
       "on_main": false,
       "state": "conflict",
       "files": [
-       "experience-library.md"
+       "notes.md"
       ],
       "reason": null,
       "recorded": "waiting",
-      "others": []
+      "others": [],
+      "feature": {
+       "name": "Notes edits",
+       "plural": true
+      }
      }
     ]
    },
@@ -11326,14 +11176,14 @@
     ],
     "examples": [
      {
-      "id": "resume-workbench--career-library-refine",
-      "branch": "jobs/career-library-refine",
+      "id": "notes-repo--notes-refine",
+      "branch": "jobs/notes-refine",
       "state": "conflict",
       "files": [
        {
-        "path": "experience-library.md",
+        "path": "notes.md",
         "main": {
-         "path": "experience-library.md",
+         "path": "notes.md",
          "added": 1,
          "removed": 1,
          "truncated": false,
@@ -11344,19 +11194,19 @@
           },
           {
            "op": "+",
-           "text": "- Python, Rust"
+           "text": "- first, second"
           }
          ]
         },
         "branch": {
-         "path": "experience-library.md",
+         "path": "notes.md",
          "added": 1,
          "removed": 0,
          "truncated": false,
          "lines": [
           {
            "op": "+",
-           "text": "### P5-D. Memory served to scheduled runs"
+           "text": "### A new section"
           }
          ]
         }

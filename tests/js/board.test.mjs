@@ -22,14 +22,14 @@ const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normaliz
   "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
-  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "fenShape", "drawCommands",
+  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "actCommands",
   "foundModel", "foundOrder"];
 // The dispatch card's pure parts live in dispatch.js, shared with the jobs pages.
 const DISPATCH_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "dispatchModel", "dispatchMoving"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
 const dispatch = fs.readFileSync(path.join(STATIC, "dispatch.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
-  extractRegion("const SESSION_ITEMS", "\n\n/**", src), extractRegion("const DRAW_SQUARE", "\n\n/**", src),
+  extractRegion("const SESSION_KIND", "\n\n/**", src), extractRegion("const ACT_NAME", "\n\n/**", src),
   ...NAMES.map((n) => extractFunction(n, src)), ...DISPATCH_NAMES.map((n) => extractFunction(n, dispatch)),
   extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...DISPATCH_NAMES]);
 
@@ -425,11 +425,12 @@ suite("board — a board item's session (the board-and-Claude contract, 4.2)");
   check("a selector, a value or code in the context is dropped", ask({ context: { mark: "#chart > circle", view: "x();" } }).context === null
     && ask({ context: "by-month" }).context === null);
   check("an item id that could carry a path is dropped", ask({ item: { kind: "journal-entry", id: "../2026-12-01-0123456789abcdef" } }) === null
-    && ask({ item: { kind: "journal-entry", id: "2026-12-01-agent-share" } }) === null);
-  check("an item kind the board does not know is dropped", ask({ item: { kind: "shell", id: E } }) === null
-    && ask({ item: { kind: "toString", id: E } }) === null && ask({ item: null }) === null);
-  check("a qe finding's id is 12 hex", F.sessionItem({ kind: "qe-finding", id: "0a1b2c3d4e5f" }) !== null
-    && F.sessionItem({ kind: "qe-finding", id: "0a1b2c3d4e5f0" }) === null);
+    && ask({ item: { kind: "journal-entry", id: "2026-12-01/agent-share" } }) === null);
+  check("an item kind without a kind's shape is dropped", ask({ item: { kind: "Shell", id: E } }) === null
+    && ask({ item: { kind: "toString", id: E } }) === null && ask({ item: { kind: "a/b", id: E } }) === null
+    && ask({ item: null }) === null);
+  check("any kind and id of the shape pass; which exist is the source's", F.sessionItem({ kind: "any-kind", id: "0a1b_2c-3d" }) !== null
+    && F.sessionItem({ kind: "any-kind", id: "x".repeat(65) }) === null && F.sessionItem({ kind: "any-kind", id: "a.b" }) === null);
   const apps = [{ id: "career-journal", grant: { sessions: ["journal-entry"] } }, { id: "chess-positions", grant: { read: ["x"] } }];
   check("an app holds a session grant only for the kinds it names", F.sessionGranted(apps, "career-journal", "journal-entry")
     && !F.sessionGranted(apps, "career-journal", "qe-finding") && !F.sessionGranted(apps, "chess-positions", "journal-entry")
@@ -457,36 +458,19 @@ suite("board — a board item's session (the board-and-Claude contract, 4.2)");
     && F.consoleLink("a&b") === "./?session=a%26b");
 }
 
-suite("board — a chess game's session and the coach's board commands");
+suite("board — an app action relayed from the session");
 {
-  const G = "0f8c1a2e-5b7d-4c3e-9a1f-2d6b8e4a7c90";
-  check("a game's id is a uuid, then an optional _ply", F.sessionItem({ kind: "chess-game", id: G }) !== null
-    && F.sessionItem({ kind: "chess-game", id: G + "_23" }) !== null && F.sessionItem({ kind: "chess-game", id: G + "_0" }) !== null);
-  check("an id that could carry a path, a bad ply or an upper-case uuid is dropped",
-    ["../" + G, G + "_", G + "_023", G + "_1000", G + "_-1", G + "/x", G.toUpperCase(), G + "_2_3", "12345678"]
-      .every((id) => F.sessionItem({ kind: "chess-game", id }) === null));
-  const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-  check("a FEN is accepted by shape", F.fenShape(START) && F.fenShape("4k3/8/8/8/8/8/8/4K3 b - e3 0 40"));
-  check("a malformed FEN is refused", !F.fenShape("") && !F.fenShape(START.replace("w", "x")) && !F.fenShape("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP w KQkq - 0 1")
-    && !F.fenShape(START.replace("RNBQKBNR", "RNBQKBN")) && !F.fenShape(START.replace("RNBQKBNR", "RNBKKBNR")) && !F.fenShape(START.replace("KQkq", "QK"))
-    && !F.fenShape(START + " x") && !F.fenShape(START.replace("pppppppp", "p3p3p")) && !F.fenShape(null) && !F.fenShape("x".repeat(101)));
   const seen = new Set();
-  const cmds = F.drawCommands([
-    { id: "c1", role: "draw", by: "coach", clear: "all", position: { ply: 23 }, play: ["e2e4", "e7e5"],
-      arrows: [{ from: "e2", to: "e4", role: "idea" }], squares: [{ square: "d5", role: "bad" }] },
-    { id: "c2", role: "point", mark: "x" }, { id: "c3", role: "draw", by: "coach", position: { fen: START } },
-    { id: "c4", role: "draw", by: "coach", play: ["e2e2"], arrows: [{ from: "z9", to: "e4", role: "good" }], clear: "everything" },
-    { id: "c5", role: "draw", by: "coach", position: { ply: 1000 }, arrows: [{ from: "a1", to: "a2", role: "<b>" }] },
-    { id: "c1", role: "draw", by: "coach", clear: "arrows" }], seen);
-  check("a draw is relayed once, as coach commands, with the fields it holds",
-    JSON.stringify(cmds) === JSON.stringify([
-      { by: "coach", clear: "all", position: { ply: 23 }, play: ["e2e4", "e7e5"], arrows: [{ from: "e2", to: "e4", role: "idea" }],
-        squares: [{ square: "d5", role: "bad" }] },
-      { by: "coach", position: { fen: START } }]), JSON.stringify(cmds));
-  check("a draw with nothing valid left is dropped and not relayed again", F.drawCommands([{ id: "c4", role: "draw" }], seen).length === 0);
-  check("a coach move is never unattributed", cmds.every((c) => c.by === "coach"));
-  const many = F.drawCommands([{ id: "m", role: "draw", arrows: Array.from({ length: 30 }, () => ({ from: "a1", to: "h8", role: "good" })) }], new Set());
-  check("marks past 16 are cut", many[0].arrows.length === 16);
+  const acts = F.actCommands([
+    { id: "c1", role: "act", action: "draw", payload: { by: "agent", marks: [1, 2] } },
+    { id: "c2", role: "point", mark: "x" }, { id: "c3", role: "act", action: "Bad Name", payload: {} },
+    { id: "c4", role: "act", action: "show", payload: [1] }, { id: "c5", role: "act", action: "show", payload: null },
+    { id: "c6", role: "act", action: "show", payload: { big: "x".repeat(5000) } },
+    { id: "c1", role: "act", action: "draw", payload: { again: true } }], seen);
+  check("an action is relayed once, its payload whole",
+    JSON.stringify(acts) === JSON.stringify([{ action: "draw", payload: { by: "agent", marks: [1, 2] } }]), JSON.stringify(acts));
+  check("a bad name, a payload that is not an object and one over 4 KB are dropped and not relayed again",
+    F.actCommands([{ id: "c3", role: "act", action: "show", payload: {} }], seen).length === 0);
 }
 
 suite("board — what qe found (S3)");
@@ -530,7 +514,7 @@ suite("board — what qe found (S3)");
   check("only working and merging cards are asked about again", F.dispatchMoving({ state: "working" })
     && F.dispatchMoving({ state: "merging" }) && !F.dispatchMoving({ state: "fix_ready" }) && !F.dispatchMoving({ state: "needs_you" })
     && !F.dispatchMoving(null));
-  const ev = F.evalModel("finding", { widget: "finding-v1", cards: [{ item, title: "t" }, { item: { kind: "qe-finding", id: "nope" } }] });
+  const ev = F.evalModel("finding", { widget: "finding-v1", cards: [{ item, title: "t" }, { item: { kind: "qe-finding", id: "no/pe" } }] });
   check("a findings result keeps the cards it can draw, and its version for edit mode", ev.items.length === 1 && ev.foot === "finding-v1");
   check("a findings result carries the source's \"N more\" as sent, or null",
     F.evalModel("finding", { widget: "finding-v1", cards: [], more: "18 more" }).more === "18 more" && ev.more === null);

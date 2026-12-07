@@ -30,7 +30,7 @@
      its identity across navigations, and frame-src 'self' is what stops a tile from
      handing its registered window to a document of another origin.
      What it does not stop, measured the same way: a tile navigating itself to another
-     path on this origin. A probe that went to ../../chess-positions/files/index.html
+     path on this origin. A probe that went to ../../<app>/files/index.html
      loaded it, stayed sandboxed (self.origin === "null" inside), and was answered with
      the PROBE's granted data, because the host routes by window and not by what the
      window has loaded. An app can therefore run another app's page inside its own
