@@ -175,6 +175,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_overlay_keys",
     "qe.cases.console_browser_media_fold",
     "qe.cases.board_dispatch",
+    "qe.cases.board_dispatch_output_cut",
     "qe.cases.board_surface",
     "qe.cases.landing_surface",
     "qe.cases.landing_console",

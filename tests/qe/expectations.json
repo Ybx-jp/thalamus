@@ -13,6 +13,13 @@
   ],
   "expectations": [
     {
+      "case": "board-dispatch-change-cut-to-4000-characters",
+      "failure_class": "doc-code-drift",
+      "witness_contains": "long: 4000 of 13220 characters; starts 'e 209 of the'",
+      "triaged_at_rev": "fc247e0",
+      "note": "Issue #553. board_dispatch.run keeps only the last 4000 characters of a command's output, and diff() and measure() read git through it, so See the change shows the tail of a long diff and the ownership diff misses early file names. A fix that returns git's output whole makes the long diff match and this entry goes stale."
+    },
+    {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
       "witness_contains": "relativize gave repo_main='repo-main' repo_secondary='repo-secondary' for the same relative path 'notes/plan.md' \u2014 two Artifact identities for one file",
