@@ -157,6 +157,14 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
                                 "body": {"label": "useful"}, "auth": f"Bearer {TOKEN}"}
 
 
+def test_a_tap_never_goes_through_the_generic_proxy(console):
+    # A tap is recorded by /api/board/items/<kind>/<id>/do before the source sees it; the jobs
+    # proxy would pass it on unrecorded.
+    status, _, data = _request(console, "POST", "/api/jobs/board/items/thing/it-1/do", {"action": "send"})
+    assert status == 404 and "/api/board/items" in json.loads(data)["error"]
+    assert not [s for s in _Source.seen if s["method"] == "POST"]
+
+
 def test_an_app_file_keeps_its_sandbox_policy_and_cors_header(console):
     status, headers, _ = _request(console, "GET", "/api/jobs/apps/x/files/index.html")
     assert status == 200

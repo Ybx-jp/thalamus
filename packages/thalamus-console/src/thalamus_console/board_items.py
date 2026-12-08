@@ -2,7 +2,7 @@
 calls back into the console for that item's sessions.
 
 A widget of kind `items` lists rows the jobs source serves, each `{item, card}`, and every word
-on a card is the source's. A tap on one of its actions is
+a card says about its item is the source's. A tap on one of its actions is
 
     POST /api/board/items/<kind>/<id>/do {action, scope?, text?}  ->  POST board/items/{kind}/{id}/do
 

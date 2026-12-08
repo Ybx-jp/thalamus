@@ -3392,7 +3392,10 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/jobs/"):
             # Past the Origin gate above, like every write here: the jobs source's
             # actions (run now, replay, revert, a label) are writes the operator's
-            # own page asked for, and nothing else's.
+            # own page asked for, and nothing else's. A tap on an item card goes only
+            # through /api/board/items/.../do, which records it first.
+            if re.fullmatch(r"/api/jobs/board/items/[^/]+/[^/]+/do/?", path):
+                return self._send(404, {"error": "a tap goes to /api/board/items/<kind>/<id>/do"})
             return self._jobs(path, "", json.dumps(data).encode())
 
         if board_routes.handles(path):
