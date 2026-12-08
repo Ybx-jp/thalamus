@@ -157,6 +157,14 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
                                 "body": {"label": "useful"}, "auth": f"Bearer {TOKEN}"}
 
 
+def test_a_tap_never_goes_through_the_generic_proxy(console):
+    # A tap is recorded by /api/board/items/<kind>/<id>/do before the source sees it; the jobs
+    # proxy would pass it on unrecorded.
+    status, _, data = _request(console, "POST", "/api/jobs/board/items/thing/it-1/do", {"action": "send"})
+    assert status == 404 and "/api/board/items" in json.loads(data)["error"]
+    assert not [s for s in _Source.seen if s["method"] == "POST"]
+
+
 def test_an_app_file_keeps_its_sandbox_policy_and_cors_header(console):
     status, headers, _ = _request(console, "GET", "/api/jobs/apps/x/files/index.html")
     assert status == 200
@@ -225,7 +233,7 @@ def test_the_sources_refusal_comes_back_as_it_was_sent(console):
     assert status == 404 and json.loads(data) == {"error": "no such job"}
 
 
-@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/"])
+@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/", "board/items/k/i/./do", "./jobs"])
 def test_nothing_outside_the_sources_console_tree_is_reachable(rest):
     reply = jobs_source.forward("http://127.0.0.1:9", None, "GET", rest)
     assert reply.status == 400
@@ -254,5 +262,5 @@ def test_the_jobs_pages_draw_a_scope_in_the_rosters_hue():
 def test_every_jobs_page_asset_is_served(tmp_path):
     from thalamus_console.server import STATIC
 
-    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "dispatch.js"):
+    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "cards.js"):
         assert f"/{name}" in STATIC and (Path(STATIC_DIR) / name).exists(), name

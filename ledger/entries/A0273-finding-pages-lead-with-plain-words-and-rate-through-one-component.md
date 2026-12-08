@@ -54,6 +54,13 @@ none
 - 2026-12-01T22:20:38-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:346a58bb64c0ddec77c08804929cd12e51af57c36b2a3d9e315c8550a9491b3f
   note: cardFoot now also gives the findings widget the inbox's "N more ›" line outside edit mode; it still prints the source line outside edit mode and the foot's table names inside it. The assertion is unaffected.
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:346a58bb64c0ddec77c08804929cd12e51af57c36b2a3d9e315c8550a9491b3f
+  artifact: sha256:e16aa4b18545ebba6793923ba0f954bb7aaeca35a66958944c8e9003e9b1492d
+  note: propagated from a moved ground
+- 2026-12-07T22:12:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:e16aa4b18545ebba6793923ba0f954bb7aaeca35a66958944c8e9003e9b1492d
+  note: the findings widget's kind is renamed items, and cardFoot gives it the inbox's "N more ›" line under that name; it still prints the source line outside edit mode and the foot's table names inside it. The assertion is unaffected.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

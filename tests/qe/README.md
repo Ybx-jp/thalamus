@@ -185,19 +185,20 @@ cloner meets and had no end-to-end check. Those cases descend from no record. Th
 green, they were driven red against poisoned fixtures before being trusted, and their
 docstrings say which mutation to repeat.
 
-## The board as a Claude surface
+## The board's item cards and the sessions API
 
-`cases/board_dispatch.py`, `board_surface.py` and `console_browser_board_session_grant.py` are
-the oracle for the design in which a board item (a journal entry, a qe finding) starts a pinned
-scope session and a finding can be dispatched to the scope that owns the code. They were written
-from the architect's contract before the surface was built; the entries in `expectations.json`
-pin `board surface not served` and go stale, loudly, in the commit that lands it.
+`cases/board_surface.py`, `board_items_taps.py`, `board_items_sessions.py`,
+`console_browser_board_items_cards.py` and `console_browser_board_session_grant.py` are the oracle
+for the console's side of the design in which a jobs source composes item cards and, after the
+operator's tap, drives that item's sessions through `/api/items/<kind>/<id>/sessions`. The
+workflow a source runs on top of that (dispatch, measurement, merge, pushes) is not the console's
+and has no case here.
 
-`cases/_board_scenario.py` runs one dispatch scenario (fifteen findings, each a different way for
-"Fix ready" to be claimed or for a card to need the operator) and every `board_dispatch` case reads
-one slice of it. `cases/_board_rig.py` is the fixture around the console: a git checkout whose
-origin is a local bare repository named `github.com/qe-rig/board-fixture.git` (the console
-resolves a checkout by that name), a recording source, and `gh`/`systemctl`/`launchctl`/`deploy`
-shims that log. The scenario cases are tier `deep` (about ten minutes: the watcher ticks every ten seconds and a permission wait lasts ninety), so `--tier fast` does not run them and no workflow runs `deep` yet; `run.py --all-tiers` does. `board-rig-controls` is the hermetic check that the fixture does what the cases
-assume. `QE_THALAMUS_TREE=<checkout>` puts another checkout's core and hooks ahead of the
+`cases/_board_rig.py` is the fixture: a console, a recording source on a loopback port that
+serves item blocks and answers a tap, two checkouts whose origins name `qe-rig/alpha` and
+`qe-rig/beta` (the console names a checkout by that URL; nothing is fetched), and a stand-in
+agent. A case reads the console's windows, its binding and tap records and the source's own
+request log, not the response alone. The fast cases need tmux; the browser cases also need
+playwright. `QE_THALAMUS_TREE=<checkout>` puts another checkout's core and hooks ahead of the
 installed ones, next to `QE_CONSOLE_SRC`, so the cases run against a build in another worktree.
+

@@ -48,6 +48,13 @@ none
 - 2026-12-01T18:10:00-08:00 · corroborated · grade: measured · author: architect
   evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:51f5a31fa9906ab34240688b871ef1f93c5bf7038ba575122f2407a652cd0703
   note: A new optional timeout parameter changes how long the request waits; the Authorization header is still attached in-process and unredirected.
+- 2026-12-07T22:32:43-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:51f5a31fa9906ab34240688b871ef1f93c5bf7038ba575122f2407a652cd0703
+  artifact: sha256:3cf008925a92af7f59045fd78a59d14926421aa90fa88e78d4751c0205ab8448
+  note: propagated from a moved ground
+- 2026-12-07T22:33:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:3cf008925a92af7f59045fd78a59d14926421aa90fa88e78d4751c0205ab8448
+  note: forward's path check now also refuses a rest with a '.' segment with 400 before any request is built. That narrows what is forwarded inside /v1/console/, which the Scope counts as part of this function; the token is still read from the token file and attached in-process with add_unredirected_header, and the reply is still built by _relay keeping only PASSED_HEADERS, so the token still has no path to the browser
 
 ## References
 - docs/console.md · standing · cites-as-live

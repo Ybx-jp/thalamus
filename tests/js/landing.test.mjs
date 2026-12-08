@@ -1,6 +1,5 @@
-// Job branches on the console (static/dispatch.js): where a sensorium job's commits stand,
-// in the words the designer's handoff fixes (N11), and the card a branch in conflict
-// becomes once it is sent to a scope (L5, S3's anatomy). The words are composed here from
+// Job branches on the console (static/cards.js): where a job's commits stand, in the words
+// the designer's handoff fixes (N11). The words are composed here from
 // the jobs source's facts and flags, so the words are what is asserted; the card renderers
 // run over a DOM small enough to read in full below, against the spec's own examples.
 
@@ -13,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console");
 const STATIC = path.join(PKG, "static");
 const read = (f) => fs.readFileSync(path.join(STATIC, f), "utf8");
-const dispatch = read("dispatch.js");
+const cards = read("cards.js");
 const surface = read("surface.js");
 const jobs = read("jobs.js");
 const spec = JSON.parse(fs.readFileSync(path.join(PKG, "jobs_source.openapi.json"), "utf8"));
@@ -50,12 +49,12 @@ const all = (el, pred, out = []) => {
 const byClass = (el, c) => all(el, (e) => e.className.split(" ").includes(c));
 const buttons = (el) => all(el, (e) => e.tagName === "button").map((b) => b.textContent);
 
-const NAMES = ["httpsUrl", "dispatchModel", "dispatchMoving", "dispatchActs", "dispatchState", "dispatchButtons",
+const NAMES = ["httpsUrl",
   "featureOf", "landingModel", "listWords", "filesText", "homePath", "whenWords", "dayTime", "ageWords", "landingWords", "bodyText",
-  "branchEntry", "filesEl", "branchSent", "paintBranch", "notLiveBlock", "refusedBlock", "attemptEl", "fillBranch",
+  "branchEntry", "filesEl", "paintBranch", "notLiveBlock", "attemptEl",
   "landingWidget", "otherBranchRow", "bothSides", "diffCard", "commonIndent"];
 const constOf = (name) => {
-  const m = new RegExp(`^const ${name} = ([\\s\\S]*?);[ \\t]*(?://[^\\n]*)?$`, "m").exec(dispatch);
+  const m = new RegExp(`^const ${name} = ([\\s\\S]*?);[ \\t]*(?://[^\\n]*)?$`, "m").exec(cards);
   if (!m) throw new Error(`const ${name} not found`);
   return new Function(`return ${m[1]};`)();
 };
@@ -65,11 +64,11 @@ const answers = new Map();   // path -> what the stub source answers
 const api = async (path) => { asked.push(path); if (!answers.has(path)) throw new Error("404"); return answers.get(path); };
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const F = evaluate([...["h", "appendKids"].map((n) => extractFunction(n, surface)),
-  ...NAMES.map((n) => extractFunction(n, dispatch))].join("\n"), NAMES, {
+  ...NAMES.map((n) => extractFunction(n, cards))].join("\n"), NAMES, {
   document, Node, URL, BRANCHES, api,
   FEATURE_MAX: constOf("FEATURE_MAX"), WEEKDAYS: constOf("WEEKDAYS"), MONTHS: constOf("MONTHS"),
   FILES_SHOWN: constOf("FILES_SHOWN"), LANDING_ID: constOf("LANDING_ID"),
-  sendBranch: () => {}, tryMerging: () => {}, branchAct: () => {}, openBothChanges: () => {},
+  sendBranch: () => {}, tryMerging: () => {}, openBothChanges: () => {},
 });
 
 const HOUR = 3600e3, DAY = 86400e3;
@@ -198,85 +197,23 @@ check("no time is no words", F.whenWords(null, NOW) === "");
 check("a check time is a weekday and a time", F.dayTime(new Date(2026, 10, 30, 20, 4).getTime()) === "Mon 20:04");
 check("a row that is not one is null", F.landingModel(null) === null && F.landingModel({ id: "../x" }) === null);
 
-suite("job branches — a dispatch of a branch reads the console's job-branch fields");
-{
-  const d = F.dispatchModel({ state: "done", rank: 2, heading: "Merged · 7f3c1a2", evidence: ["4 commits merged"],
-    actions: [{ id: "undo", label: "Undo the merge (4 commits)", side_effect: true }], kind: "job-branch", id: "r--j",
-    subject: { repo: "notes-repo", title: "t", branch: "resolve/r--j" }, merged: { sha: "7f3c1a2", commits: 4 }, reverted: null });
-  check("the merge it made", d.merged.sha === "7f3c1a2" && d.merged.commits === 4 && d.reverted === null);
-  check("the repository", d.repo === "notes-repo");
-  check("muted only when the console says so", F.dispatchModel({ state: "merging", tone: "muted" }).tone === "muted"
-    && F.dispatchModel({ state: "merging", tone: "loud" }).tone === null);
-}
-
 suite("job branches — the board's widget renders the spec's example (L4)");
 {
   const list = example("LandingList");
-  const el = F.landingWidget(list, {}, null, NOW);
+  const el = F.landingWidget(list, null, NOW);
   const text = el.textContent;
   check("its title and the count of branches", text.includes("Job commits not in main yet") && text.includes("1 branch"));
   check("the row's heading and its file", text.includes("Notes edits can't merge by themselves") && text.includes("notes.md"));
   check("one push, Send to the owner", JSON.stringify(buttons(el)) === JSON.stringify(["Send to notes"]), buttons(el).join("|"));
   check("the row carries a warn rule", byClass(el, "lb-warn").length === 1);
   const none = F.landingWidget({ checked_ms: NOW - 60e3, needs_you: 0, repos: [{ id: "r", name: "r", path: "/r", branches: [], total: 3 },
-    { id: "s", name: "s", path: "/s", branches: [], total: 1 }] }, {}, null, NOW);
+    { id: "s", name: "s", path: "/s", branches: [], total: 1 }] }, null, NOW);
   check("empty: a ✓ line, every repository's job branches, and when the source last looked",
     none.textContent.includes("Every job's commits are in main") && none.textContent.includes("4 job branches · checked Tue 20:03"),
     none.textContent);
-  const err = F.landingWidget(null, {}, new Error("unreachable"), NOW);
+  const err = F.landingWidget(null, new Error("unreachable"), NOW);
   check("a source that fails says so, never the ✓ line", err.textContent.includes("unreachable")
     && !err.textContent.includes("Every job's commits are in main"));
-}
-
-suite("job branches — a sent conflict is one card changing in place (L5)");
-{
-  BRANCHES.clear();
-  const list = example("LandingList");
-  const id = list.repos[0].branches[0].id;
-  const card = (d) => F.dispatchModel(Object.assign({ scope: "notes", elapsed: "", heading: "", now: "", evidence: [],
-    needs: null, actions: [], session: { id: null }, pr: null, kind: "job-branch", id,
-    subject: { repo: "notes-repo" }, merged: null, reverted: null }, d));
-  let el = F.landingWidget(list, { [id]: card({ state: "working", rank: 1, heading: "notes is resolving the conflict",
-    elapsed: "6 min", now: "combining both versions", actions: [{ id: "watch", label: "Watch the session" }, { id: "stop", label: "Stop", side_effect: true }] }) }, null, NOW);
-  const t1 = el.textContent;
-  check("on it: S3's line, the feature heading and the console's words", t1.includes("notes-refine · notes-repo")
-    && t1.includes("Notes edits can't merge by themselves") && t1.includes("notes is resolving the conflict · 6 min")
-    && t1.includes("Now: combining both versions"));
-  check("on it: Watch the session, Stop", JSON.stringify(buttons(el)) === JSON.stringify(["Watch the session", "Stop"]));
-  check("on it: the card's state is the console's", byClass(el, "lb")[0].dataset.state === "working");
-  answers.set("landing/" + id, Object.assign({}, list.repos[0].branches[0], { state: "merged" }));
-  el = F.landingWidget({ checked_ms: NOW, repos: [] }, { [id]: card({ state: "done", rank: 2, heading: "Merged · 7f3c1a2",
-    evidence: ["4 commits merged"], actions: [{ id: "undo", label: "Undo the merge (4 commits)", side_effect: true }],
-    merged: { sha: "7f3c1a2", commits: 4 } }) }, null, NOW);
-  check("a merged card the listing no longer holds asks for its branch by id, never reads the id",
-    asked.includes("landing/" + id));
-  await settle();
-  const t3 = el.textContent;
-  check("merged: kept on the board after the listing lets it go, as <Feature> are in main",
-    t3.includes("Notes edits are in main") && t3.includes("Merged · 7f3c1a2") && t3.includes("4 commits merged"));
-  check("merged: Undo the merge (N commits)", buttons(el).includes("Undo the merge (4 commits)"));
-  const undoBtn = all(el, (e) => e.tagName === "button" && e.textContent === "Undo the merge (4 commits)")[0];
-  check("merged: Undo is the outline style, never primary", undoBtn && !undoBtn.className.includes("primary"));
-  check("merged: the empty state still says every branch is in main", t3.includes("Every job's commits are in main"));
-  const cur = BRANCHES.get(id);
-  cur.refused = "a later change touches the same lines in notes.md";
-  F.paintBranch(id);
-  check("an Undo the server refused is a red block in place, with its reason", byClass(cur.el, "lb-refused").length === 1
-    && cur.el.textContent.includes("Undo didn't run") && cur.el.textContent.includes("a later change touches the same lines"));
-  el = F.landingWidget(list, { [id]: card({ state: "needs_you", rank: 0, heading: "notes needs you",
-    needs: { text: "Which is true is your call.", actions: [{ id: "say:0", label: "Keep main's" }, { id: "say:1", label: "Keep the job's" }] },
-    actions: [{ id: "watch", label: "Watch the session" }, { id: "stop", label: "Stop", side_effect: true }] }) }, null, NOW);
-  check("needs you: the two answers, Reply › as a link, then the console's own", JSON.stringify(buttons(el))
-    === JSON.stringify(["Keep main's", "Keep the job's", "Reply ›", "Watch the session", "Stop"]) && el.textContent.includes("Which is true is your call."),
-    buttons(el).join("|"));
-  const reply = all(el, (e) => e.tagName === "button" && e.textContent === "Reply ›")[0];
-  check("Reply is a text link, not a button's box", reply && reply.className.includes("s-link") && !reply.className.includes("s-btn"));
-  const first = all(el, (e) => e.tagName === "button" && e.textContent === "Keep main's")[0];
-  check("the first answer is primary", first.className.includes("primary"));
-  el = F.landingWidget(list, { [id]: card({ state: "stopped", rank: null, heading: "Stopped · notes",
-    actions: [{ id: "retry", label: "Send again", side_effect: true }] }) }, null, NOW);
-  check("stopped is not on the board's dispatch list, so the row is the branch again, Send works",
-    buttons(el).includes("Send to notes"));
 }
 
 suite("job branches — the run page's card in full, and the other branches (L1, L2)");

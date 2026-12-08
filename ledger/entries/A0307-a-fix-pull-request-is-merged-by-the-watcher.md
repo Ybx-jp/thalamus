@@ -43,7 +43,17 @@ none
 - 2026-12-03T14:43:00-08:00 · corroborated · grade: argued · author: main
   evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_tick_merging" =sha256:b2fa64a00106612246d434bebadcadc2c3720a3cb4da29379bce9f70b9c05d4b
   note: _tick_merging now reads the check rollup in a second, cut-down view only for a BLOCKED pull request, because the runner keeps the last 4000 characters and a whole rollup outgrew it, so every view failed to parse. Merging only on a mergeable read, the BLOCKED handling and the absence of an auto-merge call are unchanged; the assertion is unaffected.
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_tick_merging" =sha256:b2fa64a00106612246d434bebadcadc2c3720a3cb4da29379bce9f70b9c05d4b
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_tick_held" =sha256:d9048ef6123659dd58ed2c52a4ef09c06be6ea9d9f0f049ba465d1a396b7ed38
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-07T22:12:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "do" =sha256:725a1822e4919f7ed8acfd7308e73293864500ca531ecd7f557c8b31c693e349
+  note: board_dispatch.py and its watcher are removed: the console runs no fix workflow, opens no pull request and merges nothing. A tap on an item's card is recorded and relayed to the jobs source, which does the work (A0319)
 
 ## References
-
-- docs/console.md · standing · cites-as-live

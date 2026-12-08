@@ -2,7 +2,7 @@
 The jobs-source OpenAPI document: well formed, internally consistent, and the pages'.
 
 Interfaces: packages/thalamus-console/src/thalamus_console/jobs_source.openapi.json, the
-console's forwarder (jobs_source._REST), and the paths jobs.js, board.js, surface.js and dispatch.js
+console's forwarder (jobs_source._REST), and the paths jobs.js, board.js, surface.js and cards.js
 call through api() and apiPost().
 Infrastructure: the files on disk and jsonschema, which the console never imports at run
 time. It is not declared here because `mcp`, a core dependency, already requires it;
@@ -119,8 +119,7 @@ def test_every_post_has_a_closed_body():
 
 SIDE_EFFECTS = {"labelFinding", "runJob", "replayRun", "setAutoApply", "revertChange", "setNotifications",
                 "saveBoard", "writeApp", "pickPair", "shipCandidate", "dropCandidate", "undoCandidate",
-                "keepCandidate", "submitScratch", "pushDispatch", "mergeLanding", "undoLanding",
-                "prepareLanding", "acceptLanding", "releaseLanding"}
+                "keepCandidate", "submitScratch", "mergeLanding", "tapBoardItem"}
 
 
 def test_every_write_that_starts_real_work_is_marked():
@@ -188,7 +187,7 @@ def _templates() -> list[re.Pattern]:
     return out
 
 
-@pytest.mark.parametrize("page", ["jobs.js", "board.js", "surface.js", "dispatch.js"])
+@pytest.mark.parametrize("page", ["jobs.js", "board.js", "surface.js", "cards.js"])
 def test_every_path_a_page_calls_is_in_the_spec(page):
     src = (STATIC_DIR / page).read_text()
     literals = CALL.findall(src)

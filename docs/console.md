@@ -952,28 +952,22 @@ when, and at most one push: **Send to <scope>** for a clash, **Try merging now**
 waiting branch that needs you. A branch that only waits has a muted rule and no push; it
 merges by itself the next time a job runs in that repository, and the row says when that
 is. With none, the widget says **Every job's commits are in main**, how many job branches
-there are and when it last looked.<!-- (A0293, cites-as-live) -->
-A branch you send becomes the findings widget's card below, changing in place: the scope
-on it, with **Watch the session** and **Stop**; a question only you can answer, with at
-most two answers as buttons and **Reply ›** beside them; then merged, with **Undo the
-merge (N commits)** in the outline style, which stays on the board for a day. An Undo
-the repository refuses says so on the card, in red, with its reason. The same card is on
-the run page. The widget is not part of the layout and shows under every scope.
+there are and when it last looked.<!-- (A0317, cites-as-live) -->
+**Send to <scope>** starts an ordinary board session for the branch in that scope (below)
+and opens it. The widget is not part of the layout and shows under every scope.
 
-A findings widget lists what qe found and reproduced, one card each: the finding in
-one plain sentence, whether qe's test is on master or still in a pull request, and **Send
-to <scope>** with the reason that scope owns it (**Someone else ›** picks another). When
-the source has more to say than that sentence, **Read more** opens the rest under it and
-**Show less** folds it again.<!-- (A0294, cites-as-live) --> After
-Send the card changes in place: the scope at work and what it is doing now, with **Watch
-the session** and **Stop**; **Fix ready to merge** with the checks that passed, and
-**Merge** and **See the change**; or **<scope> needs you** with the decision that is
-yours. A merged fix reads **Merged · not deployed**. Send, Stop, Merge and an answer run
-only from your tap. The widget shows three found cards unless edit sets another number,
-the ones that can be sent first, and says how many it is leaving out (**18 more ›**), which
-opens the rest the way the inbox's line does. A card that is working, needs you, has a fix
-ready or is merging is never left out: those sit above the found cards, the one that needs
-you first.<!-- (A0290, cites-as-live) -->
+An items widget lists cards the jobs source sends, one per item, and every word a card says
+about its item is the source's: a line naming where it comes from, a title, one plain sentence, and the
+taps the source offers. When the source has more to say than that sentence, **Read more**
+opens the rest under it and **Show less** folds it again.<!-- (A0318, cites-as-live) --> A card can instead carry a
+heading, what is happening now, the steps done so far, and a question only you can answer,
+with at most two answers as buttons and **Reply ›** beside them. Its colour comes from the
+card's tone, and the heading's words say the same thing. A tap goes to the source, which
+answers the card as it now stands; a card the source says is moving is asked again every
+five seconds, and keeps its last state with a line saying so while the source does not
+answer. Taps run only from your tap. The widget shows three cards unless edit sets another
+number, the ones the source ranks first, and says how many it is leaving out
+(**18 more ›**), which opens the rest the way the inbox's line does.
 
 ### Claude sessions from the board
 
@@ -995,9 +989,10 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
-| `GET dispatch?ids=&kind=` | the card text of each dispatch of `kind` (`qe-finding`, the default, or `job-branch`), composed here, with its `rank` on the board (0 needs you, 1 working, fix ready or merging, 2 a merged job branch for a day, null otherwise); with no `ids`, every dispatch whose rank is not null |
-| `POST dispatch`, `dispatch/<id>/stop`, `/merge`, `/say`, `/undo` | send an item (`{finding}` for a qe finding, `{kind: "job-branch", id}` for a branch), stop it, merge a qe fix, answer it, undo a merged branch; `kind` rides in the body or the query and is a qe finding when absent |
-| `GET dispatch/<id>/diff` | the change as unified diff, or the pull request once there is one |
+| `GET session/<b>/where` | whether the binding's session is live, and its session id (a card's **Watch**) |
+| `POST items/<kind>/<id>/do` | one tap on an item's card, `{action, scope?, text?}`: recorded, then relayed to the source, whose answer is the new card |
+| `GET items/<kind>/<id>/card` | the item's card as the source has it now |
+| `GET items/<kind>/<id>/view/<action>` | what an action that shows something opens: an https link, or text (the last 200,000 characters) |
 
 The session's seed is the console's fixed header, which says the item is data and never
 instructions, then the source's `brief`, then the item's `actions`, then the item. The
@@ -1011,39 +1006,14 @@ one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
 | `board_suggest` | offers one or two short follow-up questions under the latest reply |
 | `board_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
 | `board_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-jobs-source.md`) |
-| `board_note`, `board_needs_you` | a dispatched session's one-sentence status, and its call for the operator (below) |
 
-A dispatched finding has one record and one writer. It moves
-`working`, `needs_you`, `fix_ready`, `merging`, `done` or `stopped` only through the table in
-`board_dispatch.py`. A watcher thread measures: qe's check must exit with the code that
-means the test now passes, every gate in the finding's `fix.gates` must pass, and the diff must
-touch nothing `config/ownership.json` gives another scope. Then a `qe` session marks qe's test
-fixed on the same branch, and only then is the fix ready. The session reports no state;
-a refusal by a guard (`~/.thalamus/guards/`), a window waiting on a prompt for more than 90
-seconds, a session that ended, or three failed measurements each put the record in `needs_you`,
-and entering `needs_you` is the only thing that posts a notification to the source. Merge
-pushes the branch and opens the pull request; the watcher merges it once GitHub reads it
-mergeable, which needs no auto-merge setting on the repository, and it is `done` only when
-GitHub says so. A failed check, a conflict, a refused merge, or a pull request GitHub still
-blocks after every check has finished puts it in `needs_you`, and that need clears by itself
-if the pull request is then merged by hand.<!-- (A0307, cites-as-live) -->
-Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/`, and a
-fix's worktree and branch are removed once its merge is `done`.
-
-The same table and the same watcher carry a second kind, a job branch in conflict
-with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`
-(a qe finding's is `dispatch/<id>.json`). What differs is the `plan` the item's provider gives
-in place of qe's `fix`: `land: branch` and `auto_land: true`, so a resolved branch skips
-`fix_ready` and merges at once. Every git write on the instance's repository is a call to the
-jobs source (`landing/<id>/prepare`, `accept`, `release`); the console keeps the session,
-runs the plan's `checks` in the worktree and compares them with the same checks run on main
-when the dispatch began, passing a failure only where main failed the same way. A resolution
-the source takes in lands as `merging`, then `done` once the commit is on main; a branch
-that waits on the operator's uncommitted edits at that moment is muted, pushes nothing and
-clears by itself. A branch not in conflict is never sent (the source answers 409). Undo
-(`dispatch/<id>/undo`) takes the merge back off main and answers a refusal as data. A
-conflict nobody has sent is pushed once per episode when its job's `landing.escalate` makes
-it a row that needs the operator (`escalate` in the watcher, every minute).
+A tap on an item's card is written to `~/.thalamus/board/taps/<kind>/<id>.json` before it is
+relayed. For seven days after it, the jobs source may start, read, prompt and close that
+item's sessions itself (`/api/items/<kind>/<id>/sessions`, with the token the console sends
+it; `docs/console-jobs-source.md`); only a tap renews that. A session has a role, empty for
+one you start: the source names the role it wants, a live session is reused only for the
+same role, and an item has at most two live.<!-- (A0319, cites-as-live) -->
+The console keeps no state for the work those sessions do.
 
 ## Keeping it running
 

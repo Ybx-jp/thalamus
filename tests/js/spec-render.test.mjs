@@ -67,12 +67,12 @@ const jobsFns = ["listView", "bannerShown", "sameCommit", "jobRow", "link", "job
   "armTwice", "historyView", "historyItem", "changeView", "gateCard", "changeFoot", "runView",
   "findingRow", "setAsideRow", "eventRow", "clampTap", "repoView", "columnWidths", "graphLayout", "routeEdge", "graphView", "graphNode", "laneView", "selectEl",
   "sharedItem", "pickJob"];
-// J4's diff block is dispatch.js's, shared with See both changes.
-const dispatchFns = ["diffCard", "commonIndent"];
+// J4's diff block is cards.js's, shared with See both changes.
+const cardsFns = ["diffCard", "commonIndent"];
 const F = evaluate(
   [...surfaceFns.map((n) => extractFunction(n, surface)), ...jobsFns.map((n) => extractFunction(n, jobs)),
-    ...dispatchFns.map((n) => extractFunction(n, read("dispatch.js")))].join("\n"),
-  [...surfaceFns, ...jobsFns, ...dispatchFns],
+    ...cardsFns.map((n) => extractFunction(n, read("cards.js")))].join("\n"),
+  [...surfaceFns, ...jobsFns, ...cardsFns],
   {
     document, Node, window: {}, location: { hash: "" },
     TONES: constOf("TONES", surface), PALETTE: constOf("PALETTE", surface), MAIN_HUE: constOf("MAIN_HUE", surface),
@@ -193,7 +193,7 @@ check("a number keeps its value and comparison", num.value === example("Eval").v
 }
 {
   const C = evaluate([...["candModel", "tallyView", "owesNotice"].map((n) => extractFunction(n, board)),
-    extractFunction("httpsUrl", read("dispatch.js"))].join("\n"),
+    extractFunction("httpsUrl", read("cards.js"))].join("\n"),
     ["candModel", "tallyView", "owesNotice"]);
   const ex = example("Candidate");
   const c = C.candModel(ex);

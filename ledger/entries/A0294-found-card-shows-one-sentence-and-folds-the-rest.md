@@ -35,5 +35,17 @@ none
 
 ## Verdicts
 
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "detailFold" =sha256:20a1c08b7491bdc3123c94dcf5a7303920580b0aa0738468605246e301fb53d4
+  artifact: sha256:269c2e9c8845e4df06f5d00dbcce6f2b17d2567b5751eb9d2a1723d52aadc295
+  note: propagated from a moved ground
+
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "foundModel" =sha256:e976af94b5e635c2d677ef8adb54b3262c130a5a29b80b81c22ed530d3d0d82d
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-07T22:12:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0318-an-item-card-shows-one-sentence-and-folds-the-detail · supersedes
+  note: the findings widget became the items widget and foundModel became cardModel; the fold now applies to every card without a heading rather than to a found card, and Read more / Show less behave as before.
+
 ## References
-- docs/console.md · standing · cites-as-live

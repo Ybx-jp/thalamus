@@ -53,7 +53,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
-from thalamus_console import board_dispatch, board_routes, board_sessions, panes
+from thalamus_console import board_items, board_routes, board_sessions, panes
 from thalamus_console.background import counts_words as background_counts
 from thalamus_console.background import outlived
 from thalamus_console.prompt_cache import CacheClocks
@@ -875,7 +875,7 @@ STATIC = {
     "/surface.css": ("surface.css", "text/css; charset=utf-8"),
     "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
     # The dispatch card and the job-branch card, shared by the board and the jobs pages.
-    "/dispatch.js": ("dispatch.js", "application/javascript; charset=utf-8"),
+    "/cards.js": ("cards.js", "application/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     # The home-screen icons. A new icon takes a new file name: Chrome treats an icon
     # URL as immutable (Chrome 144 on), so an installed app's icon is updated only
@@ -2832,9 +2832,21 @@ class Handler(BaseHTTPRequestHandler):
                          "host": self.headers.get("Host", "")})
 
     def _board(self, method: str, path: str, query: str, data: dict) -> None:
-        """Board sessions and dispatch (`board_routes.py`): the routes are pure, this builds the host."""
+        """Board sessions and item taps (`board_routes.py`): the routes are pure, this builds the host."""
         status, obj = board_routes.handle(method, path, query, data,
                                           board_host(self.cfg, own_url(self.server.server_address)))
+        self._send(status, obj)
+
+    def _items(self, method: str, path: str, query: str, data: dict) -> None:
+        """The jobs source's calls for an item's sessions (`board_items.source_handle`), with its token."""
+        token = ""
+        if self.cfg.jobs_token_file:
+            try:
+                token = Path(self.cfg.jobs_token_file).expanduser().read_text().strip()
+            except OSError:
+                token = ""
+        status, obj = board_items.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
+                                                token, board_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
     def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
@@ -3331,6 +3343,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._jobs(path, query)
         if board_routes.handles(path):
             return self._board("GET", path, query, {})
+        if board_items.source_handles(path):
+            return self._items("GET", path, query, {})
         if path == "/api/frames":
             # Absolute paths stay server-side; the client addresses a frame by name.
             return self._send(200, {"frames": [{"name": f["name"], "panel": f["panel"]}
@@ -3378,11 +3392,17 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/jobs/"):
             # Past the Origin gate above, like every write here: the jobs source's
             # actions (run now, replay, revert, a label) are writes the operator's
-            # own page asked for, and nothing else's.
+            # own page asked for, and nothing else's. A tap on an item card goes only
+            # through /api/board/items/.../do, which records it first.
+            if re.fullmatch(r"/api/jobs/board/items/[^/]+/[^/]+/do/?", path):
+                return self._send(404, {"error": "a tap goes to /api/board/items/<kind>/<id>/do"})
             return self._jobs(path, "", json.dumps(data).encode())
 
         if board_routes.handles(path):
             return self._board("POST", path, "", data)
+
+        if board_items.source_handles(path):
+            return self._items("POST", path, self.path.partition("?")[2], data)
 
         if path == "/api/roster":
             ok, output = roster_sync(self.cfg)
@@ -3793,8 +3813,6 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
             f"with `thalamus console --port <n>`."
         ) from exc
     httpd.config = cfg
-    if cfg.jobs_source:
-        board_dispatch.Watcher(lambda: board_host(cfg, own_url(httpd.server_address))).start()
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()

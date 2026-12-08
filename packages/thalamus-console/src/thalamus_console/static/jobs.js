@@ -380,10 +380,7 @@ async function renderChange(r, seq) {
   const d = await api("changes/" + encodeURIComponent(r.sha));
   setChrome("change " + d.sha, backTarget(r, { job: (d.job || "").split(":")[0] }));
   const waits = d.live === false ? await changeLanding(d) : null;
-  if (paint(seq, changeView(d, waits))) {
-    markChangeRead(d.sha);
-    if (waits) loadBranchDispatch();
-  }
+  if (paint(seq, changeView(d, waits))) markChangeRead(d.sha);
 }
 
 // N11 L3: a change whose commit is only on a job branch is not live yet. The receipt says so
@@ -462,7 +459,7 @@ async function renderRun(r, seq) {
   const d = await api("runs/" + encodeURIComponent(r.run) + (all ? "?findings=all" : ""));
   setChrome(d.title || "run", backTarget(r, { job: d.job }));
   const landing = await runLanding(d.landing);
-  if (paint(seq, runView(d, landing)) && landing) loadBranchDispatch();
+  paint(seq, runView(d, landing));
 }
 
 // N11 L1, L2: where the run's commits went, between the tiles and the findings. The run's

@@ -59,6 +59,17 @@ none
 - 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWords" =sha256:7fa30bb45971d6d79dce8ddd2efcb4361a47a6f35fb7c513a71ab87b2f94225d
   note: landingWords now passes the row's source-supplied feature to featureOf; which rows are drawn and which pushes they offer are unchanged
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWidget" =sha256:73d53fa6144971b07f9b467d6a494360e902da396e2e80548577cfcde7d3c72b
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWords" =sha256:7fa30bb45971d6d79dce8ddd2efcb4361a47a6f35fb7c513a71ab87b2f94225d
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-07T22:12:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0317-job-branch-widget-lists-the-listing-and-pushes-only-what-the-source-marks · supersedes
+  note: the console holds no job-branch dispatches, so the widget no longer appends ranked dispatches the listing lacks; landingWidget and landingWords moved from dispatch.js to cards.js, and the pushes and the empty line are unchanged.
 
 ## References
-- docs/console.md · standing · cites-as-live
