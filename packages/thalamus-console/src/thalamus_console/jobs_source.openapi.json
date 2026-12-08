@@ -10251,35 +10251,11 @@
        },
        "on_main": {
         "type": "boolean"
-       },
-       "undo": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "available": {
-          "type": "boolean"
-         },
-         "reason": {
-          "type": [
-           "string",
-           "null"
-          ]
-         },
-         "commits": {
-          "type": "integer"
-         }
-        },
-        "required": [
-         "available",
-         "reason",
-         "commits"
-        ]
        }
       },
       "required": [
        "sha",
-       "on_main",
-       "undo"
+       "on_main"
       ]
      },
      "next_try_ms": {

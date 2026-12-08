@@ -98,7 +98,7 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
     """
     if not source:
         return _error(404, "no jobs source")
-    if (not _REST.match(rest) or ".." in rest or "//" in rest or rest.startswith("/")
+    if (not _REST.match(rest) or ".." in rest or "//" in rest or rest.startswith("/") or "." in rest.split("/")
             or not _QUERY.match(query)):
         return _error(400, "bad path")
     url = f"{source.rstrip('/')}/v1/console/{rest}" + (f"?{query}" if query else "")

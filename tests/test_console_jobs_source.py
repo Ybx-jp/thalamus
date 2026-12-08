@@ -233,7 +233,7 @@ def test_the_sources_refusal_comes_back_as_it_was_sent(console):
     assert status == 404 and json.loads(data) == {"error": "no such job"}
 
 
-@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/"])
+@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/", "board/items/k/i/./do", "./jobs"])
 def test_nothing_outside_the_sources_console_tree_is_reachable(rest):
     reply = jobs_source.forward("http://127.0.0.1:9", None, "GET", rest)
     assert reply.status == 400

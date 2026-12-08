@@ -296,6 +296,8 @@ def _worktrees(checkout: str) -> list[str]:
 
 def _resolve_dir(host: Host, block: dict) -> str:
     d = block.get("dir") or {}
+    if not isinstance(d, dict) or any("\x00" in str(d.get(k) or "") for k in ("path", "worktree_of", "repo")):
+        raise Refused(409, "the item's directory is not a path")
     allowed = host.offered_dirs()
     if d.get("worktree_of"):
         # A worktree the source made for the item: accepted only when git lists it as one of an
