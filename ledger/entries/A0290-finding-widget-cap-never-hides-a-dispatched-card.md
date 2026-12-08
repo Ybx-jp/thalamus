@@ -43,6 +43,22 @@ none
 - 2026-12-01T23:30:00-08:00 · corroborated · grade: argued · author: architect
   evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "_rank" =sha256:acdf24bd5e09776401f1c24bf640d3376b40f12a8ee684698ea9246a3fc4aae3
   note: active gained a `kind` argument (a job branch's dispatches) and the rank moved into _rank; for the default kind, qe-finding, the rank is RANK[state] as the assertion states, so the claim is unaffected.
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_dispatch.py § "active" =sha256:8fd31fa974a42a34de8e791569079f9b9718851668b8c6b56612398e111d12bb
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "activeDispatch" =sha256:40424a368c7e75c918e1af987049c3b01789aafb580092d175f82b274adc3eda
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "foundOrder" =sha256:828031cfc28667b2f2e0d0befaecdb0600437b7acd118da56076014091089276
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-07T22:12:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "itemOrder" =sha256:a01f96784a2c26870390b1b1872583e3285430d77fd131e5f48b4de18be1a547
+  note: board_dispatch.py, activeDispatch and foundOrder are removed: the console holds no dispatch records and names none to the source. An items widget orders the cards by the source's own rank (itemOrder), and serving every ranked row whatever the limit is the source's (docs/console-jobs-source.md, Item cards)
 
 ## References
-- docs/console.md · standing · cites-as-live

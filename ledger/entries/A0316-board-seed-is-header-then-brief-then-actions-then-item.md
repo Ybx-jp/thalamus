@@ -35,5 +35,13 @@ none
 
 ## Verdicts
 
+- 2026-12-07T22:05:32-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "make_seed" =sha256:46d06e207408f6d0d1102ef7113d399a928a447b9f811bb045748e2154e0013d
+  artifact: sha256:64c0c97325e6a814a4a1420c3467b6d226cecab8f1f5ad4a66f4e12fefb8c0aa
+  note: propagated from a moved ground
+- 2026-12-07T22:12:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "make_seed" =sha256:64c0c97325e6a814a4a1420c3467b6d226cecab8f1f5ad4a66f4e12fefb8c0aa
+  note: make_seed lost its `header` parameter, so the console's own header now heads every board session's seed; the order header, brief, actions, item is unchanged. The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live

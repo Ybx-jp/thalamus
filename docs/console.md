@@ -952,14 +952,14 @@ when, and at most one push: **Send to <scope>** for a clash, **Try merging now**
 waiting branch that needs you. A branch that only waits has a muted rule and no push; it
 merges by itself the next time a job runs in that repository, and the row says when that
 is. With none, the widget says **Every job's commits are in main**, how many job branches
-there are and when it last looked.<!-- (A0293, cites-as-live) -->
+there are and when it last looked.<!-- (A0317, cites-as-live) -->
 **Send to <scope>** starts an ordinary board session for the branch in that scope (below)
 and opens it. The widget is not part of the layout and shows under every scope.
 
-An items widget lists cards the jobs source sends, one per item, and every word on a card
-is the source's: a line naming where it comes from, a title, one plain sentence, and the
+An items widget lists cards the jobs source sends, one per item, and every word a card says
+about its item is the source's: a line naming where it comes from, a title, one plain sentence, and the
 taps the source offers. When the source has more to say than that sentence, **Read more**
-opens the rest under it and **Show less** folds it again.<!-- (A0294, cites-as-live) --> A card can instead carry a
+opens the rest under it and **Show less** folds it again.<!-- (A0318, cites-as-live) --> A card can instead carry a
 heading, what is happening now, the steps done so far, and a question only you can answer,
 with at most two answers as buttons and **Reply ›** beside them. Its colour comes from the
 card's tone, and the heading's words say the same thing. A tap goes to the source, which
@@ -1012,8 +1012,8 @@ relayed. For seven days after it, the jobs source may start, read, prompt and cl
 item's sessions itself (`/api/items/<kind>/<id>/sessions`, with the token the console sends
 it; `docs/console-jobs-source.md`); only a tap renews that. A session has a role, empty for
 one you start: the source names the role it wants, a live session is reused only for the
-same role, and an item has at most two live. The console keeps no state for the work those
-sessions do.
+same role, and an item has at most two live.<!-- (A0319, cites-as-live) -->
+The console keeps no state for the work those sessions do.
 
 ## Keeping it running
 

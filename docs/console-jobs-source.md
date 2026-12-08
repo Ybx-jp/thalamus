@@ -185,7 +185,8 @@ card at once and does slow work later; a 400 carries the sentence the card print
 After a tap, and for seven days after the item's last one, the source may drive that item's
 sessions through the console. Each call carries `Authorization: Bearer <token>`, the token the
 console sends the source (`--jobs-token-file`); a wrong token or a lapsed tap is 401, and only a
-tap renews it. The console keeps no state for the work, only the sessions.
+tap renews it.<!-- (A0319, cites-as-live) -->
+The console keeps no state for the work, only the sessions.
 
 | Call | What it does |
 |---|---|
