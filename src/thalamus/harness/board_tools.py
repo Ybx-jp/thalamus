@@ -77,16 +77,4 @@ def register(mcp) -> list[str]:
         as that action's line describes. The app's owner checks them and answers what happened."""
         return call("act", {"action": action, "args": args if args is not None else {}})
 
-    @mcp.tool
-    def board_note(now: str) -> str:
-        """Say in one sentence (at most 160 characters) what you are doing now; the operator's card shows it."""
-        return call("note", {"now": now})
-
-    @mcp.tool
-    def board_needs_you(kind: str, headline: str, text: str, actions: list[dict] | None = None) -> str:
-        """Tell the operator you need him, then stop. kind: refused | stuck | decision | disagrees. headline is at most
-        80 characters; text at most 300. actions: up to two {label (<=24), say (<=200)}; tapping one types `say` to you."""
-        return call("needs_you", {"kind": kind, "headline": headline, "text": text, "actions": actions or []})
-
-    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_act.__name__,
-            board_note.__name__, board_needs_you.__name__]
+    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_act.__name__]

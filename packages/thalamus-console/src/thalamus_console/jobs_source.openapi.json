@@ -3590,6 +3590,16 @@
        "type": "string",
        "pattern": "^(board|app:[a-z0-9][a-z0-9-]{0,40})$"
       }
+     },
+     {
+      "name": "role",
+      "in": "query",
+      "required": false,
+      "description": "The role of the session the block is for, when the source itself asked for one (the console's sessions API). Absent: the operator's session.",
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,20}$"
+      }
      }
     ],
     "responses": {
@@ -3602,8 +3612,8 @@
         },
         "example": {
          "item": {
-          "kind": "qe-finding",
-          "id": "f1a2b3"
+          "kind": "issue",
+          "id": "7"
          },
          "title": "The references check counts a citation to a file outside the repository as resolved",
          "plain": "A citation whose path climbs out with \"..\" passes when it should fail.",
@@ -3613,44 +3623,21 @@
           "reason": "architect owns thalamus-arch"
          },
          "dir": {
-          "repo": "Ybx-jp/thalamus"
+          "worktree_of": "Ybx-jp/thalamus",
+          "path": "/home/op/code/worktrees/issue-7"
          },
          "seed": "Issue #7 ...",
-         "brief": "Fix work: you are in a git worktree on a branch made for this finding. Never push and never merge.",
+         "brief": "You are in a git worktree on a branch made for this issue. Never push and never merge.",
          "kickoff": "Begin the board item in your context.",
          "tools": [
-          "note",
-          "needs_you"
+          "act"
          ],
-         "fix": {
-          "case": "references_outside_repo",
-          "check": [
-           "uv",
-           "run",
-           "--frozen",
-           "python",
-           "tests/qe/run.py",
-           "--no-ledger",
-           "--only",
-           "{case}"
-          ],
-          "red_exit": 0,
-          "fixed_exit": 2,
-          "gates": [
-           [
-            "uv",
-            "run",
-            "pytest",
-            "-q"
-           ]
-          ],
-          "base": "master",
-          "issue": 7,
-          "regression_pr": {
-           "url": "https://github.com/Ybx-jp/thalamus/pull/3",
-           "state": "MERGED"
+         "actions": [
+          {
+           "name": "note",
+           "about": "say in one sentence what you are doing now; args {now}"
           }
-         }
+         ]
         }
        }
       }
@@ -3792,6 +3779,305 @@
     }
    }
   },
+  "/board/items/{kind}/{id}/do": {
+   "post": {
+    "operationId": "tapBoardItem",
+    "x-side-effect": true,
+    "summary": "One tap on an item's card; answers the new card",
+    "description": "The operator tapped one of the card's actions. The console records the tap and relays it; the source answers the card as it stands now, at once, and does slow work later. A 400 carries the sentence the card prints under itself. After a tap the source may drive the item's sessions through the console for 7 days (docs/console-jobs-source.md).",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "action": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$"
+         },
+         "scope": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string",
+          "maxLength": 2000
+         }
+        },
+        "required": [
+         "action"
+        ]
+       },
+       "example": {
+        "action": "send",
+        "scope": "architect"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ItemCard"
+        },
+        "example": {
+         "tone": "busy",
+         "rank": 1,
+         "moving": true,
+         "eyebrow": "qe · notes-repo · bug",
+         "title": "Two tool calls with the same id: the second silently replaces the first",
+         "plain": "When a session holds two tool calls with one id, only the second is kept.",
+         "detail": null,
+         "ref": null,
+         "link": null,
+         "why": null,
+         "heading": "architect is on it · 4 min",
+         "now": "Reading the transcript reader",
+         "lines": [],
+         "needs": null,
+         "actions": [
+          {
+           "id": "watch",
+           "label": "Watch the session",
+           "side_effect": false,
+           "show": "watch"
+          },
+          {
+           "id": "stop",
+           "label": "Stop",
+           "side_effect": true,
+           "show": null
+          }
+         ],
+         "session": {
+          "binding": "bs-0123456789ab"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/board/items/{kind}/{id}/card": {
+   "get": {
+    "operationId": "getBoardItemCard",
+    "summary": "One item's card as it stands now",
+    "description": "Asked every 5 s while the card the page holds says `moving`.",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ItemCard"
+        },
+        "example": {
+         "tone": "busy",
+         "rank": 1,
+         "moving": true,
+         "eyebrow": "qe · notes-repo · bug",
+         "title": "Two tool calls with the same id: the second silently replaces the first",
+         "plain": "When a session holds two tool calls with one id, only the second is kept.",
+         "detail": null,
+         "ref": null,
+         "link": null,
+         "why": null,
+         "heading": "architect is on it · 4 min",
+         "now": "Reading the transcript reader",
+         "lines": [],
+         "needs": null,
+         "actions": [
+          {
+           "id": "watch",
+           "label": "Watch the session",
+           "side_effect": false,
+           "show": "watch"
+          },
+          {
+           "id": "stop",
+           "label": "Stop",
+           "side_effect": true,
+           "show": null
+          }
+         ],
+         "session": {
+          "binding": "bs-0123456789ab"
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/board/items/{kind}/{id}/view/{action}": {
+   "get": {
+    "operationId": "viewBoardItem",
+    "summary": "What an action with `show: text` opens",
+    "description": "An https link the page opens, or text it shows in a sheet (the console keeps the last 200,000 characters).",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      }
+     },
+     {
+      "name": "action",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_-]{0,30}$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "oneOf": [
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "url": {
+             "type": "string",
+             "maxLength": 2048,
+             "pattern": "^https://"
+            }
+           },
+           "required": [
+            "url"
+           ]
+          },
+          {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "text": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "text"
+           ]
+          }
+         ]
+        },
+        "example": {
+         "text": "diff --git a/src/reader.py b/src/reader.py\n..."
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
   "/apps/{app}/scratch": {
    "post": {
     "operationId": "submitScratch",
@@ -3911,93 +4197,6 @@
      },
      "404": {
       "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
-  "/notifications/dispatch": {
-   "post": {
-    "operationId": "pushDispatch",
-    "summary": "A dispatch needs the operator: one notification, once per key",
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "key": {
-          "type": "string",
-          "maxLength": 120
-         },
-         "scope": {
-          "type": "string"
-         },
-         "title": {
-          "type": "string",
-          "maxLength": 120
-         },
-         "body": {
-          "type": "string",
-          "maxLength": 200
-         }
-        },
-        "required": [
-         "key",
-         "scope",
-         "title",
-         "body"
-        ]
-       },
-       "example": {
-        "key": "dispatch:f1a2b3:4",
-        "scope": "architect",
-        "title": "thalamus · architect needs you",
-        "body": "The references fix changes what the docs promise"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Stored, or already stored under this key.",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "ok": {
-           "const": true
-          },
-          "duplicate": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "ok"
-         ]
-        },
-        "example": {
-         "ok": true,
-         "duplicate": false
-        }
-       }
-      }
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
      },
      "409": {
       "$ref": "#/components/responses/Conflict"
@@ -4294,383 +4493,6 @@
      },
      "409": {
       "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
-  "/landing/{id}/undo": {
-   "post": {
-    "operationId": "undoLanding",
-    "summary": "Take a commit on main back: a merge's whole branch, or one commit",
-    "parameters": [
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      },
-      "description": "A landing id, `<repo>--<job>`."
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "sha": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{4,40}$"
-         }
-        },
-        "required": [
-         "sha"
-        ]
-       },
-       "example": {
-        "sha": "ccc1234"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "description": "A refusal is data: `ok` false with its reason, status 200.",
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "revert": {
-           "type": "string"
-          },
-          "refused": {
-           "type": "string"
-          },
-          "commits": {
-           "type": "integer",
-           "description": "What Undo takes back, or would have."
-          }
-         },
-         "required": [
-          "ok",
-          "commits"
-         ]
-        },
-        "example": {
-         "ok": false,
-         "refused": "a later change touches the same lines in notes.md",
-         "commits": 3
-        }
-       }
-      }
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
-  "/landing/{id}/prepare": {
-   "post": {
-    "operationId": "prepareLanding",
-    "summary": "Make the resolver's worktree on a new branch built from the job branch's tip",
-    "parameters": [
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      },
-      "description": "A landing id, `<repo>--<job>`."
-     }
-    ],
-    "requestBody": {
-     "required": false,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {},
-        "required": []
-       },
-       "example": {}
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "worktree": {
-           "type": "string"
-          },
-          "branch": {
-           "type": "string"
-          },
-          "expect_tip": {
-           "type": "string"
-          },
-          "main": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "repo": {
-           "type": "string"
-          },
-          "reused": {
-           "type": "boolean"
-          }
-         },
-         "required": [
-          "worktree",
-          "branch",
-          "expect_tip",
-          "main",
-          "repo",
-          "reused"
-         ]
-        },
-        "example": {
-         "worktree": "/home/op/.local/state/jobs/landing/notes-repo--notes-refine",
-         "branch": "resolve/notes-repo--notes-refine",
-         "expect_tip": "a91e0d2f",
-         "main": "0c4ad11e",
-         "repo": "/home/op/code/notes-repo",
-         "reused": false
-        }
-       }
-      }
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
-  "/landing/{id}/accept": {
-   "post": {
-    "operationId": "acceptLanding",
-    "summary": "Take the resolved commit into the job branch and merge it into main at once",
-    "parameters": [
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      },
-      "description": "A landing id, `<repo>--<job>`."
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "resolved": {
-          "type": "string"
-         },
-         "expect_tip": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "resolved",
-         "expect_tip"
-        ]
-       },
-       "example": {
-        "resolved": "9f3b2aa",
-        "expect_tip": "a91e0d2f"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": true,
-         "description": "`state`: merged | waiting (edits in progress; it merges by itself later) | moved (the job added commits that clash) | conflict (main moved and clashes) | refused. `full` is the commit Undo takes back.",
-         "properties": {
-          "ok": {
-           "type": "boolean"
-          },
-          "state": {
-           "type": "string"
-          },
-          "branch": {
-           "type": "string"
-          },
-          "accepted": {
-           "type": "object"
-          },
-          "full": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "merge_sha": {
-           "type": [
-            "string",
-            "null"
-           ]
-          },
-          "commits": {
-           "type": "integer"
-          }
-         },
-         "required": [
-          "ok",
-          "state",
-          "branch",
-          "accepted"
-         ]
-        },
-        "example": {
-         "ok": true,
-         "state": "merged",
-         "branch": "jobs/notes-refine",
-         "accepted": {
-          "state": "merged",
-          "sha": "ccc1234"
-         },
-         "full": "ccc1234ccc0a9f",
-         "merge_sha": "ccc1234",
-         "commits": 3
-        }
-       }
-      }
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
-  "/landing/{id}/release": {
-   "post": {
-    "operationId": "releaseLanding",
-    "summary": "Remove the resolver's worktree and branch",
-    "parameters": [
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      },
-      "description": "A landing id, `<repo>--<job>`."
-     }
-    ],
-    "requestBody": {
-     "required": false,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {},
-        "required": []
-       },
-       "example": {}
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "ok": {
-           "const": true
-          }
-         },
-         "required": [
-          "ok"
-         ]
-        },
-        "example": {
-         "ok": true
-        }
-       }
-      }
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
      },
      "502": {
       "$ref": "#/components/responses/ProxyUnreachable"
@@ -7622,7 +7444,7 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 50,
-      "description": "table, tail and inbox: the most rows to show (inbox 1–20). finding: the most cards to show that are not named in `dispatched`, sendable first (1–50, default 3)."
+      "description": "table, tail and inbox: the most rows to show (inbox 1–20). items: the most cards to show besides the ones the source ranks (1–50, default 3)."
      },
      "group": {
       "type": "string"
@@ -7666,19 +7488,6 @@
       "type": "string",
       "minLength": 1,
       "description": "changes: the scope whose changes it lists; never all."
-     },
-     "assignment": {
-      "type": "string",
-      "description": "A finding widget: the qe assignment whose findings it lists; absent lists every assignment."
-     },
-     "dispatched": {
-      "type": "array",
-      "maxItems": 20,
-      "items": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      },
-      "description": "finding: the findings the console has in a dispatch state (working, needs you, fix ready, merging), from the console's GET /api/board/dispatch. Each one that is still an open finding is served whatever `limit` is, in addition to the `limit` cards; an id that is not is skipped, never refused. Sent on evaluation only; never saved."
      }
     },
     "required": [],
@@ -7706,7 +7515,7 @@
        "app",
        "pair",
        "changes",
-       "finding"
+       "items"
       ]
      },
      "title": {
@@ -8472,9 +8281,9 @@
      {
       "type": "object",
       "additionalProperties": false,
-      "description": "finding: the found state of each finding that can be sent to a scope, at most `limit` of them plus every one named in `dispatched`. Later states come from the console's /api/board/dispatch.",
+      "description": "items: the rows the source serves, each a board item and its card. Every row the source ranks is served whatever the limit, so the cap never hides a card that is moving or needs the operator.",
       "properties": {
-       "cards": {
+       "rows": {
         "type": "array",
         "items": {
          "type": "object",
@@ -8485,7 +8294,8 @@
            "additionalProperties": false,
            "properties": {
             "kind": {
-             "const": "qe-finding"
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9-]{0,40}$"
             },
             "id": {
              "type": "string",
@@ -8497,115 +8307,32 @@
             "id"
            ]
           },
-          "kind_label": {
-           "type": "string",
-           "description": "Display text the source composed for this place. Printed as text."
-          },
-          "repo": {
-           "type": "string",
-           "description": "Display text the source composed for this place. Printed as text."
-          },
-          "title": {
-           "type": "string",
-           "description": "Display text the source composed for this place. Printed as text."
-          },
-          "plain": {
-           "type": "string",
-           "description": "The finding's first whole sentence, in plain words. The card always prints it. Printed as text."
-          },
-          "detail": {
-           "anyOf": [
-            {
-             "type": "string"
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "The rest of the finding's description after `plain`, as whole sentences, or null when `plain` is all of it. The card prints it under `plain` only after a tap on Read more. Printed as text."
-          },
-          "repro": {
-           "type": "string",
-           "description": "Display text the source composed for this place. Printed as text."
-          },
-          "sendable": {
-           "type": "boolean",
-           "description": "False: qe has no test for it yet, or the assignment says nothing about how to fix; the card offers no Send."
-          },
-          "owner": {
-           "anyOf": [
-            {
-             "type": "object",
-             "additionalProperties": false,
-             "properties": {
-              "scope": {
-               "type": "string"
-              },
-              "reason": {
-               "type": "string",
-               "description": "Display text the source composed for this place. Printed as text."
-              }
-             },
-             "required": [
-              "scope",
-              "reason"
-             ]
-            },
-            {
-             "type": "null"
-            }
-           ],
-           "description": "The proposed owner, or null: the card then shows Send to... with the scope list."
-          },
-          "pr": {
-           "anyOf": [
-            {
-             "type": "object",
-             "additionalProperties": false,
-             "properties": {
-              "url": {
-               "type": "string"
-              },
-              "state": {
-               "enum": [
-                "OPEN",
-                "MERGED"
-               ]
-              }
-             },
-             "required": [
-              "url",
-              "state"
-             ]
-            },
-            {
-             "type": "null"
-            }
-           ]
+          "card": {
+           "$ref": "#/components/schemas/ItemCard"
           }
          },
          "required": [
           "item",
-          "kind_label",
-          "repo",
-          "title",
-          "plain",
-          "detail",
-          "repro",
-          "sendable",
-          "owner",
-          "pr"
+          "card"
          ]
         }
        },
        "widget": {
-        "const": "finding-v1"
+        "anyOf": [
+         {
+          "type": "string",
+          "description": "The card's version, the edit-mode footer."
+         },
+         {
+          "type": "null"
+         }
+        ]
        },
        "more": {
         "anyOf": [
          {
           "type": "string",
-          "description": "\"18 more\": the open findings not served. Printed as text."
+          "description": "\"18 more\": the rows not served. Printed as text."
          },
          {
           "type": "null"
@@ -8614,7 +8341,7 @@
        }
       },
       "required": [
-       "cards",
+       "rows",
        "widget",
        "more"
       ]
@@ -10174,7 +9901,7 @@
    "BoardItem": {
     "type": "object",
     "additionalProperties": false,
-    "description": "One item the board can start a Claude session for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list. `fix` and `plan` are read by dispatch.",
+    "description": "One item the board can start a Claude session for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list.",
     "properties": {
      "item": {
       "type": "object",
@@ -10219,11 +9946,15 @@
      "dir": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Where the session runs: `path` (an offered directory), `repo` (the one offered checkout of that repository), or `worktree_of` and `path` (a git worktree registered in an offered checkout of that repository).",
       "properties": {
        "repo": {
         "type": "string"
        },
        "path": {
+        "type": "string"
+       },
+       "worktree_of": {
         "type": "string"
        }
       },
@@ -10255,9 +9986,7 @@
         "point",
         "suggest",
         "scratch",
-        "act",
-        "note",
-        "needs_you"
+        "act"
        ]
       },
       "description": "Which of the console's board tools the session is offered. Absent: none. `act` is added when `actions` is not empty."
@@ -10338,163 +10067,6 @@
        "views",
        "marks"
       ]
-     },
-     "fix": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "case": {
-        "type": "string"
-       },
-       "check": {
-        "type": "array",
-        "items": {
-         "type": "string"
-        }
-       },
-       "red_exit": {
-        "type": "integer"
-       },
-       "fixed_exit": {
-        "type": "integer"
-       },
-       "gates": {
-        "type": "array",
-        "items": {
-         "type": "array",
-         "items": {
-          "type": "string"
-         }
-        }
-       },
-       "setup": {
-        "type": "array",
-        "items": {
-         "type": "array",
-         "items": {
-          "type": "string"
-         }
-        }
-       },
-       "base": {
-        "type": "string"
-       },
-       "flip": {
-        "type": "string"
-       },
-       "issue": {
-        "type": "integer"
-       },
-       "issue_url": {
-        "type": "string"
-       },
-       "regression_pr": {
-        "type": [
-         "object",
-         "null"
-        ],
-        "additionalProperties": false,
-        "properties": {
-         "url": {
-          "type": "string"
-         },
-         "state": {
-          "type": "string",
-          "enum": [
-           "OPEN",
-           "MERGED",
-           "CLOSED"
-          ]
-         }
-        },
-        "required": [
-         "url",
-         "state"
-        ]
-       }
-      },
-      "required": [
-       "case",
-       "check",
-       "red_exit",
-       "fixed_exit",
-       "gates",
-       "base",
-       "issue",
-       "regression_pr"
-      ]
-     },
-     "plan": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "worktree": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "repo": {
-          "type": "string"
-         },
-         "base_ref": {
-          "type": "string"
-         },
-         "branch_name": {
-          "type": "string"
-         }
-        },
-        "required": [
-         "repo",
-         "base_ref",
-         "branch_name"
-        ]
-       },
-       "prepare": {
-        "type": "string",
-        "description": "The path (below /v1/console/) that makes the resolver's worktree."
-       },
-       "accept": {
-        "type": "string",
-        "description": "The path that takes the resolved commit into the job branch and merges it."
-       },
-       "release": {
-        "type": "string",
-        "description": "The path that removes the resolver's worktree and branch."
-       },
-       "status": {
-        "type": "string",
-        "description": "The path that reads where the branch and a commit stand now."
-       },
-       "checks": {
-        "type": "array",
-        "items": {
-         "type": "array",
-         "items": {
-          "type": "string"
-         }
-        },
-        "description": "Argument lists run in the worktree after a resolve; the result must be no worse than main's."
-       },
-       "land": {
-        "enum": [
-         "branch"
-        ]
-       },
-       "auto_land": {
-        "const": true,
-        "description": "The source merges the resolved commit itself; there is no Merge tap."
-       }
-      },
-      "required": [
-       "worktree",
-       "prepare",
-       "accept",
-       "release",
-       "status",
-       "checks",
-       "land",
-       "auto_land"
-      ],
-      "description": "How a job branch in conflict is resolved: the source owns every git write and the console owns the session, the worktree's checks and the record."
      }
     },
     "required": [
@@ -10634,7 +10206,7 @@
      },
      "can_send": {
       "type": "boolean",
-      "description": "A conflict: the one state that can be sent to a session."
+      "description": "A conflict the source serves as a `job-branch` board item: Send to <owner> opens a session for it."
      },
      "can_merge": {
       "type": "boolean",
@@ -11212,6 +10784,342 @@
         }
        }
       ]
+     }
+    ]
+   },
+   "ItemCard": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "One board item's card, whole: every word on it is the source's. The page reads values from `tone` (the card's rule and heading colour), `rank` (lower first, unranked last; the source's order within a rank) and `moving` (asked again through `card` every 5 s) and nothing else. A card with a `heading` draws the heading, `now`, `lines` and `needs` in place of `plain`, `detail` and `ref`. A tap on an action is `POST board/items/{kind}/{id}/do`: `show: scopes` first opens the console's scope list and sends the chosen scope, `text` opens `view/{action}`, `reply` opens a composer and sends its text, `watch` opens the session `session.binding` names in the console.",
+    "properties": {
+     "tone": {
+      "anyOf": [
+       {
+        "enum": [
+         "ok",
+         "warn",
+         "muted",
+         "busy"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rank": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "moving": {
+      "type": "boolean"
+     },
+     "eyebrow": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "title": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "plain": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "detail": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Printed under `plain` after a tap on Read more."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "One mono line under the text. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "link": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "url": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https://"
+         },
+         "label": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         }
+        },
+        "required": [
+         "url",
+         "label"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "why": {
+      "anyOf": [
+       {
+        "type": "string",
+        "description": "Display text the source composed for this place. Printed as text."
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "heading": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "now": {
+      "type": "string",
+      "description": "Display text the source composed for this place. Printed as text."
+     },
+     "lines": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+       "type": "string",
+       "description": "Display text the source composed for this place. Printed as text."
+      }
+     },
+     "needs": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "text": {
+          "type": "string",
+          "description": "Display text the source composed for this place. Printed as text."
+         },
+         "replies": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+           "type": "object",
+           "additionalProperties": false,
+           "properties": {
+            "id": {
+             "type": "string",
+             "pattern": "^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$"
+            },
+            "label": {
+             "type": "string",
+             "description": "Display text the source composed for this place. Printed as text."
+            },
+            "side_effect": {
+             "type": "boolean"
+            },
+            "show": {
+             "anyOf": [
+              {
+               "enum": [
+                "scopes",
+                "watch",
+                "text",
+                "reply"
+               ]
+              },
+              {
+               "type": "null"
+              }
+             ]
+            }
+           },
+           "required": [
+            "id",
+            "label",
+            "side_effect",
+            "show"
+           ]
+          }
+         },
+         "reply": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "text",
+         "replies",
+         "reply"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "actions": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "properties": {
+        "id": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$"
+        },
+        "label": {
+         "type": "string",
+         "description": "Display text the source composed for this place. Printed as text."
+        },
+        "side_effect": {
+         "type": "boolean"
+        },
+        "show": {
+         "anyOf": [
+          {
+           "enum": [
+            "scopes",
+            "watch",
+            "text",
+            "reply"
+           ]
+          },
+          {
+           "type": "null"
+          }
+         ]
+        }
+       },
+       "required": [
+        "id",
+        "label",
+        "side_effect",
+        "show"
+       ]
+      }
+     },
+     "session": {
+      "anyOf": [
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+         "binding": {
+          "type": "string",
+          "pattern": "^bs-[0-9a-f]{12}$"
+         }
+        },
+        "required": [
+         "binding"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "tone",
+     "rank",
+     "moving",
+     "eyebrow",
+     "title",
+     "plain",
+     "detail",
+     "ref",
+     "link",
+     "why",
+     "heading",
+     "now",
+     "lines",
+     "needs",
+     "actions",
+     "session"
+    ],
+    "examples": [
+     {
+      "tone": null,
+      "rank": null,
+      "moving": false,
+      "eyebrow": "qe · notes-repo · bug",
+      "title": "Two tool calls with the same id: the second silently replaces the first",
+      "plain": "When a session holds two tool calls with one id, only the second is kept.",
+      "detail": null,
+      "ref": "a test reproduces it",
+      "link": null,
+      "why": "It owns the transcript reader.",
+      "heading": "",
+      "now": "",
+      "lines": [],
+      "needs": null,
+      "actions": [
+       {
+        "id": "send",
+        "label": "Send to architect",
+        "side_effect": true,
+        "show": null
+       },
+       {
+        "id": "send",
+        "label": "Someone else",
+        "side_effect": true,
+        "show": "scopes"
+       }
+      ],
+      "session": null
+     },
+     {
+      "tone": "busy",
+      "rank": 1,
+      "moving": true,
+      "eyebrow": "qe · notes-repo · bug",
+      "title": "Two tool calls with the same id: the second silently replaces the first",
+      "plain": "When a session holds two tool calls with one id, only the second is kept.",
+      "detail": null,
+      "ref": null,
+      "link": null,
+      "why": null,
+      "heading": "architect is on it · 4 min",
+      "now": "Reading the transcript reader",
+      "lines": [],
+      "needs": null,
+      "actions": [
+       {
+        "id": "watch",
+        "label": "Watch the session",
+        "side_effect": false,
+        "show": "watch"
+       },
+       {
+        "id": "stop",
+        "label": "Stop",
+        "side_effect": true,
+        "show": null
+       }
+      ],
+      "session": {
+       "binding": "bs-0123456789ab"
+      }
      }
     ]
    }

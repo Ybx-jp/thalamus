@@ -49,7 +49,7 @@ const KINDS = [
   { kind: "pair", label: "Pair", phone: "two runs of one job, to judge", desk: "two runs of one job, judged side by side" },
   { kind: "changes", label: "Changes", phone: "a scope's changes being tested", desk: "the changes a scope's retro proposed, being tested" },
   // S3 draws the card, not its entry here; the descriptions are frontend's, in B2's register.
-  { kind: "finding", label: "Findings", phone: "what qe found, to send to a scope", desk: "what qe found, sent to a scope to fix" },
+  { kind: "items", label: "Items", phone: "cards a job sends, to act on", desk: "cards a job sends, each with what you can do" },
 ];
 
 // A new widget's size, in desktop cells. Chosen so each kind's comp content fits
@@ -57,7 +57,7 @@ const KINDS = [
 // table, inbox and controls at h3, and the app tile needs C1's ~260 px.
 const DEFAULT_SIZE = {
   number: [1, 2], series: [2, 2], table: [2, 3], tail: [1, 3],
-  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3], finding: [2, 3],
+  inbox: [2, 3], control: [1, 3], note: [1, 2], app: [2, 3], pair: [2, 3], changes: [2, 3], items: [2, 3],
 };
 
 // B3 designs the Number editor only. Every other kind gets the same form pattern —
@@ -78,12 +78,12 @@ const KIND_FIELDS = {
   pair: ["title"],
   // A changes widget lists one scope's (N10 §1); the source refuses one without a scope.
   changes: ["title", "scope"],
-  // A findings widget binds how many found cards it shows; the source serves qe's open findings.
-  finding: ["title", "limit"],
+  // An items widget binds how many cards it shows; which rows it lists is the source's.
+  items: ["title", "limit"],
 };
-// Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20, finding
+// Row limits per kind, inside the source's bounds (table and tail 1–50, inbox 1–20, items
 // 1–50). The second of each is the source's default, which the editor starts from.
-const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20], finding: [1, 3, 5, 10] };
+const LIMITS = { table: [5, 10, 20, 50], tail: [6, 12, 20, 50], inbox: [3, 5, 10, 20], items: [1, 3, 5, 10] };
 // The periods a series spans, and how many earlier periods a number sums to compare.
 const COUNTS = [4, 6, 8, 12, 18, 26, 52];
 const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
@@ -91,11 +91,10 @@ const COMPARES = [null, 1, 2, 3, 4, 6, 8, 12, 26, 52];
 const FIXED_SOURCE = { tail: "events", inbox: "findings" };
 // A new widget's title where the designer named one (N5: the inbox is "Rate what jobs
 // found"); every other kind starts untitled and prints its kind until he names it.
-const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested",
-                        finding: "What qe found" };
+const DEFAULT_TITLE = { inbox: "Rate what jobs found", pair: "Which run did better?", changes: "Changes being tested" };
 // How many rows a widget shows once its "N more ›" is tapped: the source's cap for its kind.
-// The findings widget opens the way the inbox does (designer ruling, 2026-12-01).
-const OPEN_LIMIT = { inbox: 20, finding: 50 };
+// The items widget opens the way the inbox does (designer ruling, 2026-12-01).
+const OPEN_LIMIT = { inbox: 20, items: 50 };
 // The pair card's version, sent with every pick (N9 §9). A change to what the card shows
 // or how it measures takes a new one, so picks made on different cards are told apart.
 const PAIR_WIDGET = "pair-v1";
@@ -340,11 +339,11 @@ function evalModel(kind, r) {
     case "changes":
       return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
         candidates: arr(res.candidates).map(candModel).filter(Boolean) });
-    case "finding":
-      // The source's cards are the found state (contract, change 10); `widget` is the card's
-      // version, the edit-mode footer as a pair's is.
+    case "items":
+      // Each row is the source's card, whole (contract 5.1); `widget` is the card's version, the
+      // edit-mode footer as a pair's is.
       return Object.assign(base, { foot: res.widget ? str(res.widget) : null,
-        items: arr(res.cards).map(foundModel).filter(Boolean), more: res.more ? str(res.more) : null });
+        rows: arr(res.rows).map(itemRow).filter(Boolean), more: res.more ? str(res.more) : null });
     default:
       return Object.assign(base, { unknown: true });
   }
@@ -713,11 +712,9 @@ async function evalWidget(w) {
   // (J3): the source serves it again, pick filled, when the binding names it.
   const held = w.kind === "pair" ? heldPair(w.id) : null;
   try {
-    // An opened inbox or findings widget asks for more rows; the saved widget keeps its own
-    // limit. A findings widget also names every finding in a dispatch state, which the source
-    // serves whatever the limit, so the cap never hides one (`dispatched`, never saved).
+    // An opened inbox or items widget asks for more rows; the saved widget keeps its own limit.
     const extra = Object.assign({}, S.opened.has(w.id) ? { limit: OPEN_LIMIT[w.kind] } : null,
-      held ? { pair: held } : null, w.kind === "finding" ? { dispatched: await activeDispatch() } : null);
+      held ? { pair: held } : null);
     const asked = Object.keys(extra).length ? Object.assign({}, w, { binding: Object.assign({}, w.binding, extra) }) : w;
     const r = await apiPost("board/eval", { widget: asked, range: S.range, scope: S.scope });
     model = evalModel(w.kind, r);
@@ -963,11 +960,11 @@ function paintFoot(s, w, model) {
 // A card's last line. Editing: the table and column names, in mono (D2). Viewing: where
 // the numbers come from, in words, linking the job that writes them (C1 "from <the job's
 // source> ›"); an inbox instead offers the findings it is not showing (B1 "3 more to rate ›"),
-// and a findings widget its found cards the same way, the same line and the same tap.
+// and an items widget its cards the same way, the same line and the same tap.
 function cardFoot(w, m) {
   if (!m || m.error) return null;
   if (editing()) return m.foot ? h("span.b-foot-names.mono", m.foot) : null;
-  if (w.kind === "inbox" || w.kind === "finding") {
+  if (w.kind === "inbox" || w.kind === "items") {
     if (!m.more) return null;
     return h("button.s-link.b-more", { type: "button", onclick: () => { S.opened.add(w.id); evalWidget(w); } },
       m.more + " ›");
@@ -994,7 +991,7 @@ function cardBody(w, m) {
     case "app": return appTile(w, m);
     case "pair": return pairBody(w, m);
     case "changes": return changesBody(w, m);
-    case "finding": return findingsBody(w, m);
+    case "items": return itemsBody(w, m);
     default: return null;
   }
 }
@@ -1696,183 +1693,213 @@ function actCommands(items, seen) {
   return out;
 }
 
-// ------------------------------------------------- what qe found (S3; contract 5)
+// ------------------------------------------------- items the source sends (S3; contract 5)
 //
-// A findings widget lists qe's findings, one card each, and each card changes in place: found
-// (the source's eval: the facts, the regression line, the suggested owner), then whatever the
-// console's dispatch record says (working, needs you, fix ready, merging, done, stopped). Every
-// word on the card is the source's or the console's; the page picks only where it goes. The
-// state is an enum the console sets, never a sentence, and the page uses it for two things: the
-// card's `data-state`, which the stylesheet turns into the --ok and --warn rules S3 draws, and
-// how often to ask again (every 5 s while the console's watcher is moving a card on).
+// An items widget lists the rows the jobs source serves, `{item, card}`, one card each, and each
+// card changes in place. Every word on a card is the source's; the page reads values from three
+// fields only: `tone` (the card's `data-tone`, which the stylesheet turns into S3's --ok, --warn,
+// muted and busy rules), `rank` (the order) and `moving` (ask again for that card every 5 s).
+// A tap is `POST board/items/<kind>/<id>/do`, and the source answers the new card.
 //
 // Decisions S3 and the contract leave to the page, taken here:
-// - The widget is a list, like the inbox: S3's standalone card is one finding in it, its items
+// - The widget is a list, like the inbox: S3's standalone card is one row in it, its rows
 //   separated by a hair rule inside the board card rather than drawn as cards in a card.
-// - "Someone else ›" opens the console's scope list (spawn-options) under the card; a tap on a
-//   scope is the Send. With no suggested owner the primary button reads "Send to…" and opens
-//   the same list (designer ruling, 2026-12-01).
-// - "See the change" opens the action's link when it carries one (the pull request) and
-//   otherwise the console's diff, in a sheet. "Reply" opens a one-line composer in a sheet.
-// - A tap that the console refuses keeps the card as it was and prints the console's sentence
-//   under it in --danger.
-// - A found card prints `plain`, the source's first whole sentence, and keeps `detail`, the rest,
-//   behind "Read more" (designer ruling, 2026-12-01). Taken here: the detail opens between the
-//   sentence and the button, so the button stays under the text it governs and reads "Show less"
-//   where the reading ended; the toggle flips the open card in place rather than repainting it,
-//   so focus stays on the button; the open state lives in FOUND for as long as the page does and
-//   is written nowhere else. A dispatch state draws its own lines and neither field.
+// - An action with `show: "scopes"` opens the console's scope list under the card, and a tap on
+//   a scope is the action with that scope. First in the row it is the primary button ("Send
+//   to…"); later it is a link ("Someone else ›") (designer ruling, 2026-12-01).
+// - `show: "text"` opens the action's link when the source answers one, and otherwise its text,
+//   in a sheet. `show: "reply"` and a needs-you card's Reply open a one-line composer in a sheet.
+//   `show: "watch"` opens the session the card names in the console.
+// - A tap that the source refuses keeps the card as it was and prints the sentence under it in
+//   --danger. A card whose source cannot be reached keeps its last state, with a stale line.
+// - `plain` is always printed; `detail` waits behind "Read more" (designer ruling, 2026-12-01),
+//   opening between the sentence and the button, so the button stays under the text it governs
+//   and reads "Show less" where the reading ended; the toggle flips the open card in place rather
+//   than repainting it, so focus stays on the button; the open state lives in ITEMS for as long as
+//   the page does and is written nowhere else. A card with a `heading` draws its own lines and
+//   neither field.
 
-const DISPATCH_IDS_MAX = 20;
-const FOUND = new Map();      // finding id -> {model, dispatch, el, busy, error, picking}
-let dispatchTimer = 0;
-let scopeList = null;         // the console's known scopes, for "Someone else ›" (lazy)
+const ITEM_POLL_MS = 5000;
+const ITEM_TONES = ["ok", "warn", "muted", "busy"];
+const ITEM_SHOWS = ["scopes", "watch", "text", "reply"];
+const ITEMS = new Map();      // "<kind>/<id>" -> {item, card, el, at, busy, error, picking, picked, open, stale}
+let itemTimer = 0;
+let scopeList = null;         // the console's known scopes, for a `show: "scopes"` action (lazy)
 
-/**
- * A found card from the source's eval, as the card reads it, or null. The top line is S3's
- * "qe · thalamus · bug": who found it, the repository, the kind. `repro` is the source's
- * sentence about qe's test; while that test is a pull request the card links it.
- */
-function foundModel(x) {
-  const item = x && typeof x === "object" ? sessionItem(x.item) : null;
-  if (!item || item.kind !== "qe-finding") return null;
+/** A card as the source composes it (contract 5.1), as the page reads it, or null. */
+function cardModel(c) {
+  if (!c || typeof c !== "object") return null;
   const str = (v) => (v == null ? "" : String(v));
-  const owner = x.owner && typeof x.owner === "object" && x.owner.scope ? { scope: str(x.owner.scope), reason: str(x.owner.reason) } : null;
-  const pr = x.pr && typeof x.pr === "object" ? x.pr : null;
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  const act = (a) => (a && typeof a.id === "string" && /^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$/.test(a.id) && a.label
+    ? { id: a.id, label: str(a.label), side_effect: a.side_effect === true,
+        show: ITEM_SHOWS.includes(a.show) ? a.show : null } : null);
+  const link = c.link && typeof c.link === "object" && httpsUrl(c.link.url) ? { url: httpsUrl(c.link.url), label: str(c.link.label) } : null;
+  // At most two answers as buttons; Reply is never one of them and is offered as a link beside
+  // them while the source says the session waits on him (designer ruling, 2026-12-02).
+  const needs = c.needs && typeof c.needs === "object"
+    ? { text: str(c.needs.text), reply: c.needs.reply === true,
+        replies: arr(c.needs.replies).map((a) => act(a && { ...a, side_effect: true })).filter(Boolean).slice(0, 2) } : null;
   return {
-    id: item.id, line: ["qe", str(x.repo), str(x.kind_label)].filter(Boolean).join(" · "),
-    title: str(x.title), plain: str(x.plain), detail: x.detail ? str(x.detail) : null,
-    regression: { text: str(x.repro), url: pr && pr.state === "OPEN" ? httpsUrl(pr.url) : null, label: "qe's pull request" },
-    sendable: x.sendable === true, owner,
+    tone: ITEM_TONES.includes(c.tone) ? c.tone : null,
+    rank: Number.isInteger(c.rank) && c.rank >= 0 ? c.rank : null,
+    moving: c.moving === true,
+    eyebrow: str(c.eyebrow), title: str(c.title), plain: str(c.plain), detail: c.detail ? str(c.detail) : null,
+    ref: c.ref ? str(c.ref) : null, link, why: c.why ? str(c.why) : null,
+    heading: str(c.heading), now: str(c.now), lines: arr(c.lines).map(str).filter(Boolean),
+    needs, actions: arr(c.actions).map(act).filter(Boolean).slice(0, 4),
+    binding: c.session && typeof c.session === "object" && /^bs-[0-9a-f]{12}$/.test(c.session.binding || "")
+      ? c.session.binding : null,
   };
 }
 
+/** A row of an items widget, `{item, card}`, as the page reads it, or null. */
+function itemRow(x) {
+  const item = x && typeof x === "object" ? sessionItem(x.item) : null;
+  const card = item ? cardModel(x.card) : null;
+  return item && card ? { item, card } : null;
+}
+
+const itemKey = (item) => item.kind + "/" + item.id;
+
 /**
- * The order the cards stand in (designer ruling, 2026-12-01): every card in a dispatch state
- * above every found card, needs you first, so a needs-you card never sits under the "N more"
- * line. The console says which is which by `rank`, so the page sorts on a number and names no
- * state. Within a rank the source's order stands (`at`: sendable first, then newest); the
- * ruling orders the ranks only, and keeping the source's order adds no precedence of the page's.
+ * The order the cards stand in (designer ruling, 2026-12-01): lower `rank` first, a card with
+ * none after every ranked one, so a needs-you card never sits under the "N more" line. Within
+ * a rank the source's order stands (`at`).
  */
-function foundOrder(cards) {
-  const r = (c) => (typeof c.rank === "number" ? c.rank : 2);
+function itemOrder(cards) {
+  const r = (c) => (typeof c.rank === "number" ? c.rank : Infinity);
   return cards.slice().sort((a, b) => r(a) - r(b) || a.at - b.at);
 }
 
-function foundEntry(id) {
-  const cur = FOUND.get(id) || { dispatch: null, busy: false, error: null, picking: false, open: false, at: 0 };
-  if (!cur.el) cur.el = h("article.fc", { "data-finding": id });
-  FOUND.set(id, cur);
+function itemEntry(item) {
+  const key = itemKey(item);
+  const cur = ITEMS.get(key) || { item, card: null, busy: false, error: null, picking: null, open: false, stale: false, at: 0 };
+  if (!cur.el) cur.el = h("article.fc", { "data-item": key });
+  ITEMS.set(key, cur);
   return cur;
 }
 
-/**
- * Every finding the console has in a dispatch state, asked before the widget is evaluated: the
- * ids go to the source as `dispatched`, which serves each whatever the limit, and each card's
- * state is known before its first paint, so it is drawn in its place rather than moved there.
- */
-async function activeDispatch() {
-  let got;
-  try { got = await consoleApi("board/dispatch"); } catch (_) { return []; }
-  const ids = [];
-  for (const [id, d] of Object.entries(got && typeof got === "object" ? got : {})) {
-    const next = sessionItem({ kind: "qe-finding", id }) ? dispatchModel(d) : null;
-    if (!next || ids.length >= DISPATCH_IDS_MAX) continue;
-    foundEntry(id).dispatch = next;
-    ids.push(id);
-  }
-  return ids;
-}
-
-function findingsBody(w, m) {
-  if (!m.items.length) return h("div.muted.b-none", "qe has nothing open");
-  const cards = m.items.map((f, at) => {
-    const cur = foundEntry(f.id);
-    cur.model = f;
+function itemsBody(w, m) {
+  if (!m.rows.length) return h("div.muted.b-none", "nothing here now");
+  const cards = m.rows.map((r, at) => {
+    const cur = itemEntry(r.item);
+    cur.card = r.card;
+    cur.stale = false;
     cur.at = at;
-    paintFound(f.id);
+    paintItem(itemKey(r.item));
     return cur;
   });
-  const list = h("div.b-found", foundOrder(cards.map((c) => ({ rank: c.dispatch && c.dispatch.rank, at: c.at, el: c.el })))
-    .map((c) => c.el));
-  // After the card has put the list in the document: loadDispatch asks only for cards on the page.
-  setTimeout(loadDispatch, 0);
+  const list = h("div.b-found", itemOrder(cards.map((c) => ({ rank: c.card.rank, at: c.at, el: c.el }))).map((c) => c.el));
+  setTimeout(pollItems, 0);
   return list;
 }
 
-/** Put a list's cards back in foundOrder after a card's rank changed (sent, or now needs you). */
-function reorderFound(list) {
-  const cards = [...list.children].map((el) => FOUND.get(el.dataset.finding)).filter(Boolean)
-    .map((c) => ({ rank: c.dispatch && c.dispatch.rank, at: c.at, el: c.el }));
-  const order = foundOrder(cards).map((c) => c.el);
+/** Put a list's cards back in itemOrder after a card's rank changed. */
+function reorderItems(list) {
+  const cards = [...list.children].map((el) => ITEMS.get(el.dataset.item)).filter(Boolean)
+    .map((c) => ({ rank: c.card && c.card.rank, at: c.at, el: c.el }));
+  const order = itemOrder(cards).map((c) => c.el);
   if (order.some((el, i) => list.children[i] !== el)) list.append(...order);
 }
 
-async function loadDispatch() {
-  clearTimeout(dispatchTimer);
-  const ids = [...FOUND.keys()].filter((id) => FOUND.get(id).el.isConnected).slice(0, DISPATCH_IDS_MAX);
-  for (const id of [...FOUND.keys()]) if (FOUND.get(id).model && !FOUND.get(id).el.isConnected) FOUND.delete(id);
-  if (!ids.length) return;
-  try {
-    const got = await consoleApi("board/dispatch?ids=" + ids.map(encodeURIComponent).join(","));
-    const moved = new Set();
-    for (const id of ids) {
-      const cur = FOUND.get(id);
-      if (!cur) continue;
-      const next = dispatchModel(got && got[id]);
-      if (JSON.stringify(next) !== JSON.stringify(cur.dispatch)) {
-        if ((next && next.rank) !== (cur.dispatch && cur.dispatch.rank)) moved.add(cur.el.parentElement);
-        cur.dispatch = next;
-        paintFound(id);
-      }
+/** Ask the source again for every card on the page that is moving, and again soon while one does. */
+async function pollItems() {
+  clearTimeout(itemTimer);
+  for (const [k, c] of [...ITEMS]) if (!c.el.isConnected) ITEMS.delete(k);
+  const moving = [...ITEMS.values()].filter((c) => c.card && c.card.moving);
+  if (!moving.length) return;
+  const lists = new Set();
+  await Promise.all(moving.map(async (cur) => {
+    const key = itemKey(cur.item);
+    let next = null;
+    try {
+      next = cardModel(await consoleApi("board/items/" + encodeURIComponent(cur.item.kind) + "/" + encodeURIComponent(cur.item.id) + "/card"));
+    } catch (_) {
+      cur.stale = true;
+      paintItem(key);
+      return;
     }
-    for (const list of moved) if (list) reorderFound(list);
-  } catch (_) {
-    // No dispatch records (a console without them answers 404): every card stays as found.
-  }
-  if (ids.some((id) => FOUND.has(id) && dispatchMoving(FOUND.get(id).dispatch))) {
-    dispatchTimer = setTimeout(loadDispatch, DISPATCH_POLL_MS);
-  }
+    if (!next) return;
+    if (next.rank !== cur.card.rank) lists.add(cur.el.parentElement);
+    const was = JSON.stringify(cur.card);
+    cur.card = next;
+    if (cur.stale || JSON.stringify(next) !== was) { cur.stale = false; paintItem(key); }
+  }));
+  for (const list of lists) if (list) reorderItems(list);
+  if ([...ITEMS.values()].some((c) => c.card && c.card.moving)) itemTimer = setTimeout(pollItems, ITEM_POLL_MS);
 }
 
-function paintFound(id) {
-  const cur = FOUND.get(id);
-  if (!cur) return;
-  const f = cur.model, d = cur.dispatch;
-  const el = cur.el;
-  el.dataset.state = d ? d.state : "found";
-  const kids = [h("p.fc-line.mono", f.line), h("h3.fc-title", f.title)];
-  if (!d) {
-    kids.push(h("p.fc-plain", f.plain));
-    if (f.detail) kids.push(...detailFold(id, cur, f.detail));
-    if (f.regression.text) {
-      kids.push(h("p.fc-reg.mono", f.regression.text,
-        f.regression.url ? [" ", h("a.s-link.fc-reg-a", { href: f.regression.url, target: "_blank", rel: "noopener noreferrer" },
-          f.regression.label + " ›")] : null));
+/** The ruled part of a card with a heading: the heading, the Now line, the lines and the question. */
+function cardState(c) {
+  const ruled = [h("p.fc-head", c.heading)];
+  if (c.now) ruled.push(h("p.fc-now", "Now: " + c.now));
+  if (c.lines.length) ruled.push(h("ul.fc-ev", c.lines.map((x) => h("li", h("span.fc-tick", { "aria-hidden": "true" }, "✓"), x))));
+  if (c.needs && c.needs.text) ruled.push(h("p.fc-needs", c.needs.text));
+  if (c.link) {
+    ruled.push(h("p.fc-link", h("a.s-link", { href: c.link.url, target: "_blank", rel: "noopener noreferrer" }, c.link.label + " ›")));
+  }
+  return h("div.fc-state", ruled);
+}
+
+/** A card's taps in order: a needs-you card's answers, then Reply, then the source's actions. */
+function cardActs(c) {
+  return (c.needs ? c.needs.replies.concat(c.needs.reply ? [{ id: "reply", label: "Reply", side_effect: false, show: "reply", link: true }] : []) : [])
+    .concat(c.actions.map((a, i) => (a.show === "scopes" && i > 0 ? { ...a, link: true } : a)));
+}
+
+/**
+ * The card's buttons. The first is primary when it changes something, unless it takes something
+ * back: Undo is always the outline style. A link-style tap reads "<label> ›".
+ */
+function cardButtons(key, c, cur) {
+  const all = cardActs(c);
+  if (!all.length) return null;
+  let primary = false;
+  return h("div.fc-acts", all.map((a) => {
+    if (a.link) {
+      return h("button.s-link" + (a.show === "reply" ? ".fc-reply-link" : ".fc-other"),
+        { type: "button", disabled: cur.busy, "aria-expanded": a.show === "scopes" ? String(cur.picking === a.id) : null,
+          onclick: () => itemAct(key, a) }, a.label + " ›");
     }
-    if (f.sendable) {
-      const send = f.owner
-        ? h("button.s-btn.primary.fc-send", { type: "button", disabled: cur.busy, onclick: () => sendFinding(id, f.owner.scope) },
-          "Send to " + f.owner.scope)
-        : h("button.s-btn.primary.fc-send", { type: "button", disabled: cur.busy, "aria-expanded": String(cur.picking),
-            onclick: () => pickScope(id) }, "Send to…");
-      kids.push(h("div.fc-acts", send, f.owner
-        ? h("button.s-link.fc-other", { type: "button", "aria-expanded": String(cur.picking), onclick: () => pickScope(id) }, "Someone else ›")
-        : null));
-      if (f.owner && f.owner.reason) kids.push(h("p.fc-why", f.owner.reason));
-      if (cur.picking) kids.push(scopePicker(id));
-    }
+    const first = !primary && a.side_effect && a.id !== "undo";
+    if (first) primary = true;
+    return h("button.s-btn.fc-act" + (first ? ".primary.fc-send" : ""),
+      { type: "button", disabled: cur.busy, "aria-expanded": a.show === "scopes" ? String(cur.picking === a.id) : null,
+        onclick: () => itemAct(key, a) }, a.label);
+  }));
+}
+
+function paintItem(key) {
+  const cur = ITEMS.get(key);
+  if (!cur || !cur.card) return;
+  const c = cur.card;
+  if (c.tone) cur.el.dataset.tone = c.tone; else delete cur.el.dataset.tone;
+  const kids = [c.eyebrow ? h("p.fc-line.mono", c.eyebrow) : null, h("h3.fc-title", c.title)];
+  if (c.heading) {
+    kids.push(cardState(c));
   } else {
-    kids.push(dispatchState(d), dispatchButtons(d, cur.busy, (a) => dispatchAct(id, a)));
+    if (c.plain) kids.push(h("p.fc-plain", c.plain));
+    if (c.detail) kids.push(...detailFold(key, cur, c.detail));
+    if (c.ref || c.link) {
+      kids.push(h("p.fc-reg.mono", c.ref || "",
+        c.link ? [c.ref ? " " : "", h("a.s-link.fc-reg-a", { href: c.link.url, target: "_blank", rel: "noopener noreferrer" },
+          c.link.label + " ›")] : null));
+    }
   }
+  kids.push(cardButtons(key, c, cur));
+  if (c.why) kids.push(h("p.fc-why", c.why));
+  if (cur.picking) kids.push(scopePicker(key));
   if (cur.error) kids.push(h("p.fc-err", { role: "status" }, cur.error));
-  el.replaceChildren(...kids.filter(Boolean));
+  if (cur.stale) kids.push(h("p.fc-stale", "The source did not answer; this is the card as it last stood."));
+  cur.el.replaceChildren(...kids.filter(Boolean));
 }
 
-/** The found card's detail and the "Read more" / "Show less" button under it. */
-function detailFold(id, cur, text) {
-  const body = h("p.fc-detail", { id: "fc-detail-" + id, hidden: !cur.open }, text);
-  const btn = h("button.s-link.fc-more", { type: "button", "aria-expanded": String(cur.open), "aria-controls": body.id,
+/** The card's detail and the "Read more" / "Show less" button under it. */
+function detailFold(key, cur, text) {
+  const id = "fc-detail-" + key.replace(/[^A-Za-z0-9_-]/g, "-");
+  const body = h("p.fc-detail", { id, hidden: !cur.open }, text);
+  const btn = h("button.s-link.fc-more", { type: "button", "aria-expanded": String(cur.open), "aria-controls": id,
     onclick: () => {
       cur.open = !cur.open;
       body.hidden = !cur.open;
@@ -1882,86 +1909,92 @@ function detailFold(id, cur, text) {
   return [body, btn];
 }
 
-function scopePicker(id) {
+function scopePicker(key) {
+  const cur = ITEMS.get(key);
   if (!scopeList) {
-    consoleApi("spawn-options").then((o) => { scopeList = Array.isArray(o.scopes) ? o.scopes.map(String) : []; paintFound(id); },
-      () => { scopeList = []; paintFound(id); });
+    consoleApi("spawn-options").then((o) => { scopeList = Array.isArray(o.scopes) ? o.scopes.map(String) : []; paintItem(key); },
+      () => { scopeList = []; paintItem(key); });
     return h("p.fc-pick.muted", "…");
   }
   if (!scopeList.length) return h("p.fc-pick.muted", "The console lists no scopes.");
-  return h("div.fc-pick", { role: "group", "aria-label": "Send to" },
-    scopeList.map((sc) => h("button.b-chip-btn.fc-scope", { type: "button", onclick: () => sendFinding(id, sc) }, sc)));
+  return h("div.fc-pick", { role: "group", "aria-label": "Choose a scope" },
+    scopeList.map((sc) => h("button.b-chip-btn.fc-scope", { type: "button", onclick: () => itemDo(key, cur.picking, { scope: sc }) }, sc)));
 }
 
-function pickScope(id) {
-  const cur = FOUND.get(id);
-  if (!cur) return;
-  cur.picking = !cur.picking;
-  paintFound(id);
-}
-
-// Send, Stop, Merge, Retry and a needs-you answer change things outside this page, so each
-// runs from his tap and nothing else (contract 5.1): only from a click handler, and only while
-// the tap's activation is live.
-async function dispatchPost(id, path, body) {
-  const cur = FOUND.get(id);
-  if (!cur || cur.busy || !userJustActed(navigator)) return;
+// A tap that changes something outside this page runs from his tap and nothing else (contract
+// 5.1): only from a click handler, and only while the tap's activation is live.
+async function itemDo(key, action, extra) {
+  const cur = ITEMS.get(key);
+  if (!cur || cur.busy || !action || !userJustActed(navigator)) return;
   cur.busy = true;
   cur.error = null;
-  paintFound(id);
+  paintItem(key);
   try {
-    await consolePost(path, body);
+    const next = cardModel(await consolePost("board/items/" + encodeURIComponent(cur.item.kind) + "/"
+      + encodeURIComponent(cur.item.id) + "/do", Object.assign({ action }, extra || null)));
+    if (next) {
+      const moved = next.rank !== (cur.card && cur.card.rank);
+      cur.card = next;
+      cur.stale = false;
+      if (moved && cur.el.parentElement) reorderItems(cur.el.parentElement);
+    }
   } catch (e) {
     cur.error = e.message || String(e);
   }
   cur.busy = false;
-  cur.picking = false;
-  paintFound(id);
-  loadDispatch();
+  cur.picking = null;
+  paintItem(key);
+  pollItems();
 }
 
-function sendFinding(id, scope) {
-  return dispatchPost(id, "board/dispatch", scope ? { finding: id, scope } : { finding: id });
+function itemAct(key, a) {
+  const cur = ITEMS.get(key);
+  if (!cur) return;
+  if (a.show === "scopes") { cur.picking = cur.picking === a.id ? null : a.id; paintItem(key); return; }
+  if (a.show === "watch") return watchItem(key);
+  if (a.show === "text") return openItemText(key, a);
+  if (a.show === "reply") {
+    return replySheet(cur.card && cur.card.heading, (text) => itemDo(key, a.id, { text }));
+  }
+  return itemDo(key, a.id);
 }
 
-function dispatchAct(id, a) {
-  const cur = FOUND.get(id);
-  const d = cur && cur.dispatch;
-  const enc = encodeURIComponent(id);
-  if (a.id === "watch") { if (d && d.session) location.href = consoleLink(d.session); return; }
-  if (a.id === "see") return openDiff(id);
-  if (a.id === "reply") return openReply(id);
-  if (a.id === "stop" || a.id === "merge") return dispatchPost(id, "board/dispatch/" + enc + "/" + a.id, {});
-  if (a.id === "retry") return sendFinding(id, d && d.scope);
-  if (/^say:\d{1,2}$/.test(a.id)) return dispatchPost(id, "board/dispatch/" + enc + "/say", { action: a.id });
+/** Watch the session: the console's window for the session the card names. */
+async function watchItem(key) {
+  const cur = ITEMS.get(key);
+  const b = cur && cur.card && cur.card.binding;
+  if (!b) return;
+  try {
+    const st = await consoleApi("board/session/" + encodeURIComponent(b) + "/where");
+    if (st && typeof st.session_id === "string" && st.session_id) { location.href = consoleLink(st.session_id); return; }
+    cur.error = "That session is not running.";
+  } catch (e) { cur.error = e.message || String(e); }
+  paintItem(key);
 }
 
-// The console answers {diff} until the fix has a pull request, then {url} (contract, change 4).
-async function openDiff(id) {
+// The source answers {url} (https only) or {text}.
+async function openItemText(key, a) {
+  const cur = ITEMS.get(key);
+  if (!cur) return;
   let got;
-  try { got = await consoleApi("board/dispatch/" + encodeURIComponent(id) + "/diff"); }
-  catch (e) { got = { error: e.message || String(e) }; }
+  try {
+    got = await consoleApi("board/items/" + encodeURIComponent(cur.item.kind) + "/" + encodeURIComponent(cur.item.id)
+      + "/view/" + encodeURIComponent(a.id));
+  } catch (e) { got = { error: e.message || String(e) }; }
   const url = httpsUrl(got && got.url);
   if (url) { window.open(url, "_blank", "noopener,noreferrer"); return; }
-  const text = got && typeof got.diff === "string" ? got.diff : "The change did not load: " + ((got && got.error) || "no diff");
-  dispatchSheet("The change", h("div.fc-diff-wrap", h("pre.fc-diff", text)));
+  const text = got && typeof got.text === "string" ? got.text : "It did not load: " + ((got && got.error) || "nothing to show");
+  cardSheet(a.label, h("div.fc-diff-wrap", h("pre.fc-diff", text)));
 }
 
-function openReply(id) {
-  const cur = FOUND.get(id);
-  replySheet(cur && cur.dispatch && cur.dispatch.heading,
-    (text) => dispatchPost(id, "board/dispatch/" + encodeURIComponent(id) + "/say", { action: "reply", text }));
-}
-
-// ------------------------------- job commits not in main yet (N11 L4, L5)
+// ------------------------------- job commits not in main yet (N11 L4)
 //
-// A widget of its own, drawn by dispatch.js above the grid. Decisions N11 leaves to the page,
+// A widget of its own, drawn by cards.js above the grid. Decisions N11 leaves to the page,
 // taken here:
 // - It sits outside the saved layout: the jobs source's board/eval has no kind for it, and it
 //   is a fact about every job's branches rather than a binding he pins, so every board shows
 //   it under every scope.
-// - It is read when the board loads and when the page comes back into view; a card the console
-//   is moving is asked again every 5 s, as the findings widget's are.
+// - It is read when the board loads and when the page comes back into view.
 // - A source without the landing paths answers 404, and then the widget is not drawn.
 const landingEl = document.getElementById("landing");
 let landingSeq = 0;
@@ -1969,14 +2002,12 @@ let landingSeq = 0;
 async function loadLanding() {
   if (!landingEl) return;
   const seq = ++landingSeq;
-  let list = null, err = null, active = {};
+  let list = null, err = null;
   try { list = await api("landing"); } catch (e) { err = e; }
-  try { active = await consoleApi("board/dispatch?kind=job-branch"); } catch (_) { active = {}; }
   if (seq !== landingSeq) return;
   if (err && err.status === 404) { landingEl.hidden = true; return; }
-  landingEl.replaceChildren(landingWidget(list, active, err, Date.now()));
+  landingEl.replaceChildren(landingWidget(list, err, Date.now()));
   landingEl.hidden = false;
-  loadBranchDispatch();
 }
 branchesChanged = () => loadLanding();
 
@@ -2814,8 +2845,8 @@ async function openEditor(kind, existing, slot) {
       } else if (f === "limit") {
         const opts = LIMITS[kind];
         if (b.limit == null) b.limit = opts[1];
-        // A findings widget counts cards, not rows; the cards in a dispatch state come on top.
-        const unit = kind === "finding" ? ["Found cards", (n) => n + (n === 1 ? " card" : " cards")] : ["Rows", (n) => n + " rows"];
+        // An items widget counts cards, not rows; the cards the source ranks come on top.
+        const unit = kind === "items" ? ["Cards", (n) => n + (n === 1 ? " card" : " cards")] : ["Rows", (n) => n + " rows"];
         rows.push(field(unit[0], select(opts.map((n) => ({ id: n, label: unit[1](n) })), b.limit,
           (v) => { b.limit = Number(v); })));
       } else if (f === "text") {

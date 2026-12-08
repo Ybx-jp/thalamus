@@ -138,7 +138,7 @@ The same block says what the session is for, and the console writes none of it:
 - `kickoff`: the first message typed to the session once it starts, at most 200
   characters. The feed does not show it. Absent, the app's first question is the first turn.
 - `tools`: which of the console's board tools the session is offered: `point`, `suggest`,
-  `scratch`, `act`, `note`, `needs_you`. Absent, none; a tool the session was not offered is
+  `scratch`, `act`. Absent, none; a tool the session was not offered is
   refused.
 - `actions`: what `board_act` can ask the item's app to do, up to 12 `{name, about}`. Each
   `about` becomes one line of the seed, so it says what the action does and what `args` it
@@ -153,9 +153,48 @@ rebuild from the items in order. A 400 carries the sentence the model reads as t
 and nothing is appended.<!-- (A0315, cites-as-live) -->
 
 A `job-branch` item exists only for a branch in `conflict` (409 otherwise: a branch waiting on the
-operator's own edits is never sent) and carries a `plan` where a qe finding carries `fix`:
-the worktree, the paths of the source's `prepare`, `accept`, `release` and `status`, the `checks`
-a resolution must pass no worse than main, `land: branch` and `auto_land: true`.
+operator's own edits is never sent). The branch card's **Send to <owner>** starts an ordinary
+board session for it in the owner's scope.
+
+`dir` says where the session runs: `path` (a directory the console offers), `repo` (the one
+offered checkout of that repository), or `worktree_of` and `path`, a git worktree the source
+made for the item, accepted only when an offered checkout of that repository lists it in
+`git worktree list`. When the console asks for the block on the source's behalf (below) it adds
+`?role=<role>`, and the block is the one for that role's session.
+
+## Item cards
+
+An `items` widget binding is evaluated like any other, and the source answers `rows`, each
+`{item: {kind, id}, card}`, with `widget` (the card's version) and `more`. Every row the
+source ranks is served whatever the limit. The card (`ItemCard` in the spec) is the whole of
+what the row shows, and every word on it is the source's: `eyebrow`, `title`, `plain`,
+`detail`, `ref`, `link`, `why`, or in their place `heading`, `now`, `lines` and `needs`. The
+page reads values from three fields only: `tone` (`ok`, `warn`, `muted`, `busy` or null; the
+card's rule and heading colour), `rank` (lower first, unranked last) and `moving` (ask again
+every 5 s). `actions` are the taps, each `{id, label, side_effect, show}`; `show` is `scopes`
+(the console's scope list first, the chosen scope sent with the tap), `watch` (open the session
+`session.binding` names), `text` (`GET board/items/<kind>/<id>/view/<action>`: `{url}`, https
+only, or `{text}`), `reply` (a composer; its text sent with the tap), or null.
+
+`POST board/items/<kind>/<id>/do {action, scope?, text?}` is a tap. The source answers the new
+card at once and does slow work later; a 400 carries the sentence the card prints under itself.
+`GET board/items/<kind>/<id>/card` is the card alone.
+
+## What a source may call back
+
+After a tap, and for seven days after the item's last one, the source may drive that item's
+sessions through the console. Each call carries `Authorization: Bearer <token>`, the token the
+console sends the source (`--jobs-token-file`); a wrong token or a lapsed tap is 401, and only a
+tap renews it. The console keeps no state for the work, only the sessions.
+
+| Call | What it does |
+|---|---|
+| `POST /api/items/<kind>/<id>/sessions {role}` | start the session for `role` (`^[a-z][a-z0-9-]{0,20}$`, empty for the operator's): the console asks `GET board/items/<kind>/<id>?via=board&role=<role>` and starts it as any board session; a live session in the same role is returned (`reused: true`); 409 when two are already live. Answers `{binding, role, reused, state}` |
+| `GET /api/items/<kind>/<id>/sessions/<binding>?since=` | `{live, working, waiting, waiting_text, ended, session_ids, refusals}`; `refusals` are the guard blocks any of the binding's sessions hit after `since` (an ISO time) |
+| `POST /api/items/<kind>/<id>/sessions/<binding>/say {text}` | type into the session, refused while it waits on a prompt |
+| `POST /api/items/<kind>/<id>/sessions/<binding>/close` | close its window; the binding has ended |
+
+A binding of another item is 404.
 
 ## Job branches
 
@@ -163,13 +202,8 @@ A job that commits does so onto `jobs/<name>` and merges into main from there. W
 is read from the refs on every request, never from a run's record: `GET landing` lists every
 branch main does not hold per repository (state, files, commits ahead, the oldest unmerged
 commit's date, `needs_you` from the job's `landing.escalate`, the run that last reported it),
-`GET landing/<id>` one branch (`GET landing/<id>/diff`: for a branch in conflict, what main and the branch each changed in the files both change) and, with `?sha=`, whether that commit is live and what Undo of it
-takes back, and a run's `landing`, a change's `live` and `landing` and a candidate's `commit` say the same about their commits. A row also names the next scheduled run of any job that commits in its repository (`next_try_ms`) and, on the tune and A/B branches, the jobs being tuned (`tuned`); a repository lists its `total` of job branches.
-`POST landing/<id>/merge` is Try merging now and `POST landing/<id>/undo` takes a commit on
-main back; a conflict and a refusal are answered as data. `prepare`, `accept` and `release`
-are the console's calls for a Claude resolution: `accept` takes the resolved commit into the job
-branch as a merge whose first parent is main and merges it, so an Undo of it restores main
-as it was.
+`GET landing/<id>` one branch (`GET landing/<id>/diff`: for a branch in conflict, what main and the branch each changed in the files both change) and, with `?sha=`, whether that commit is live, and a run's `landing`, a change's `live` and `landing` and a candidate's `commit` say the same about their commits. A row also names the next scheduled run of any job that commits in its repository (`next_try_ms`) and, on the tune and A/B branches, the jobs being tuned (`tuned`); a repository lists its `total` of job branches.
+`POST landing/<id>/merge` is Try merging now; a conflict and a refusal are answered as data.
 
 An app's grant gains a third list, `sessions`, beside `read` and `write`: the item kinds the
 app may start or watch a session for. The board forwards an app's `session/*` messages only
@@ -187,5 +221,4 @@ for a granted kind, and the source checks it again.
 | board | `{"thalamus": "session/act", "item", "action", "payload"}` | the session asked the app to do one of the item's actions; `payload` is the event the source answered, sent once per page |
 
 Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
-checks and stores a scratch view for an item that names the app; `POST notifications/dispatch` stores one notification per
-`key`, outside the one-a-day cap.
+checks and stores a scratch view for an item that names the app.

@@ -11,7 +11,7 @@ Everything stateful is under `~/.thalamus/board/` (`THALAMUS_BOARD_DIR` override
     bindings/<b>.json       item, scope, dir, worktree, via, app, declared, created_ms, closed_ms
     items/<kind>/<id>.json  {"bindings": [newest last]}
     seeds/<b>.md            what the session is seeded with
-    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, act, note)
+    channel/<b>.jsonl       events from the session's tools (point, suggest, scratch, act)
 
 The console knows no kind of item. The jobs source answers every item with one block: the
 facts, the owner, the directory, the seed, and what the session is for: `brief` (its standing
@@ -21,6 +21,10 @@ can ask the item's app to do). An `act` call goes to the source, which checks it
 the line the model reads and, when the app should see it, an event; `feed` hands that event
 to the board page as an item of role `act`, and the page relays it to the app's frame as
 `session/act`.
+
+A session has a `role` (empty for one the operator starts from the board). The source may
+start, read, prompt and close an item's sessions itself (`board_items`), and names the role it
+wants: a live session is reused only for the same role, and an item has at most two live.
 
 The module touches nothing of the console's: `Host` carries every call it needs (tmux, the
 jobs source, the read view), so server.py builds one and a test builds another. Stdlib only.
@@ -42,7 +46,10 @@ BINDING = re.compile(r"^bs-[0-9a-f]{12}$")
 KIND = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 ITEM_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ACTION = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
-TOOLS = ("point", "suggest", "scratch", "act", "note", "needs_you")
+TOOLS = ("point", "suggest", "scratch", "act")
+ROLE = re.compile(r"^[a-z][a-z0-9-]{0,20}$")
+MAX_LIVE = 2
+STARTING_S = 120
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 VIA = re.compile(r"^(board|app:[a-z0-9][a-z0-9-]{0,40})$")
 SCRATCH_ID = re.compile(r"^[0-9a-f]{16}$")
@@ -261,11 +268,13 @@ def resolve(host: Host, rec: dict) -> dict:
 # ------------------------------------------------------------------ item facts, from the source
 
 
-def fetch_item(host: Host, kind: str, ident: str, via: str) -> dict:
+def fetch_item(host: Host, kind: str, ident: str, via: str, role: str = "") -> dict:
     _item_path(kind, ident)
     if not VIA.match(via or ""):
         raise Refused(400, "bad via")
-    status, body = host.source("GET", f"board/items/{kind}/{ident}", query=f"via={via}")
+    if role and not ROLE.match(role):
+        raise Refused(400, "bad role")
+    status, body = host.source("GET", f"board/items/{kind}/{ident}", query=f"via={via}" + (f"&role={role}" if role else ""))
     if status != 200 or not isinstance(body, dict):
         msg = body.get("error") if isinstance(body, dict) else None
         raise Refused(409 if status in (403, 409) else 404 if status == 404 else 502,
@@ -273,9 +282,29 @@ def fetch_item(host: Host, kind: str, ident: str, via: str) -> dict:
     return body
 
 
+def _worktrees(checkout: str) -> list[str]:
+    """The real paths of the git worktrees registered in `checkout` (its own included)."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=checkout, capture_output=True,
+                             text=True, timeout=20, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [os.path.realpath(ln[len("worktree "):]) for ln in out.splitlines() if ln.startswith("worktree ")]
+
+
 def _resolve_dir(host: Host, block: dict) -> str:
     d = block.get("dir") or {}
     allowed = host.offered_dirs()
+    if d.get("worktree_of"):
+        # A worktree the source made for the item: accepted only when git lists it as one of an
+        # offered checkout of that repository.
+        repo, real = str(d["worktree_of"]), os.path.realpath(str(d.get("path") or ""))
+        homes = [p for p in allowed if _origin_slug(p) == repo]
+        if not d.get("path") or not any(real in _worktrees(p) for p in homes):
+            raise Refused(409, "that item's worktree is not one of an offered checkout of " + repo)
+        return real
     if d.get("path"):
         real = os.path.realpath(str(d["path"]))
         if real not in allowed:
@@ -327,14 +356,11 @@ def session_terms(block: dict) -> dict:
             "actions": [{"name": a["name"], "about": a["about"].strip()} for a in actions]}
 
 
-def make_seed(block: dict, terms: dict, header: str | None = None) -> str:
-    """The seed: the console's header (or `header` in its place), the source's brief, the actions, the item."""
-    if header is not None:
-        head = header
-    else:
-        head = HEADER.format(tools=", ".join(f"board_{t}" for t in terms["tools"]) or "none")
-        if terms["brief"]:
-            head += terms["brief"] + "\n\n"
+def make_seed(block: dict, terms: dict) -> str:
+    """The seed: the console's header, the source's brief, the actions, the item."""
+    head = HEADER.format(tools=", ".join(f"board_{t}" for t in terms["tools"]) or "none")
+    if terms["brief"]:
+        head += terms["brief"] + "\n\n"
     if terms["actions"]:
         head += "What board_act can ask this item's app to do (action: what it does):\n" + "".join(
             f"- {a['name']}: {a['about']}\n" for a in terms["actions"]) + "\n"
@@ -351,9 +377,23 @@ def make_seed(block: dict, terms: dict, header: str | None = None) -> str:
 # ------------------------------------------------------------------ start and find
 
 
-def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdir: Path | None = None,
-          extra: dict | None = None, role: str = "", header: str | None = None) -> dict:
-    """Start (or find) the session for the item in `block`. Raises Refused, nothing started then."""
+def live_bindings(host: Host, kind: str, ident: str) -> list[dict]:
+    """The item's bindings whose session is running now, or was started under STARTING_S ago and has not
+    reached the pin ledger yet; newest last."""
+    out = []
+    for b in bindings_of(kind, ident):
+        rec = _read_json(binding_path(b))
+        if not isinstance(rec, dict) or rec.get("closed_ms") is not None:
+            continue
+        st = resolve(host, rec)
+        young = not st["session_id"] and host.now() * 1000 - (rec.get("created_ms") or 0) < STARTING_S * 1000
+        if st["live"] or young:
+            out.append(rec)
+    return out
+
+
+def start(host: Host, block: dict, via: str, scope: str | None = None, *, role: str = "") -> dict:
+    """Start (or find) the session in `role` for the item in `block`. Raises Refused, nothing started then."""
     item = block.get("item") or {}
     kind, ident = str(item.get("kind") or ""), str(item.get("id") or "")
     _item_path(kind, ident)
@@ -362,16 +402,18 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
     if chosen not in host.known_scopes():
         raise Refused(400, "unknown scope")
     with LOCK:
-        live = latest_binding(kind, ident)
-        if live and live.get("closed_ms") is None:
-            st = resolve(host, live)
-            if st["live"]:
-                return {"ok": True, "binding": live["binding"], "reused": True, "state": "live",
-                        "window": st["window"]}
-        cwd = str(workdir) if workdir else _resolve_dir(host, block)
+        running = live_bindings(host, kind, ident)
+        same = [r for r in running if (r.get("role") or "") == role]
+        if same:
+            st = resolve(host, same[-1])
+            return {"ok": True, "binding": same[-1]["binding"], "role": role, "reused": True,
+                    "state": "live" if st["live"] else "starting", "window": st["window"]}
+        if len(running) >= MAX_LIVE:
+            raise Refused(409, f"that item already has {MAX_LIVE} sessions running")
+        cwd = _resolve_dir(host, block)
         binding = "bs-" + secrets.token_hex(6)
         earlier = latest_binding(kind, ident)
-        seed = make_seed(block, terms, header)
+        seed = make_seed(block, terms)
         if earlier:
             seed += f"\n\nAn earlier conversation about this item was session {earlier.get('last_session') or earlier['binding']}.\n"
         seeds = board_dir() / "seeds"
@@ -381,8 +423,7 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
                "via": via, "app": block.get("app") or "", "title": block.get("title") or "",
                "declared": block.get("declared"), "role": role, "tools": terms["tools"],
                "actions": [a["name"] for a in terms["actions"]], "kickoff": terms["kickoff"],
-               "created_ms": int(host.now() * 1000), "closed_ms": None,
-               **(extra or {})}
+               "created_ms": int(host.now() * 1000), "closed_ms": None}
         save_binding(rec)
         ip = _item_path(kind, ident)
         cur = _read_json(ip, {"bindings": []})
@@ -398,8 +439,8 @@ def start(host: Host, block: dict, via: str, scope: str | None = None, *, workdi
             save_binding(rec)
         raise Refused(500, output or "the session did not start")
     st = resolve(host, rec)
-    return {"ok": True, "binding": binding, "reused": False, "state": "live" if st["live"] else "starting",
-            "window": st["window"]}
+    return {"ok": True, "binding": binding, "role": role, "reused": False,
+            "state": "live" if st["live"] else "starting", "window": st["window"]}
 
 
 def start_item(host: Host, kind: str, ident: str, via: str, scope: str | None = None) -> dict:

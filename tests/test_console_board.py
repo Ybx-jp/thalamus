@@ -1,14 +1,15 @@
 """
-Board sessions and dispatch: a board item's pinned session, and a qe finding's lifecycle.
+Board sessions and board items: a board item's pinned session, the operator's taps on an item's
+card, and the source's calls for that item's sessions.
 
-Interfaces: thalamus_console.board_sessions, board_dispatch and board_routes, over a fake Host.
-Infrastructure: a temp board directory, a fake pin ledger and guard ledger, a scripted runner in
-place of git/uv/gh; no tmux, no network, no model.
-Scope: the contract in the board design — a binding is found again from its item through the pin
-ledger; the session's tools validate against what an entry declared; `say` refuses a blocked
-window; "fix ready" is reached only by measurement (check exit, every gate, the ownership diff,
-the flip) and by no report; exactly one push per entry to needs_you; Stop closes the session and
-keeps the worktree; Merge refuses a branch that moved.
+Interfaces: thalamus_console.board_sessions, board_items and board_routes, over a fake Host.
+Infrastructure: a temp board directory, a fake pin ledger and guard ledger, git for the worktree
+check; no tmux, no network, no model.
+Scope: a binding is found again from its item through the pin ledger; the session's tools
+validate against what an entry declared; `say` refuses a blocked window; a tap is recorded
+before it is relayed and a malformed one reaches neither; the source reaches an item's sessions
+only with its token and a tap under 7 days old, reuses a session only for its role, starts at
+most two, and reaches no other item's binding.
 """
 
 import json
@@ -18,15 +19,11 @@ from pathlib import Path
 
 import pytest
 
-from thalamus_console import board_dispatch as bd
 from thalamus_console import board_routes
 from thalamus_console import board_sessions as bs
 from thalamus_console.board_sessions import Host, Refused
 
 DECLARED = {"views": [{"id": "by-month", "label": "By month"}], "marks": [{"id": "2026-07", "label": "July · 18.4%"}]}
-FIX = {"case": "ref_case", "check": ["check", "{case}"], "red_exit": 0, "fixed_exit": 2,
-       "gates": [["gate", "a"], ["gate", "b"]], "base": "master", "issue": 7, "flip": "set fixed=True",
-       "regression_pr": {"url": "https://github.com/o/r/pull/3", "state": "MERGED"}}
 
 
 class Fake:
@@ -40,7 +37,11 @@ class Fake:
         self.sent: list[tuple[int, str]] = []
         self.closed: list[int] = []
         self.spawned: list[tuple] = []
-        self.pushes: list[dict] = []
+        self.dos: list[tuple] = []
+        self.do_reply: tuple = (200, {})
+        self.view_reply: tuple = (200, {"text": ""})
+        self.pin_on_spawn = True
+        self.waiting = ""
         self.clock = 1_000_000.0
         self.items: dict[str, dict] = {}
         self.feed_items: dict[int, list[dict]] = {}
@@ -51,9 +52,13 @@ class Fake:
 
     def source(self, method, rest, body=None, query="", timeout=None):
         self.source_log.append((method, rest, query))
-        if rest == "notifications/dispatch":
-            self.pushes.append(body)
-            return 200, {"ok": True}
+        if rest.startswith("board/items/") and rest.endswith("/do"):
+            self.dos.append(("/".join(rest.split("/")[2:4]), body))
+            return self.do_reply
+        if rest.startswith("board/items/") and rest.endswith("/card"):
+            return self.do_reply
+        if rest.startswith("board/items/") and "/view/" in rest:
+            return self.view_reply
         if rest.startswith("board/items/") and rest.endswith("/act"):
             self.acts.append(body)
             return self.act_reply
@@ -68,9 +73,10 @@ class Fake:
         pane = f"%{self.n}"
         sid = f"sess-{self.n}"
         self.panes[pane] = {"index": self.n, "name": scope, "pane_id": pane, "working": False, "waiting": False, "sid": sid}
-        with self.pins.open("a") as fh:
-            fh.write(json.dumps({"session_id": sid, "scope": scope, "tmux_pane": pane,
-                                 "board_binding": env["THALAMUS_BOARD_BINDING"]}) + "\n")
+        if self.pin_on_spawn:
+            with self.pins.open("a") as fh:
+                fh.write(json.dumps({"session_id": sid, "scope": scope, "tmux_pane": pane,
+                                     "board_binding": env["THALAMUS_BOARD_BINDING"]}) + "\n")
         self.spawned.append((scope, str(cwd), env, kickoff))
         return True, "ok"
 
@@ -83,7 +89,8 @@ class Fake:
             send=lambda i, t: self.sent.append((i, t)),
             feed=lambda i, since: ("s", [it for it in self.feed_items.get(i, []) if it["seq"] > since],
                                    max([it["seq"] for it in self.feed_items.get(i, [])] or [0])),
-            close=self.close, console_url="http://127.0.0.1:1", pins_path=self.pins, now=lambda: self.clock)
+            close=self.close, console_url="http://127.0.0.1:1", pins_path=self.pins, now=lambda: self.clock,
+            waiting_text=lambda idx: self.waiting)
 
     def close(self, idx):
         self.closed.append(idx)
@@ -349,480 +356,185 @@ def test_the_spec_names_no_kind_of_item():
     assert "/board/items/{kind}/{id}/act" in spec["paths"]
 
 
-# ------------------------------------------------------------------ dispatch
+# ------------------------------------------------------------------ item taps and the source's sessions
 
-FID = "f1"
+from thalamus_console import board_items as bi  # noqa: E402
 
-
-class Script:
-    """A scripted runner: (argv[0], argv[1]) -> (exit, output), with a record of what ran."""
-
-    def __init__(self):
-        self.rules: dict = {}
-        self.ran: list = []
-        self.head = "aaa"
-        self.dirty = ""
-
-    def __call__(self, argv, cwd, timeout=0):
-        self.ran.append(list(argv))
-        key = tuple(argv[:2])
-        if argv[0] == "git":
-            sub = argv[1]
-            if sub == "rev-parse":
-                return 0, (self.head if "HEAD" in argv and "FETCH_HEAD" not in argv else "base0") + "\n"
-            if sub == "status":
-                return 0, self.dirty
-            if sub == "diff" and "--name-only" in argv:
-                return 0, self.rules.get("names", "src/a.py\n")
-            if sub == "diff" and "--numstat" in argv:
-                return 0, "10\t2\tsrc/a.py\n8\t1\tsrc/b.py\n"
-            return 0, ""
-        if argv[0] == "gh":
-            if argv[2] == "create":
-                return 0, "https://github.com/o/r/pull/9\n"
-            if argv[2] == "view":
-                return 0, json.dumps({"state": self.rules.get("pr_state", "OPEN"),
-                                      "mergeStateStatus": self.rules.get("merge_state", "CLEAN"),
-                                      "statusCheckRollup": self.rules.get("rollup", [])})
-            if argv[2] == "merge":
-                return self.rules.get("gh_merge", (0, ""))
-            return 0, ""
-        return self.rules.get(key, (0, "")) if not callable(self.rules.get(key)) else self.rules[key]()
+TOKEN = "s3cret-token"
+ITEM = "it-1"
+CARD = {"tone": "busy", "rank": 1, "moving": True, "title": "t"}
 
 
-@pytest.fixture
-def disp(env, monkeypatch, tmp_path):
-    script = Script()
-    monkeypatch.setattr(bd, "RUNNER", script)
-    monkeypatch.setattr(bd.bs, "_resolve_dir", lambda host, block: str(tmp_path))
-    (tmp_path / ".claude" / "worktrees").mkdir(parents=True)
-    env.items[f"qe-finding/{FID}"] = {"item": {"kind": "qe-finding", "id": FID}, "title": "Refs check counts an outside file",
-                                      "repo": "o/r", "owner": {"scope": "architect", "reason": "architect owns it"},
-                                      "dir": {"repo": "o/r"}, "seed": "the finding", "fix": FIX,
-                                      "brief": "Fix work: commit on the branch. Never push.",
-                                      "kickoff": "Begin the board item in your context.", "tools": ["note", "needs_you"]}
-    # the worktree the real git would have made
-    monkeypatch.setattr(bd, "prepare_worktree", lambda checkout, fix, fid: (
-        (tmp_path / ".claude" / "worktrees" / "fix-7-f1").mkdir(exist_ok=True) or
-        {"path": str(tmp_path / ".claude" / "worktrees" / "fix-7-f1"), "branch": "fix/7-f1", "base_sha": "base0", "checkout": str(tmp_path)}))
-    return env, script
+def item_block(env, ident=ITEM, **extra):
+    env.items[f"thing/{ident}"] = {"item": {"kind": "thing", "id": ident}, "title": "A thing",
+                                   "owner": {"scope": "architect"}, "dir": {"path": str(env.tmp)}, "seed": "s", **extra}
 
 
-def settle(env, h, rec_id=FID):
-    return bd.get(rec_id)
+def src(env, method, rest, body=None, query="", token=TOKEN):
+    return bi.source_handle(method, f"/api/items/{rest}", query, body or {}, f"Bearer {token}", TOKEN, env.host())
 
 
-def test_send_makes_a_working_record_with_a_kickoff_and_the_fix_seed(disp):
-    env, _ = disp
-    h = env.host()
-    out = bd.send(h, FID)
-    assert out["state"] == "working"
-    scope, cwd, e, kick = env.spawned[0]
-    assert scope == "architect" and cwd.endswith("fix-7-f1") and kick.startswith("Begin")
-    seed = (bs.board_dir() / "seeds" / f"{out['binding']}.md").read_text()
-    assert "Never push" in seed and "board_needs_you" in seed
-    assert bd.get(FID)["state"] == "working"
+def tap(env, ident=ITEM):
+    return bi.do(env.host(), "thing", ident, {"action": "send", "scope": "architect"})
 
 
-def test_a_second_send_while_running_is_the_same_dispatch(disp):
-    env, _ = disp
-    h = env.host()
-    bd.send(h, FID)
-    assert bd.send(h, FID)["reused"] is True and len(env.spawned) == 1
+def test_a_tap_is_recorded_then_relayed_and_the_answer_is_the_new_card(env):
+    env.do_reply = (200, CARD)
+    assert tap(env) == CARD
+    assert env.dos == [("thing/it-1", {"action": "send", "scope": "architect"})]
+    rec = bi.tap_path("thing", ITEM)
+    assert json.loads(rec.read_text()) == {"tapped_ms": 1_000_000_000, "action": "send"}
+    assert rec.stat().st_mode & 0o777 == 0o600
 
 
-def test_a_finding_with_no_test_cannot_be_sent(disp):
-    env, _ = disp
-    del env.items[f"qe-finding/{FID}"]["fix"]
+@pytest.mark.parametrize("body", [{}, {"action": "Send"}, {"action": "send", "scope": "nobody"},
+                                  {"action": "send", "text": "x" * 5000}, {"action": "a" * 40}])
+def test_a_malformed_tap_reaches_neither_the_record_nor_the_source(env, body):
     with pytest.raises(Refused) as e:
-        bd.send(env.host(), FID)
-    assert e.value.status == 409 and env.spawned == []
+        bi.do(env.host(), "thing", ITEM, body)
+    assert e.value.status == 400 and env.dos == [] and not bi.tap_path("thing", ITEM).exists()
 
 
-def test_the_transition_table_is_the_only_way_to_move(disp):
-    env, _ = disp
+@pytest.mark.parametrize(("reply", "status"), [((400, {"error": "Not now."}), 400), ((403, {}), 409),
+                                               ((404, {}), 404), ((500, {}), 502), ((200, ["x"]), 502)])
+def test_a_refused_tap_passes_the_sources_sentence_and_status_through(env, reply, status):
+    env.do_reply = reply
+    with pytest.raises(Refused) as e:
+        tap(env)
+    assert e.value.status == status
+    if reply[0] == 400:
+        assert e.value.message == "Not now."
+
+
+def test_a_view_is_an_https_link_or_the_tail_of_its_text(env):
+    env.view_reply = (200, {"url": "https://github.com/o/r/pull/9"})
+    assert bi.view(env.host(), "thing", ITEM, "see") == {"url": "https://github.com/o/r/pull/9"}
+    env.view_reply = (200, {"url": "http://example.com/x"})
+    with pytest.raises(Refused) as e:
+        bi.view(env.host(), "thing", ITEM, "see")
+    assert e.value.status == 502
+    env.view_reply = (200, {"text": "a" * 10 + "b" * bi.MAX_VIEW})
+    assert bi.view(env.host(), "thing", ITEM, "see") == {"text": "b" * bi.MAX_VIEW}
+
+
+def test_the_tap_routes_are_the_boards_and_the_tap_is_a_side_effect(env):
+    env.do_reply = (200, CARD)
     h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    with pytest.raises(Refused):
-        bd.transition(h, rec, "done", "test")
-    with pytest.raises(Refused):
-        bd.transition(h, rec, "merging", "test")
-    assert bd.get(FID)["state"] == "working"
+    assert board_routes.handle("POST", "/api/board/items/thing/it-1/do", "", {"action": "send"}, h) == (200, CARD)
+    assert board_routes.handle("GET", "/api/board/items/thing/it-1/card", "", {}, h) == (200, CARD)
+    assert ("POST", "/api/board/items/<kind>/<id>/do") in board_routes.SIDE_EFFECTS
+    assert board_routes.handle("POST", "/api/board/dispatch", "", {}, h)[0] == 404
 
 
-def _quiet(env, pane="%1"):
-    env.panes[pane]["working"] = False
+def test_the_source_needs_its_token_and_a_fresh_tap(env):
+    item_block(env)
+    assert src(env, "POST", "thing/it-1/sessions", {"role": "fixer"}, token="wrong")[0] == 401
+    assert bi.source_handle("POST", "/api/items/thing/it-1/sessions", "", {}, f"Bearer {TOKEN}", "", env.host())[0] == 401
+    assert src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[0] == 401      # never tapped
+    env.do_reply = (200, CARD)
+    tap(env)
+    assert src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[0] == 200
+    env.clock += bi.TAP_TTL_S + 1
+    assert src(env, "GET", "thing/it-1/sessions/bs-000000000000")[0] == 401           # lapsed: only a tap renews it
+    assert env.spawned and len(env.spawned) == 1
 
 
-def test_fix_ready_is_reached_only_by_measurement(disp):
-    env, sc = disp
-    h = env.host()
-    bd.send(h, FID)
-    sc.rules[("check", "ref_case")] = (0, "")           # baseline: red
-    rec = bd.get(FID)
-    sc.head = "base0"
-    bd.tick(h, rec)                                       # baseline runs, no commits yet: nothing else
-    assert rec["baseline"] == {"exit": 0} and rec["state"] == "working"
-    # the fixer says it is done with a red test: still working, the fixer is told
-    sc.head = "fix1"
-    bd.tick(h, rec)
-    assert rec["state"] == "working" and rec["attempts"] == 1 and "still red" in env.sent[-1][1]
-    # now the test passes but a gate fails
-    sc.head = "fix2"
-    sc.rules[("check", "ref_case")] = (2, "")
-    sc.rules[("gate", "b")] = (1, "boom")
-    bd.tick(h, rec)
-    assert rec["state"] == "working" and rec["attempts"] == 2 and "failed" in env.sent[-1][1]
-    # everything green: the fixer is closed and the flip session starts; still not fix_ready
-    sc.head = "fix3"
-    sc.rules[("gate", "b")] = (0, "")
-    bd.tick(h, rec)
-    assert rec["state"] == "working" and rec["flip"]["state"] == "working" and 1 in env.closed
-    assert env.spawned[-1][0] == "qe" and "worktree" in (bs.board_dir() / "seeds" / f"{rec['flip']['binding']}.md").read_text()
-    assert rec["evidence"]["diff"] == {"files": 2, "added": 18, "removed": 3}
-    # qe commits its flip (only tests/qe), the checks pass: fix_ready, with no push
-    sc.head = "flip4"
-    sc.rules["names"] = "tests/qe/cases/x.py\n"
-    sc.rules[("check", "ref_case")] = (0, "")
-    bd.tick(h, rec)
-    assert rec["state"] == "fix_ready" and rec["head_sha"] == "flip4"
-    assert env.pushes == []
-    c = bd.card(h, rec)
-    assert c["heading"] == "Fix ready to merge" and c["evidence"][1] == "All 2 gates pass"
+def test_a_session_is_reused_only_for_its_role_and_an_item_has_at_most_two(env):
+    item_block(env)
+    env.do_reply = (200, CARD)
+    tap(env)
+    s1, a = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})
+    assert s1 == 200 and a["role"] == "fixer" and a["reused"] is False
+    assert ("GET", "board/items/thing/it-1", "via=board&role=fixer") in env.source_log
+    assert src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1] == {**a, "reused": True, "state": "live"}
+    s2, b = src(env, "POST", "thing/it-1/sessions", {"role": "flip"})
+    assert s2 == 200 and b["binding"] != a["binding"]
+    s3, c = src(env, "POST", "thing/it-1/sessions", {"role": "third"})
+    assert s3 == 409 and len(env.spawned) == 2
+    assert src(env, "POST", "thing/it-1/sessions", {"role": "Bad Role"})[0] == 400
 
 
-def test_a_change_to_what_another_scope_owns_never_reaches_fix_ready(disp, tmp_path):
-    env, sc = disp
-    wt = tmp_path / ".claude" / "worktrees" / "fix-7-f1"
-    (wt / "config").mkdir(parents=True)
-    (wt / "config" / "ownership.json").write_text(json.dumps({"qe": {"glob": "*/tests/qe/*", "owner": "qe", "reason": "r"}}))
-    h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    sc.rules[("check", "ref_case")] = (0, "")
-    sc.head = "base0"
-    bd.tick(h, rec)
-    sc.head, sc.rules[("check", "ref_case")], sc.rules["names"] = "fix1", (2, ""), "tests/qe/cases/x.py\n"
-    bd.tick(h, rec)
-    assert rec["state"] == "needs_you" and rec["needs"]["kind"] == "refused" and rec["evidence"] is None
+def test_a_session_just_started_counts_before_its_pin_lands(env):
+    item_block(env)
+    env.do_reply = (200, CARD)
+    tap(env)
+    env.pin_on_spawn = False
+    a = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1]
+    again = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1]
+    assert again["binding"] == a["binding"] and again["state"] == "starting" and len(env.spawned) == 1
 
 
-def test_exactly_one_push_per_needs_you_and_none_for_other_states(disp):
-    env, sc = disp
-    h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    assert env.pushes == []
-    bd.tool(h, rec["binding"], "needs_you", {"kind": "decision", "headline": "The fix changes what the docs promise",
-                                              "text": "Changing the docs is your call.", "actions": [{"label": "Change the docs", "say": "Go ahead."}]})
-    assert len(env.pushes) == 1
-    p = env.pushes[0]
-    assert p["title"] == "r · architect needs you" and p["body"] == "The fix changes what the docs promise"
-    rec = bd.get(FID)
-    bd.tick_all(h)                                         # a retry tick posts nothing new once notified
-    bd.tick_all(h)
-    assert len(env.pushes) == 1
-    c = bd.card(h, rec)
-    assert c["needs"]["actions"][0] == {"id": "say:0", "label": "Change the docs"}
-    bd.say(h, FID, "say:0")
-    assert env.sent[-1][1] == "Go ahead." and bd.get(FID)["state"] == "working"
-    assert len(env.pushes) == 1
+def test_another_items_binding_is_not_reachable(env):
+    item_block(env)
+    item_block(env, "it-2")
+    env.do_reply = (200, CARD)
+    tap(env)
+    tap(env, "it-2")
+    b = src(env, "POST", "thing/it-2/sessions", {"role": "fixer"})[1]["binding"]
+    for method, rest in [("GET", f"thing/it-1/sessions/{b}"), ("POST", f"thing/it-1/sessions/{b}/say"),
+                         ("POST", f"thing/it-1/sessions/{b}/close")]:
+        assert src(env, method, rest, {"text": "x"})[0] == 404
+    assert env.sent == [] and env.closed == []
 
 
-def test_a_failed_push_is_retried_until_it_lands(disp):
-    env, _ = disp
-    h = env.host()
-    bd.send(h, FID)
-    real = env.source
-    down = {"on": True}
-
-    def flaky(method, rest, body=None, query="", timeout=None):
-        if rest == "notifications/dispatch" and down["on"]:
-            return 502, None
-        return real(method, rest, body, query, timeout)
-    h.source = flaky
-    bd.tool(h, bd.get(FID)["binding"], "needs_you", {"kind": "stuck", "headline": "h", "text": "t"})
-    assert env.pushes == [] and bd.get(FID)["needs"]["notified"] is False
-    down["on"] = False
-    bd.tick_all(h)
-    assert len(env.pushes) == 1 and bd.get(FID)["needs"]["notified"] is True
-
-
-def test_a_guard_block_is_needs_you_but_the_oracle_glob_is_not(disp, tmp_path):
-    env, sc = disp
-    wt = tmp_path / ".claude" / "worktrees" / "fix-7-f1"
-    (wt / "config").mkdir(parents=True)
-    (wt / "config" / "ownership.json").write_text(json.dumps({"qe": {"glob": "*/tests/qe/*", "owner": "qe", "reason": "r"}}))
-    h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    sc.rules[("check", "ref_case")] = (0, "")
-    row = {"ts": "2026-12-02T00:00:01Z", "session_id": "sess-1", "guard": "role-boundary", "verdict": "block",
-           "tool": "Edit", "pattern": "*/tests/qe/*", "path": "tests/qe/x.py"}
-    (tmp_path / "guards" / "2026-12.jsonl").write_text(json.dumps(row) + "\n")
-    bd.tick(h, rec)
-    assert rec["state"] == "working" and env.pushes == []
-    row2 = {**row, "ts": "2026-12-02T00:00:09Z", "tool": "Bash", "pattern": "", "path": "rm -rf /"}
-    (tmp_path / "guards" / "2026-12.jsonl").write_text(json.dumps(row) + "\n" + json.dumps(row2) + "\n")
-    bd.tick(h, rec)
-    assert rec["state"] == "needs_you" and rec["needs"]["kind"] == "refused" and len(env.pushes) == 1
-    assert "Bash" in rec["needs"]["text"]
-
-
-def test_waiting_in_a_prompt_over_90_seconds_is_needs_you(disp):
-    env, sc = disp
-    h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    sc.rules[("check", "ref_case")] = (0, "")
-    h.waiting_text = lambda idx: "run `uv run pytest`"
+def test_status_names_the_sessions_and_the_guard_blocks_they_hit_since(env):
+    item_block(env)
+    env.do_reply = (200, CARD)
+    tap(env)
+    b = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1]["binding"]
+    (env.tmp / "guards" / "2026-12.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        {"ts": "2026-12-07T10:00:00", "verdict": "block", "session_id": "sess-1", "tool": "Edit", "path": "tests/qe/x.py"},
+        {"ts": "2026-12-07T11:00:00", "verdict": "block", "session_id": "sess-1", "tool": "Bash", "pattern": "git push"},
+        {"ts": "2026-12-07T11:00:00", "verdict": "allow", "session_id": "sess-1"},
+        {"ts": "2026-12-07T11:00:00", "verdict": "block", "session_id": "other"}]) + "\n")
     env.panes["%1"]["waiting"] = True
-    bd.tick(h, rec)
-    assert rec["state"] == "working"
-    env.clock += 91
-    bd.tick(h, rec)
-    assert rec["state"] == "needs_you" and "uv run pytest" in rec["needs"]["text"]
+    env.waiting = "Run it? 1. Yes"
+    st = src(env, "GET", f"thing/it-1/sessions/{b}", query="since=2026-12-07T10:30:00")[1]
+    assert st["live"] and st["waiting"] and st["waiting_text"] == "Run it? 1. Yes" and st["session_ids"] == ["sess-1"]
+    assert [r["tool"] for r in st["refusals"]] == ["Bash"]
+    assert len(src(env, "GET", f"thing/it-1/sessions/{b}")[1]["refusals"]) == 2
 
 
-def test_stop_closes_the_session_keeps_the_worktree_and_never_pushes(disp, tmp_path):
-    env, _ = disp
+def test_say_and_close_reach_the_session_and_a_closed_one_has_ended(env):
+    item_block(env)
+    env.do_reply = (200, CARD)
+    tap(env)
+    b = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1]["binding"]
+    assert src(env, "POST", f"thing/it-1/sessions/{b}/say", {"text": "Go on."})[0] == 200
+    assert env.sent[-1] == (1, "Go on.")
+    assert src(env, "POST", f"thing/it-1/sessions/{b}/close")[0] == 200 and env.closed == [1]
+    st = src(env, "GET", f"thing/it-1/sessions/{b}")[1]
+    assert st["ended"] is True and st["live"] is False
+
+
+def _git(*argv, cwd):
+    subprocess.run(["git", *argv], cwd=cwd, check=True, capture_output=True)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_a_worktree_dir_is_accepted_only_when_an_offered_checkout_registers_it(env, tmp_path):
+    co = tmp_path / "co"
+    co.mkdir()
+    _git("init", "-q", "-b", "main", cwd=co)
+    _git("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", "x", cwd=co)
+    _git("remote", "add", "origin", "https://github.com/o/r.git", cwd=co)
+    _git("worktree", "add", "-q", str(tmp_path / "wt"), "-b", "fix", cwd=co)
+    (tmp_path / "loose").mkdir()
     h = env.host()
-    bd.send(h, FID)
-    bd.stop(h, FID)
-    rec = bd.get(FID)
-    assert rec["state"] == "stopped" and env.closed == [1] and env.pushes == []
-    assert Path(rec["worktree"]).exists()
-    with pytest.raises(Refused):
-        bd.stop(h, FID)
-    assert bd.send(h, FID)["state"] == "working"           # Send again reuses the worktree
-    assert len(env.spawned) == 2 and env.spawned[1][1] == env.spawned[0][1]
-
-
-def _ready(env, sc):
-    h = env.host()
-    bd.send(h, FID)
-    rec = bd.get(FID)
-    rec["state"], rec["head_sha"] = "fix_ready", "flip4"
-    rec["evidence"] = {"check": {}, "gates": [{}, {}], "diff": {"files": 1, "added": 1, "removed": 0}, "sha": "x"}
-    bd._save(rec, h)
-    return h, rec
-
-
-def test_merge_refuses_a_branch_that_moved_and_sends_it_back_to_measurement(disp):
-    env, sc = disp
-    h, rec = _ready(env, sc)
-    sc.head = "someone-else"
-    with pytest.raises(Refused) as e:
-        bd.merge(h, FID)
-    assert e.value.status == 409 and bd.get(FID)["state"] == "working"
-    assert not any(a[:2] == ["git", "push"] for a in sc.ran)
-
-
-def test_merge_pushes_opens_the_pull_request_and_is_done_only_when_it_reads_merged(disp):
-    env, sc = disp
-    h, rec = _ready(env, sc)
-    sc.head = "flip4"
-    out = bd.merge(h, FID)
-    assert out["state"] == "merging"
-    assert ["git", "push", "origin", "fix/7-f1:fix/7-f1"] in sc.ran
-    create = next(a for a in sc.ran if a[:3] == ["gh", "pr", "create"])
-    assert "Fixes #7" in create[create.index("--body") + 1]
-    assert not any(a[:3] == ["gh", "pr", "merge"] for a in sc.ran)      # GitHub refuses it while checks run
-    bd.tick(h, bd.get(FID))
-    assert bd.get(FID)["state"] == "merging"
-    assert ["gh", "pr", "merge", "https://github.com/o/r/pull/9", "--merge"] in sc.ran
-    assert not any("--auto" in a for a in sc.ran)
-    sc.rules["pr_state"] = "MERGED"
-    bd.tick(h, bd.get(FID))
-    rec = bd.get(FID)
-    assert rec["state"] == "done" and env.pushes == []
-    assert bd.card(h, rec)["heading"] == "Merged · not deployed"
-    with pytest.raises(Refused):
-        bd.merge(h, FID)
-
-
-def _merging(env, sc):
-    h, _ = _ready(env, sc)
-    sc.head = "flip4"
-    bd.merge(h, FID)
-    return h
-
-
-def test_the_watcher_waits_while_checks_run_and_names_a_failed_one(disp):
-    env, sc = disp
-    h = _merging(env, sc)
-    sc.rules["merge_state"] = "BLOCKED"
-    sc.rules["rollup"] = [{"name": "verify", "status": "IN_PROGRESS", "conclusion": ""},
-                          {"context": "legacy", "state": "SUCCESS"}]
-    bd.tick(h, bd.get(FID))
-    assert bd.get(FID)["state"] == "merging"
-    assert not any(a[:3] == ["gh", "pr", "merge"] for a in sc.ran)
-    sc.rules["rollup"] = [{"name": "verify", "status": "COMPLETED", "conclusion": "FAILURE"}]
-    bd.tick(h, bd.get(FID))
-    rec = bd.get(FID)
-    assert rec["state"] == "needs_you" and rec["needs"]["kind"] == "checks" and "verify" in rec["needs"]["text"]
-
-
-def test_the_pull_request_view_fits_the_runner_and_parses(disp):
-    """The real runner keeps the last 4000 characters; a whole rollup outgrew that and every view failed."""
-    env, sc = disp
-    h = _merging(env, sc)
-    bd.tick(h, bd.get(FID))
-    sc.rules["merge_state"] = "BLOCKED"
-    bd.tick(h, bd.get(FID))
-    view = next(a for a in sc.ran if a[:3] == ["gh", "pr", "view"] and "statusCheckRollup" in a)
-    assert "--jq" in view and "select(" in view[view.index("--jq") + 1]
-    assert all("--jq" not in a for a in sc.ran if a[:3] == ["gh", "pr", "view"] and "statusCheckRollup" not in a)
-    if shutil.which("jq"):
-        rollup = [{"__typename": "CheckRun", "name": f"check-{i}", "status": "COMPLETED", "conclusion": "SUCCESS",
-                   "detailsUrl": "https://github.com/o/r/actions/runs/1/job/" + "9" * 12, "workflowName": "w"}
-                  for i in range(60)]
-        rollup += [{"__typename": "CheckRun", "name": "verify", "status": "IN_PROGRESS", "conclusion": ""},
-                   {"__typename": "StatusContext", "context": "ci/legacy", "state": "FAILURE"}]
-        full = json.dumps({"state": "OPEN", "mergeStateStatus": "BLOCKED", "statusCheckRollup": rollup})
-        assert len(full) > 4000
-        out = subprocess.run(["jq", "-c", view[view.index("--jq") + 1]], input=full, capture_output=True,
-                             text=True, check=True).stdout
-        assert len(out) < 4000
-        assert bd._checks(json.loads(out)) == (["verify"], ["ci/legacy"])
-
-
-def test_a_blocked_pull_request_with_every_check_green_is_held(disp):
-    env, sc = disp
-    h = _merging(env, sc)
-    sc.rules["merge_state"] = "BLOCKED"
-    sc.rules["rollup"] = [{"name": "verify", "status": "COMPLETED", "conclusion": "SUCCESS"}]
-    bd.tick(h, bd.get(FID))
-    rec = bd.get(FID)
-    assert rec["state"] == "needs_you" and rec["needs"]["headline"] == "GitHub is holding the merge"
-
-
-def test_a_refused_merge_needs_you_and_clears_when_merged_by_hand(disp):
-    env, sc = disp
-    h = _merging(env, sc)
-    sc.rules["gh_merge"] = (1, "the base branch policy prohibits the merge")
-    bd.tick(h, bd.get(FID))
-    rec = bd.get(FID)
-    assert rec["state"] == "needs_you" and "policy" in rec["needs"]["text"]
-    bd.tick_all(h)
-    assert bd.get(FID)["state"] == "needs_you"
-    sc.rules["pr_state"] = "MERGED"
-    bd.tick_all(h)
-    assert bd.get(FID)["state"] == "done"
-
-
-def test_merge_in_any_state_but_fix_ready_is_refused(disp):
-    env, sc = disp
-    h = env.host()
-    bd.send(h, FID)
-    with pytest.raises(Refused):
-        bd.merge(h, FID)
-
-
-def test_the_tools_of_a_fixer_who_is_not_the_current_session_are_refused(disp):
-    env, _ = disp
-    h = env.host()
-    b = bd.send(h, FID)["binding"]
-    bd.stop(h, FID)
-    bd.send(h, FID)
-    with pytest.raises(Refused):
-        bd.tool(h, b, "note", {"now": "x"})
-
-
-def test_qe_pr_still_open_is_a_base_the_fix_branches_from(monkeypatch, tmp_path):
-    ran = []
-
-    def fake(argv, cwd, timeout=0):
-        ran.append(argv)
-        return 0, "sha123\n" if argv[1] == "rev-parse" else ""
-    monkeypatch.setattr(bd, "RUNNER", fake)
-    fix = {**FIX, "regression_pr": {"url": "https://github.com/o/r/pull/3", "state": "OPEN"}}
-    (tmp_path / ".claude" / "worktrees").mkdir(parents=True)
-    wt = bd.prepare_worktree(tmp_path, fix, "f1")
-    assert ["git", "fetch", "origin", "pull/3/head"] in ran
-    assert wt["base_sha"] == "sha123" and wt["branch"] == "fix/7-f1"
-    with pytest.raises(Refused):
-        bd.prepare_worktree(tmp_path, {**FIX, "regression_pr": None}, "f2")
-
-
-# ------------------------------------------------------------------ routes
-
-
-def test_routes_are_pure_and_report_refusals_as_statuses(disp):
-    env, _ = disp
-    h = env.host()
-    assert board_routes.handle("GET", "/api/board/session", "kind=journal-entry&id=" + ENTRY, {}, h)[1]["binding"] is None
-    assert board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "X", "id": "y"}}, h)[0] == 400
-    assert board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "x", "id": "y"}}, h)[0] == 404
-    assert board_routes.handle("POST", "/api/board/session", "", {"item": 3}, h)[0] == 400
-    assert board_routes.handle("POST", "/api/board/session/bs-0123456789ab/say", "", {"text": "x"}, h)[0] == 404
-    assert board_routes.handle("GET", "/api/board/nope", "", {}, h)[0] == 404
-    st, body = board_routes.handle("POST", "/api/board/dispatch", "", {"finding": FID}, h)
-    assert st == 200 and body["state"] == "working"
-    st, body = board_routes.handle("GET", "/api/board/dispatch", f"ids={FID},../x", {}, h)
-    assert st == 200 and list(body) == [FID]
-
-
-def test_dispatch_without_ids_lists_every_card_in_a_dispatch_state_needs_you_first(disp):
-    """The board passes these ids to the source, which serves each whatever the widget's cap."""
-    env, _ = disp
-    h = env.host()
-    assert board_routes.handle("GET", "/api/board/dispatch", "", {}, h) == (200, {})
-    bd.send(h, FID)
-    other = bd.get(FID) | {"finding": {"id": "f2"}, "state": "needs_you",
-                           "needs": {"headline": "architect needs you", "text": "t", "actions": []}}
-    bs._write_json(bd._path("f2"), other)
-    bs._write_json(bd._path("f3"), bd.get(FID) | {"finding": {"id": "f3"}, "state": "done"})
-    st, body = board_routes.handle("GET", "/api/board/dispatch", "", {}, h)
-    assert st == 200 and list(body) == ["f2", FID]                     # done is not a dispatch state
-    assert body["f2"]["rank"] == 0 and body[FID]["rank"] == 1
-    assert board_routes.handle("GET", "/api/board/dispatch", "ids=f3", {}, h)[1]["f3"]["rank"] is None
-
-
-def test_a_need_that_changes_inside_one_episode_sends_no_second_push(disp):
-    env, _ = disp
-    h = env.host()
-    b = bd.send(h, FID)["binding"]
-    bd.tool(h, b, "needs_you", {"kind": "decision", "headline": "First", "text": "t"})
-    assert len(env.pushes) == 1
-    bd.tool(h, b, "needs_you", {"kind": "stuck", "headline": "Second", "text": "t2"})
-    rec = bd.get(FID)
-    assert len(env.pushes) == 1 and rec["needs"]["kind"] == "stuck" and rec["needs"]["headline"] == "Second"
-    assert rec["needs"]["notified"] is True
-    bd.tick_all(h)
-    assert len(env.pushes) == 1
-    bd.say(h, FID, "reply", "ok")                          # leaves needs_you
-    bd.tool(h, b, "needs_you", {"kind": "decision", "headline": "Third", "text": "t3"})
-    assert len(env.pushes) == 2                            # a new episode, a new push
-    assert len({p["key"] for p in env.pushes}) == 2
+    h.offered_dirs = lambda: [str(co.resolve())]
+    ok = {"item": {"kind": "thing", "id": ITEM}, "owner": {"scope": "main"}, "seed": "s",
+          "dir": {"worktree_of": "o/r", "path": str(tmp_path / "wt")}}
+    assert bs._resolve_dir(h, ok) == str((tmp_path / "wt").resolve())
+    for d in [{"worktree_of": "o/r", "path": str(tmp_path / "loose")}, {"worktree_of": "o/other", "path": str(tmp_path / "wt")},
+              {"worktree_of": "o/r"}]:
+        with pytest.raises(Refused) as e:
+            bs._resolve_dir(h, {**ok, "dir": d})
+        assert e.value.status == 409
 
 
 def test_the_hook_seeds_on_startup_and_clear_and_not_on_resume():
     src = (Path(__file__).resolve().parents[1] / "src/thalamus/harness/hooks/claude-code/session-start.sh").read_text()
     assert '[ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]' in src and "board_binding" in src
-
-
-def test_the_waiting_clock_survives_a_reread_from_disk(disp):
-    env, sc = disp
-    h = env.host()
-    bd.send(h, FID)
-    sc.rules[("check", "ref_case")] = (0, "")
-    h.waiting_text = lambda idx: "run it"
-    env.panes["%1"]["waiting"] = True
-    bd.tick_all(h)                                         # the watcher re-reads the record each tick
-    assert bd.get(FID)["waiting_since"] is not None and bd.get(FID)["state"] == "working"
-    env.clock += 91
-    bd.tick_all(h)
-    assert bd.get(FID)["state"] == "needs_you" and len(env.pushes) == 1
-    # a window that stops waiting clears the clock
-    env.panes["%1"]["waiting"] = False
-    bd.say(h, FID, "reply", "ok")
-    env.panes["%1"]["waiting"] = True
-    bd.tick_all(h)
-    env.panes["%1"]["waiting"] = False
-    bd.tick_all(h)
-    assert bd.get(FID)["waiting_since"] is None
 
 
 def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp_path, monkeypatch):

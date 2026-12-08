@@ -23,15 +23,16 @@ const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normaliz
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
   "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "actCommands",
-  "foundModel", "foundOrder"];
-// The dispatch card's pure parts live in dispatch.js, shared with the jobs pages.
-const DISPATCH_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "dispatchModel", "dispatchMoving"];
+  "cardModel", "itemRow", "itemOrder", "cardActs"];
+// The pure parts shared with the jobs pages live in cards.js.
+const CARDS_NAMES = ["userJustActed", "consoleLink", "httpsUrl"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
-const dispatch = fs.readFileSync(path.join(STATIC, "dispatch.js"), "utf8");
+const cards = fs.readFileSync(path.join(STATIC, "cards.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
   extractRegion("const SESSION_KIND", "\n\n/**", src), extractRegion("const ACT_NAME", "\n\n/**", src),
-  ...NAMES.map((n) => extractFunction(n, src)), ...DISPATCH_NAMES.map((n) => extractFunction(n, dispatch)),
-  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...DISPATCH_NAMES]);
+  extractRegion("const ITEM_TONES", "\nconst ITEMS", src),
+  ...NAMES.map((n) => extractFunction(n, src)), ...CARDS_NAMES.map((n) => extractFunction(n, cards)),
+  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...CARDS_NAMES]);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };
@@ -473,59 +474,54 @@ suite("board — an app action relayed from the session");
     F.actCommands([{ id: "c3", role: "act", action: "show", payload: {} }], seen).length === 0);
 }
 
-suite("board — what qe found (S3)");
+suite("board — an item's card (S3; contract 5.1)");
 {
-  const item = { kind: "qe-finding", id: "0a1b2c3d4e5f" };
-  const f = F.foundModel({ item, kind_label: "bug", repo: "thalamus", title: "The references check …", plain: "A citation …",
-    repro: "qe reproduced it, and its test is red on master", sendable: true, pr: { url: "https://github.com/o/r/pull/1", state: "MERGED" },
-    owner: { scope: "architect", reason: "architect owns thalamus-arch" } });
-  check("a found card keeps the source's words", f.title === "The references check …" && f.owner.scope === "architect" && f.sendable
-    && f.regression.text === "qe reproduced it, and its test is red on master");
-  check("its top line is who found it, where, and what kind", f.line === "qe · thalamus · bug");
-  check("a merged test is not linked", f.regression.url === null);
-  check("a test still in a pull request is linked, https only",
-    F.foundModel({ item, pr: { url: "https://github.com/o/r/pull/2", state: "OPEN" } }).regression.url === "https://github.com/o/r/pull/2"
-    && F.foundModel({ item, pr: { url: "javascript:alert(1)", state: "OPEN" } }).regression.url === null);
-  check("a card's detail is the source's rest, kept apart from its sentence",
-    F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).detail === "Two. Three."
-    && F.foundModel({ item, plain: "One sentence.", detail: "Two. Three." }).plain === "One sentence.");
-  check("no detail, a null one or an empty one is no Read more", F.foundModel({ item }).detail === null
-    && F.foundModel({ item, detail: null }).detail === null && F.foundModel({ item, detail: "" }).detail === null);
-  check("a finding with no owner row is sent by picking a scope", F.foundModel({ item, owner: null }).owner === null);
-  check("a finding is sendable only when the source says so", F.foundModel({ item }).sendable === false);
-  check("a card for another kind or id shape is dropped", F.foundModel({ item: { kind: "journal-entry", id: "0a1b2c3d4e5f" } }) === null
-    && F.foundModel({ item: { kind: "qe-finding", id: "../x" } }) === null && F.foundModel(null) === null);
-  const d = F.dispatchModel({ state: "needs_you", scope: "architect", heading: "architect needs you",
-    needs: { text: "Changing what the docs promise is your call.", actions: [{ id: "say:0", label: "Change the docs", side_effect: true },
-      { id: "reply", label: "Reply" }, { id: "say:1", label: "third" }] },
-    actions: [{ id: "watch", label: "Watch the session", side_effect: false }, { id: "x" }], session: { id: "s-1" } });
-  check("a dispatch record keeps the console's words", d.heading === "architect needs you" && d.needs.text.startsWith("Changing"));
-  check("at most two needs-you answers as buttons, each with its side effect", d.needs.actions.length === 2
-    && d.needs.actions.every((a) => a.side_effect && a.id !== "reply"));
-  check("Reply is always offered while the session waits on him, as a link", d.needs.reply === true
-    && F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [] } }).needs.reply === true);
-  check("an answer is side-effecting even when the record does not say so",
-    F.dispatchModel({ state: "needs_you", needs: { text: "x", actions: [{ id: "say:0", label: "Yes" }] } }).needs.actions[0].side_effect);
-  check("the pull request is linked https only", F.dispatchModel({ state: "done", pr: { url: "https://github.com/o/r/pull/3" } }).pr
-    === "https://github.com/o/r/pull/3" && F.dispatchModel({ state: "done", pr: { url: "http://x" } }).pr === null);
-  check("an action without a label is dropped", d.actions.length === 1 && d.actions[0].id === "watch");
-  check("a state that is not an enum word is not a class", F.dispatchModel({ state: "x\" onclick" }).state === "unknown");
-  check("no record is no dispatch", F.dispatchModel(null) === null && F.dispatchModel({}) === null);
-  check("only working and merging cards are asked about again", F.dispatchMoving({ state: "working" })
-    && F.dispatchMoving({ state: "merging" }) && !F.dispatchMoving({ state: "fix_ready" }) && !F.dispatchMoving({ state: "needs_you" })
-    && !F.dispatchMoving(null));
-  const ev = F.evalModel("finding", { widget: "finding-v1", cards: [{ item, title: "t" }, { item: { kind: "qe-finding", id: "no/pe" } }] });
-  check("a findings result keeps the cards it can draw, and its version for edit mode", ev.items.length === 1 && ev.foot === "finding-v1");
-  check("a findings result carries the source's \"N more\" as sent, or null",
-    F.evalModel("finding", { widget: "finding-v1", cards: [], more: "18 more" }).more === "18 more" && ev.more === null);
-  check("a dispatch card's rank is the console's number, else null",
-    F.dispatchModel({ state: "needs_you", rank: 0 }).rank === 0 && F.dispatchModel({ state: "done", rank: null }).rank === null
-    && F.dispatchModel({ state: "working", rank: "0" }).rank === null && F.dispatchModel({ state: "working", rank: -1 }).rank === null);
-  // The source's order is sendable first, then newest; a dispatch rank lifts a card above every found one.
-  const order = F.foundOrder([{ n: "found-a", at: 0 }, { n: "working", rank: 1, at: 1 }, { n: "done", rank: null, at: 2 },
-    { n: "needs-you", rank: 0, at: 3 }, { n: "found-b", at: 4 }, { n: "fix-ready", rank: 1, at: 5 }]).map((c) => c.n).join(",");
-  check("needs you first, then the other dispatch states, then found cards, each in the source's order",
-    order === "needs-you,working,fix-ready,found-a,done,found-b", order);
+  const item = { kind: "some-kind", id: "0a1b2c3d4e5f" };
+  const found = F.cardModel({ tone: null, rank: null, moving: false, eyebrow: "job · repo · bug", title: "The references check …",
+    plain: "A citation …", detail: "Two. Three.", ref: "a test reproduces it", link: { url: "https://github.com/o/r/pull/2", label: "Its test" },
+    why: "architect owns it", heading: "", now: "", lines: [], needs: null,
+    actions: [{ id: "send", label: "Send to architect", side_effect: true, show: null },
+      { id: "send", label: "Someone else", side_effect: true, show: "scopes" }], session: null });
+  check("a card keeps the source's words", found.title === "The references check …" && found.eyebrow === "job · repo · bug"
+    && found.ref === "a test reproduces it" && found.why === "architect owns it" && found.detail === "Two. Three.");
+  check("its link is https only", found.link.url === "https://github.com/o/r/pull/2"
+    && F.cardModel({ link: { url: "javascript:alert(1)", label: "x" } }).link === null);
+  check("no detail, a null one or an empty one is no Read more", F.cardModel({}).detail === null
+    && F.cardModel({ detail: null }).detail === null && F.cardModel({ detail: "" }).detail === null);
+  check("a tone that is not one of the four is no tone", F.cardModel({ tone: "x\" onclick" }).tone === null
+    && F.cardModel({ tone: "warn" }).tone === "warn");
+  check("a rank is a whole number from 0, else null", F.cardModel({ rank: 0 }).rank === 0 && F.cardModel({ rank: "0" }).rank === null
+    && F.cardModel({ rank: -1 }).rank === null && F.cardModel({ rank: 1.5 }).rank === null);
+  check("only a card that says it is moving is asked about again", F.cardModel({ moving: true }).moving
+    && !F.cardModel({ moving: "yes" }).moving && !F.cardModel({}).moving);
+  const d = F.cardModel({ tone: "warn", rank: 0, heading: "architect needs you",
+    needs: { text: "Changing what the docs promise is your call.", reply: true,
+      replies: [{ id: "say:0", label: "Change the docs" }, { id: "say:1", label: "Keep them" }, { id: "say:2", label: "third" }] },
+    actions: [{ id: "watch", label: "Watch the session", side_effect: false, show: "watch" }, { id: "x" }, { id: "Bad", label: "b" },
+      { id: "stop", label: "Stop", side_effect: true, show: "explode" }],
+    session: { binding: "bs-0123456789ab" } });
+  check("at most two answers as buttons, each a side effect", d.needs.replies.length === 2 && d.needs.replies.every((a) => a.side_effect));
+  check("an action without a label or with a bad id is dropped, an unknown show is none",
+    d.actions.map((a) => a.id).join(",") === "watch,stop" && d.actions[1].show === null);
+  check("the session is a binding, else none", d.binding === "bs-0123456789ab"
+    && F.cardModel({ session: { binding: "s-1" } }).binding === null);
+  const acts = F.cardActs(d).map((a) => a.id + (a.link ? "›" : "")).join(",");
+  check("answers first, then Reply as a link, then the source's actions", acts === "say:0,say:1,reply›,watch,stop", acts);
+  check("Reply is offered only when the source says so",
+    !F.cardActs(F.cardModel({ needs: { text: "x", replies: [], reply: false } })).some((a) => a.id === "reply"));
+  const later = F.cardActs(found).map((a) => a.label + (a.link ? "›" : "")).join(",");
+  check("a scope list that is not first is a link, first it is a button", later === "Send to architect,Someone else›"
+    && !F.cardActs(F.cardModel({ actions: [{ id: "send", label: "Send to…", side_effect: true, show: "scopes" }] }))[0].link);
+  check("no card is none", F.cardModel(null) === null && F.cardModel("x") === null);
+  check("a row with an item of another shape is dropped", F.itemRow({ item, card: {} }) !== null
+    && F.itemRow({ item: { kind: "some-kind", id: "../x" }, card: {} }) === null && F.itemRow({ item }) === null);
+  const ev = F.evalModel("items", { widget: "items-v1", rows: [{ item, card: { title: "t" } }, { item: { kind: "k", id: "no/pe" }, card: {} }] });
+  check("an items result keeps the rows it can draw, and its version for edit mode", ev.rows.length === 1 && ev.foot === "items-v1");
+  check("an items result carries the source's \"N more\" as sent, or null",
+    F.evalModel("items", { widget: "items-v1", rows: [], more: "18 more" }).more === "18 more" && ev.more === null);
+  const order = F.itemOrder([{ n: "found-a", rank: null, at: 0 }, { n: "working", rank: 1, at: 1 }, { n: "done", rank: null, at: 2 },
+    { n: "needs-you", rank: 0, at: 3 }, { n: "found-b", rank: null, at: 4 }, { n: "fix-ready", rank: 1, at: 5 }]).map((c) => c.n).join(",");
+  check("lower rank first, unranked last, each in the source's order", order === "needs-you,working,fix-ready,found-a,done,found-b", order);
 }
 
 suite("board — the sandbox and the page policy");

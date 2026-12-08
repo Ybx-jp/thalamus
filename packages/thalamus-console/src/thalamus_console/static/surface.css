@@ -321,10 +321,10 @@ a.s-link, button.s-link {
   min-height: 32px; display: inline-flex; align-items: center;
 }
 
-/* ---- A dispatched card (S3) and a job branch's card (N11 L1–L5), drawn by dispatch.js on the
-   board and the jobs pages. The state is the console's dispatch state; it picks the rule and the
-   heading's colour, and the heading's words always say the same thing in text, so the colour is
-   never the only carrier. */
+/* ---- An item's card (S3) on the board, and a job branch's card (N11 L1–L4) on the board and the
+   jobs pages, drawn by board.js and cards.js. The card's tone is the source's; it picks the rule
+   and the heading's colour, and the heading's words always say the same thing in text, so the
+   colour is never the only carrier. */
 .fc-line { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .fc-title { margin: 4px 0 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); }
 .fc-plain { margin: 6px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
@@ -352,17 +352,19 @@ a.s-link, button.s-link {
 .fc-needs { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
 .fc-link { margin: 4px 0 0; font-size: 14px; }
 .fc-err { margin: 10px 0 0; font-size: 13px; color: var(--danger-text); }
-/* working: S3's dot before the heading, and the "Now" line under its words. */
-.fc[data-state="working"] .fc-state { padding-left: 18px; }
-.fc[data-state="working"] .fc-head { position: relative; }
-.fc[data-state="working"] .fc-head::before { content: ""; position: absolute; left: -17px; top: .45em; width: 10px; height: 10px;
+/* busy (S3's working): the dot before the heading, and the "Now" line under its words. */
+.fc[data-tone="busy"] .fc-state { padding-left: 18px; }
+.fc[data-tone="busy"] .fc-head { position: relative; }
+.fc[data-tone="busy"] .fc-head::before { content: ""; position: absolute; left: -17px; top: .45em; width: 10px; height: 10px;
   border-radius: 50%; background: var(--accent); }
-/* fix ready and needs you: a 4 px rule beside the heading (and, for needs you, its words). */
-.fc[data-state="fix_ready"] .fc-head { border-left: 4px solid var(--ok); padding-left: 8px; color: var(--ok); }
-.fc[data-state="fix_ready"] .fc-ev { padding-left: 12px; }
-.fc[data-state="needs_you"] .fc-state { border-left: 4px solid var(--warn); padding-left: 8px; }
-.fc[data-state="needs_you"] .fc-head { color: var(--warn); }
-.fc[data-state="done"] .fc-head, .fc[data-state="stopped"] .fc-head { color: var(--muted); font-weight: 400; }
+/* ok and warn (S3's fix ready and needs you): a 4 px rule beside the heading (and, for warn, its words). */
+.fc[data-tone="ok"] .fc-head { border-left: 4px solid var(--ok); padding-left: 8px; color: var(--ok); }
+.fc[data-tone="ok"] .fc-ev { padding-left: 12px; }
+.fc[data-tone="warn"] .fc-state { border-left: 4px solid var(--warn); padding-left: 8px; }
+.fc[data-tone="warn"] .fc-head { color: var(--warn); }
+.fc[data-tone="muted"] .fc-head { color: var(--muted); font-weight: 400; }
+/* The last card drawn, kept while the source cannot be reached. */
+.fc-stale { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 .fc-sheet { max-height: 85vh; display: flex; flex-direction: column; }
 .fc-sheet-top { flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 16px 0; }
 .fc-sheet-top .f-meta { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -399,15 +401,7 @@ a.s-link, button.s-link {
 .lb-in { margin: 0; font: 600 15px/1.4 var(--ui); color: var(--ink); }
 .lb-tick { display: inline-block; width: 20px; color: var(--ok); font-weight: 400; }
 .lb-in-m { margin: 2px 0 0 20px; }
-/* A refusal that reached the server: red rule and red heading, in place (N11 L3b). */
-.lb-refused { margin-top: 12px; border-left: 3px solid var(--danger); padding-left: 12px; }
-.lb-refused-h { margin: 0; font: 600 15px/1.4 var(--ui); color: var(--danger-text); }
-.lb-refused-b { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
-/* A merged job branch: S3's done, in the ok tone with its rule (L5 moment 3). */
-.lb.fc[data-state="done"] .fc-state { border-left: 3px solid var(--ok); padding-left: 12px; }
-.lb.fc[data-state="done"] .fc-head { color: var(--ok); font-weight: 600; }
-.lb.fc[data-tone="muted"] .fc-head { color: var(--muted); font-weight: 400; }
-/* Reply, beside a needs-you card's answers: a text link, never a third button (L5 moment 4). */
+/* Reply, beside a needs-you card's answers: a text link, never a third button. */
 .fc-acts .fc-reply-link { min-height: 44px; padding: 0 6px; font-size: 15px; }
 /* L4: the board's widget. */
 .lb-wid { background: var(--panel); border: 1px solid var(--hair); border-radius: 12px; }
@@ -439,7 +433,7 @@ a.s-link, button.s-link {
 .lb-cmd { margin: 10px 0 0; padding: .6rem; font-size: 12px; line-height: 1.45; color: var(--ink); background: var(--bg);
   border: 1px solid var(--hair); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 
-/* J4's diff block, drawn by dispatch.js on the change page and in See both changes. */
+/* J4's diff block, drawn by cards.js on the change page and in See both changes. */
 .j-diff { margin: 0 1rem 1rem; padding: 0; overflow: hidden; }
 .j-diff-head { display: flex; gap: .6rem; padding: .8rem 1rem; font-size: .8rem; }
 .j-diff-head .grow { flex: 1; min-width: 0; }
