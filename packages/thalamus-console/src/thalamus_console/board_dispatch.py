@@ -19,7 +19,7 @@ decides from what it measures.
     any live    -> stopped     Stop                                   (a POST)
     stopped     -> working     Send again                             (a POST)
 
-A job branch in conflict (kind `job-branch`, sensorium's landing.py) uses the same table, with its
+A job branch in conflict (kind `job-branch`, the jobs source's landing) uses the same table, with its
 provider's `plan` in place of qe's `fix`: `land: branch` and `auto_land: true` skip fix_ready.
 
     done        -> working     Send on a NEW conflict of the same branch      (a POST)
@@ -54,6 +54,13 @@ from thalamus_console.board_sessions import Host, Refused
 STATES = ("working", "needs_you", "fix_ready", "merging", "done", "stopped")
 QE, JB = "qe-finding", "job-branch"
 KINDS = (QE, JB)
+KICKOFF = "Begin the board item in your context."
+HEADER_FLIP = """\
+You are taking over qe's test for a finding whose fix is already committed on this branch. \
+Work only in this worktree, commit on the branch, never push, and change nothing outside the \
+test files the instructions below name.
+
+"""
 DONE_VISIBLE_S = 86400                       # a merged job branch's card stays on the board this long
 # Where a card stands on the board's findings widget (designer ruling, 2026-12-01): a card in a
 # dispatch state sits above every found card and is never hidden by the widget's cap, needs you
@@ -269,7 +276,7 @@ def send(host: Host, finding: str, scope: str | None = None, kind: str = QE) -> 
 #
 # The provider is the jobs source: its item block carries a `plan` {worktree, prepare, accept, release,
 # status, checks, land, auto_land}, and every git write on the instance's repository is a call to it. The
-# console owns the session, the worktree's checks and the record. Nothing here imports sensorium.
+# console owns the session, the worktree's checks and the record.
 
 
 def _source(host: Host, method: str, rest: str, body: dict | None = None, query: str = "") -> dict:
@@ -831,12 +838,12 @@ def start_flip(host: Host, rec: dict) -> None:
     own = _ownership(Path(rec["worktree"]))
     flip_scope = next((e["owner"] for e in own if "tests/qe" in e["glob"]), "qe")
     block = {"item": {"kind": "qe-finding", "id": rec["finding"]["id"]}, "title": rec["finding"]["title"],
-             "owner": {"scope": flip_scope}, "dir": {},
+             "owner": {"scope": flip_scope}, "dir": {}, "tools": ["note", "needs_you"], "kickoff": KICKOFF,
              "seed": (f"Issue #{rec['finding']['issue']}: the fix is committed on this branch and qe's test for it now passes.\n\n"
                       f"Mark the test fixed, in this worktree, following: {rec['fix'].get('flip') or 'tests/qe/README.md'}\n"
                       f"The case is `{rec['fix']['case']}`. Commit on this branch. Change nothing under src/ or packages/. Never push.")}
     try:
-        out = bs.start(host, block, "board", flip_scope, workdir=Path(rec["worktree"]), role="flip")
+        out = bs.start(host, block, "board", flip_scope, workdir=Path(rec["worktree"]), role="flip", header=HEADER_FLIP)
     except Refused as e:
         return _needs(host, rec, "flip", "qe could not take over its test", e.message)
     rec["flip"] = {"state": "working", "binding": out["binding"], "scope": flip_scope}

@@ -112,7 +112,8 @@ def test_every_post_has_a_closed_body():
         body = op["requestBody"]["content"]["application/json"]
         schema = _resolve(body["schema"])
         assert "example" in body, path
-        if "oneOf" not in schema:
+        # A row an app writes is the app's own shape (`x-app-owned`): the source checks it against the grant.
+        if "oneOf" not in schema and not schema.get("x-app-owned"):
             assert schema.get("additionalProperties") is False, path
 
 

@@ -35,5 +35,18 @@ none
 
 ## Verdicts
 
+- 2026-12-07T13:36:09-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_chess.py § "validate_draw" =sha256:4965d0e9fff3cbfeabaca14b44d3748e472ebf6bda1d3e1955574de507904b36
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-07T13:36:09-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "tool" =sha256:448745eae9bbc2201f3008bcc92751b025f4fe8be23e4c5313736813317cc367
+  artifact: sha256:b1d5d5aacb73301106e12fe1292ed8b8f8798a854113cb80c0412318cd483e85
+  note: propagated from a moved ground
+
+- 2026-12-07T13:36:18-08:00 · refuted · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "_act" =sha256:6fb521967657050bd007c5401af9b23626aeddd2b885f1b46065f1cb78c6ff06
+  note: board_draw and board_chess.py are removed: the console holds no item kind's commands. An app action is now board_act, checked by the jobs source against the item before any event is appended (A0315)
+
 ## References
-- docs/console.md · standing · cites-as-live

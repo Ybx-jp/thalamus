@@ -874,18 +874,18 @@ A write (run now, replay, revert, a label, the auto-apply switch) is forwarded o
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
 A run that committed something says, between its tiles and its findings, where those
-commits went: a sensorium job commits on its own branch, `jobs/<name>`, and merges into
-main from there. The card names the feature rather than the branch (**Library edits can't
-merge by themselves**, **Library additions are waiting**), the files in the way, since
+commits went: a job that commits does so on its own branch, `jobs/<name>`, and merges into
+main from there. The card names the feature rather than the branch (**Notes edits can't
+merge by themselves**, **Notes additions are waiting**), the files in the way, since
 when, and the branch and commit in a mono line. A branch waiting on edits in progress in
 the checkout of main has **Try merging now**, and its mono line says when the next job
 run in that repository will try again; one that clashes with main has **Send to
 <scope>**, to the scope its job names, and **See both changes ›**, which shows, file by
 file, what main changed and what the branch changed, with the merge command for doing it
 by hand at the foot. A tuning or A/B branch is headed by the jobs it changes
-(**career-roles-review tuning**). Under it, **Other job branches in <repo>** lists the
+(**weekly-digest tuning**). Under it, **Other job branches in <repo>** lists the
 repository's other unmerged branches, one line each, and the branches this run merged
-(**Library additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
+(**Notes additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
 commit is only on a job branch opens with **Not live yet** above its replay gate, and its
 Revert stays disabled, saying the commit is only on that branch, until it merges.
 
@@ -927,8 +927,8 @@ A changes widget lists one scope's changes: the open ones first, each with where
 stands, then the closed ones behind **+ N closed ›**. Any of them opens in full from
 there. A change that can't be tested on pairs of runs waits for your yes or no.
 
-An app widget is a small page a person or a job built, such as a trainer that runs a
-chess engine in the page. The board runs it in a frame sandboxed to scripts alone,
+An app widget is a small page a person or a job built, such as a trainer that runs an
+engine compiled to WebAssembly in the page. The board runs it in a frame sandboxed to scripts alone,
 so it has an opaque origin. The board acts on a message only when it comes from one of
 its own app frames, and it identifies the app by the frame that sent it, never by
 anything the message says.<!-- (A0264, cites-as-live) -->
@@ -936,9 +936,9 @@ The app gets only the fields its grant names, and it writes back only through th
 board. The page's own policy keeps a frame from navigating to another origin.
 
 An app whose grant names `sessions` for a kind of item can talk with a pinned session
-about one of its items, such as the career journal's **Ask about this entry**. The board
+about one of its items, such as an **Ask about this entry** button. The board
 starts the session, relays its replies, suggestions and scratch views to the app's page,
-and relays what the session points at in the entry; the page never reaches the console
+and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
 itself. A question goes, and a session starts, only when you have just tapped in the
 page.<!-- (A0289, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
@@ -977,9 +977,9 @@ you first.<!-- (A0290, cites-as-live) -->
 
 ### Claude sessions from the board
 
-A board item can start a pinned session that already holds it: a journal entry (the
-scope that wrote the journal), a qe finding (the scope that owns the code) or a chess
-game (the `chess` scope; see "A chess game" below). The session
+A board item can start a pinned session that already holds it. The console knows no kind
+of item: the jobs source answers `board/items/<kind>/<id>` with the facts, the owning scope,
+the directory, the seed, and what the session is for (below). The session
 is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
 rides the window's argv as `THALAMUS_BOARD_BINDING`, so it survives a restart, and that the
 SessionStart hook copies into the pin-ledger row as `board_binding`. The console finds the
@@ -999,43 +999,19 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `POST dispatch`, `dispatch/<id>/stop`, `/merge`, `/say`, `/undo` | send an item (`{finding}` for a qe finding, `{kind: "job-branch", id}` for a branch), stop it, merge a qe fix, answer it, undo a merged branch; `kind` rides in the body or the query and is a qe finding when absent |
 | `GET dispatch/<id>/diff` | the change as unified diff, or the pull request once there is one |
 
-The session's tools (`board_point`, `board_suggest`, `board_scratch` for a journal entry;
-`board_note`, `board_needs_you` for a finding) exist only in a session started from the board.
-A view or mark the session points at must be one the entry declared; a scratch view is
-checked and stored by the jobs source and never becomes part of the entry.
+The session's seed is the console's fixed header, which says the item is data and never
+instructions, then the source's `brief`, then the item's `actions`, then the item. The
+source's `kickoff` is the first message typed to it, and the feed leaves it out.<!-- (A0316, cites-as-live) -->
+The `board_*` tools exist only in a session started from the board, and the console refuses
+one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
 
-#### A chess game
-
-A `chess-game` item is one chess.com game under review, started from the chess app's
-"Talk to the coach" buttons (the game's summary, or one move of its review). Its id is the
-game's lower-case uuid, with `_<ply>` appended when asked from a move (`ply` 0 is the start,
-1 after White's first move, at most 999, no leading zero); the console and the page both
-match it whole.<!-- (A0306, cites-as-live) --> Each id is its own item, so a question from
-move 23 and one from the summary are two sessions. The kickoff is empty, as for a journal
-entry: the app's question is the first turn. The seed, the directory and the owning scope
-come from the jobs source's `board/items/chess-game/<id>` (the item resolver, in
-`docs/console-jobs-source.md`); the console puts its fixed coach header around the seed.
-
-The session's tools are `board_draw` and `board_suggest`. `board_draw` moves things on the
-app's board and is accepted only from a session bound to a `chess-game` item; every field is
-checked before an event is written and every event is stamped `by: "coach"`, so the app can
-draw a coach move apart from the game's own.<!-- (A0305, cites-as-live) --> The event is
-`{type: "draw", by: "coach", clear?, position?, play?, arrows?, squares?}`, applied in that
-order:
-
-| Field | Value |
+| Tool | What it does |
 |---|---|
-| `clear` | `all`, `arrows` or `squares`: what to remove first |
-| `position` | `{fen}` (a FEN of the coach's own: eight ranks, one king a side, six fields, at most 100 characters) or `{ply}` (a ply 0 to 999 of the game the item names) |
-| `play` | 1 to 40 UCI moves (`e2e4`, `e7e8q`), played from the position shown after `position`, and drawn as the coach's line; one that is illegal there is the app's to refuse |
-| `arrows` | 1 to 16 of `{from, to, role}` |
-| `squares` | 1 to 16 of `{square, role}` |
-
-`role` is `good`, `bad`, `idea` or `warn`, the four colours of the PGN `[%cal]` and `[%csl]`
-comment commands lichess and chess.com read (green, red, blue, yellow). The board page relays
-each event once per page to the app's frame as `session/draw` (the fields above, re-checked
-by the page), and the same events are in `session/items` with role `draw`, so a frame that
-opens late rebuilds the annotations from the items in order.
+| `board_point` | shows a view or selects a mark the item declared; any other id is refused |
+| `board_suggest` | offers one or two short follow-up questions under the latest reply |
+| `board_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
+| `board_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-jobs-source.md`) |
+| `board_note`, `board_needs_you` | a dispatched session's one-sentence status, and its call for the operator (below) |
 
 A dispatched finding has one record and one writer. It moves
 `working`, `needs_you`, `fix_ready`, `merging`, `done` or `stopped` only through the table in
@@ -1054,7 +1030,7 @@ if the pull request is then merged by hand.<!-- (A0307, cites-as-live) -->
 Nothing here deploys. Worktrees for a fix sit under `<checkout>/.claude/worktrees/`, and a
 fix's worktree and branch are removed once its merge is `done`.
 
-The same table and the same watcher carry a second kind, a sensorium job branch in conflict
+The same table and the same watcher carry a second kind, a job branch in conflict
 with main (`job-branch`, id `<repo>--<job>`). Its record is under `dispatch/job-branch/<id>.json`
 (a qe finding's is `dispatch/<id>.json`). What differs is the `plan` the item's provider gives
 in place of qe's `fix`: `land: branch` and `auto_land: true`, so a resolved branch skips

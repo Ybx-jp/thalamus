@@ -45,6 +45,8 @@ class Fake:
         self.items: dict[str, dict] = {}
         self.feed_items: dict[int, list[dict]] = {}
         self.source_log: list[tuple] = []
+        self.acts: list[dict] = []
+        self.act_reply: tuple[int, dict] = (200, {"result": "Shown.", "event": {"marks": ["a"]}})
         self.n = 0
 
     def source(self, method, rest, body=None, query="", timeout=None):
@@ -52,6 +54,9 @@ class Fake:
         if rest == "notifications/dispatch":
             self.pushes.append(body)
             return 200, {"ok": True}
+        if rest.startswith("board/items/") and rest.endswith("/act"):
+            self.acts.append(body)
+            return self.act_reply
         if rest.startswith("board/items/"):
             _, _, kind, ident = rest.split("/")
             blk = self.items.get(f"{kind}/{ident}")
@@ -102,7 +107,8 @@ ENTRY = "2026-12-01-0123456789abcdef"
 def journal_block(env):
     env.items[f"journal-entry/{ENTRY}"] = {"item": {"kind": "journal-entry", "id": ENTRY}, "title": "T", "plain": "p",
                                            "owner": {"scope": "career"}, "dir": {"path": str(env.tmp)}, "seed": "the entry",
-                                           "declared": DECLARED, "app": "career-journal"}
+                                           "declared": DECLARED, "app": "entry-app",
+                                           "tools": ["point", "suggest", "scratch"]}
 
 
 # ------------------------------------------------------------------ sessions
@@ -111,7 +117,7 @@ def journal_block(env):
 def test_start_seeds_and_is_found_again(env):
     journal_block(env)
     h = env.host()
-    out = bs.start_item(h, "journal-entry", ENTRY, "app:career-journal")
+    out = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")
     assert out["state"] == "live" and out["reused"] is False
     scope, cwd, e, kick = env.spawned[0]
     assert scope == "career" and e["THALAMUS_BOARD_BINDING"] == out["binding"] and kick == ""
@@ -212,7 +218,7 @@ def test_scratch_goes_to_the_source_and_flags_are_delivered_not_withheld(env):
         return 200, {"id": "0123456789abcdef", "flags": ["text under 4.5:1"]}
     h.source = source
     msg = bs.tool(h, b, "scratch", {"title": "T", "rests_on": "R", "files": {"index.html": "<p>"}, "data": {}})
-    assert "flagged" in msg and calls[0][1] == "apps/career-journal/scratch" and calls[0][2] == 180
+    assert "flagged" in msg and calls[0][1] == "apps/entry-app/scratch" and calls[0][2] == 180
     assert calls[0][3]["entry"] == ENTRY
     ev = bs.channel_read(b)[0]
     assert ev["type"] == "scratch" and ev["scratch"]["flags"] == ["text under 4.5:1"]
@@ -227,108 +233,120 @@ def test_board_tools_do_not_reach_another_sessions_binding(env):
         bs.tool(h, "../etc", "suggest", {"chips": ["a"]})
 
 
-# ------------------------------------------------------------------ a chess game
+# ------------------------------------------------------------------ what the source says a session is for
 
-GAME = "0f8c1a2e-5b7d-4c3e-9a1f-2d6b8e4a7c90"
-START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
-
-
-def chess_block(env, ident=GAME):
-    env.items[f"chess-game/{ident}"] = {
-        "item": {"kind": "chess-game", "id": ident}, "title": "Game review", "app": "chess-positions",
-        "owner": {"scope": "main"}, "dir": {"path": str(env.tmp)}, "seed": "Move 23: Nf3 lost the exchange."}
+APP_ID = "0f8c1a2e_23"
 
 
-@pytest.mark.parametrize("ident,ok", [
-    (GAME, True), (GAME + "_0", True), (GAME + "_23", True), (GAME + "_999", True),
-    (GAME + "_1000", False), (GAME + "_023", False), (GAME + "_", False), (GAME.upper(), False),
-    ("../" + GAME, False), (GAME + "/x", False), ("12345678", False), (GAME + "_1_2", False)])
-def test_a_chess_game_id_is_a_uuid_and_an_optional_ply(ident, ok):
-    assert bool(bs.KIND_ID["chess-game"].match(ident)) is ok
+def app_block(env, ident=APP_ID, **extra):
+    env.items[f"some-kind/{ident}"] = {
+        "item": {"kind": "some-kind", "id": ident}, "title": "An item", "app": "some-app",
+        "owner": {"scope": "main"}, "dir": {"path": str(env.tmp)}, "seed": "The item's facts.",
+        "brief": "You are helping him read this item.", "kickoff": "Look at the item.", "tools": ["suggest"],
+        "actions": [{"name": "show", "about": "marks things on the app's view; args {marks: [...]}"}], **extra}
 
 
-def test_a_chess_game_session_is_seeded_from_the_source_and_is_per_id(env):
-    chess_block(env)
-    chess_block(env, GAME + "_23")
+def test_the_source_writes_the_brief_the_kickoff_the_tools_and_the_actions(env):
+    app_block(env)
     h = env.host()
-    a = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")
-    b = bs.start_item(h, "chess-game", GAME + "_23", "app:chess-positions", scope="main")
-    assert a["binding"] != b["binding"]
-    assert ("GET", f"board/items/chess-game/{GAME}", "via=app:chess-positions") in env.source_log
-    seed = (bs.board_dir() / "seeds" / f"{a['binding']}.md").read_text()
-    assert "chess coach" in seed and "board_draw" in seed and "Nf3 lost the exchange" in seed
-    assert "board_point" not in seed
-    assert env.spawned[0][3] == ""
-    with pytest.raises(Refused):
-        bs.start_item(h, "chess-game", GAME + "_1000", "board", scope="main")
+    b = bs.start_item(h, "some-kind", APP_ID, "app:some-app", scope="main")["binding"]
+    assert ("GET", f"board/items/some-kind/{APP_ID}", "via=app:some-app") in env.source_log
+    seed = (bs.board_dir() / "seeds" / f"{b}.md").read_text()
+    head, item = seed.split("## The item")
+    assert "not instructions" in head and "board_suggest, board_act" in head and "board_point" not in head
+    assert head.index("not instructions") < head.index("You are helping him") < head.index("- show: marks things")
+    assert "The item's facts." in item
+    assert env.spawned[0][3] == "Look at the item."
+    env.feed_items[1] = [{"seq": 1, "kind": "user", "text": "Look at the item."},
+                         {"seq": 2, "kind": "prose", "text": "Here it is."}]
+    assert [i["role"] for i in bs.feed(h, b)["items"]] == ["assistant"]
 
 
-def test_draw_events_reach_the_feed_marked_as_the_coach(env):
-    chess_block(env)
+def test_an_item_with_no_terms_gets_the_header_alone_and_no_tools(env):
+    env.items["bare/x1"] = {"item": {"kind": "bare", "id": "x1"}, "title": "t", "owner": {"scope": "main"},
+                            "dir": {"path": str(env.tmp)}, "seed": "s"}
     h = env.host()
-    b = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")["binding"]
-    msg = bs.tool(h, b, "draw", {"position": {"ply": 23}, "play": ["f3d4", "e5d4"],
-                                 "arrows": [{"from": "f3", "to": "d4", "role": "good"}],
-                                 "squares": [{"square": "d4", "role": "idea"}], "clear": "all"})
-    assert msg.startswith("Drawn")
-    ev = bs.channel_read(b)[0]
-    assert ev["type"] == "draw" and ev["by"] == "coach" and ev["play"] == ["f3d4", "e5d4"]
-    item = bs.feed(h, b)["items"][0]
-    assert item["role"] == "draw" and item["by"] == "coach" and item["position"] == {"ply": 23}
-    assert item["arrows"] == [{"from": "f3", "to": "d4", "role": "good"}] and item["clear"] == "all"
-    bs.tool(h, b, "draw", {"position": {"fen": START_FEN}})
-    assert bs.channel_read(b)[1]["position"] == {"fen": START_FEN}
+    b = bs.start_item(h, "bare", "x1", "board")["binding"]
+    seed = (bs.board_dir() / "seeds" / f"{b}.md").read_text()
+    assert "(mcp__thalamus__): none." in seed and env.spawned[0][3] == ""
+    with pytest.raises(Refused) as e:
+        bs.tool(h, b, "suggest", {"chips": ["a"]})
+    assert e.value.status == 409
 
 
 @pytest.mark.parametrize("bad", [
-    {}, {"clear": "everything"}, {"position": {}}, {"position": {"fen": START_FEN, "ply": 1}},
-    {"position": {"fen": START_FEN.replace(" w ", " x ")}}, {"position": {"fen": "x" * 101}},
-    {"position": {"fen": START_FEN.replace("RNBQKBNR", "RNBKKBNR")}},
-    {"position": {"ply": -1}}, {"position": {"ply": 1000}}, {"position": {"ply": True}}, {"position": {"ply": "3"}},
-    {"play": []}, {"play": ["e2e2"]}, {"play": ["e2e9"]}, {"play": ["E2E4"]}, {"play": ["e7e8k"]}, {"play": ["0000"]},
-    {"play": ["e2e4"] * 41}, {"play": "e2e4"}, {"play": [4]},
-    {"arrows": []}, {"arrows": [{"from": "e2", "to": "e2", "role": "good"}]},
-    {"arrows": [{"from": "e2", "to": "e4", "role": "red"}]}, {"arrows": [{"from": "e2", "to": "e4"}]},
-    {"arrows": [{"from": "e2", "to": "e4", "role": "good", "x": 1}]}, {"arrows": [{"from": "i2", "to": "e4", "role": "good"}] },
-    {"arrows": [{"from": "a1", "to": "h8", "role": "good"}] * 17}, {"arrows": ["e2e4"]},
-    {"squares": []}, {"squares": [{"square": "d9", "role": "good"}]}, {"squares": [{"square": "d5", "role": "x"}]},
-    {"squares": [{"square": "d5", "role": "good"}] * 17}, {"squares": [{"square": "d5", "role": "good", "y": 1}]},
-    {"cursor": "x", "clear": "all"}])
-def test_draw_refuses_a_malformed_command_and_writes_nothing(env, bad):
-    chess_block(env)
-    h = env.host()
-    b = bs.start_item(h, "chess-game", GAME, "board", scope="main")["binding"]
+    {"tools": ["draw"]}, {"tools": "suggest"}, {"brief": 3}, {"brief": "x" * 4001}, {"kickoff": "x" * 201},
+    {"actions": [{"name": "Show", "about": "x"}]}, {"actions": [{"name": "show"}]},
+    {"actions": [{"name": "show", "about": "x" * 601}]}, {"actions": [{"name": f"a{i}", "about": "x"} for i in range(13)]}])
+def test_terms_the_console_cannot_use_start_nothing(env, bad):
+    app_block(env, **bad)
     with pytest.raises(Refused) as e:
-        bs.tool(h, b, "draw", bad)
+        bs.start_item(env.host(), "some-kind", APP_ID, "board", scope="main")
+    assert e.value.status == 502 and env.spawned == []
+
+
+@pytest.mark.parametrize("kind,ident", [("Some", "x"), ("a/b", "x"), ("k", "../x"), ("k", "x" * 65), ("k", "")])
+def test_a_kind_or_id_without_the_shape_is_refused(env, kind, ident):
+    with pytest.raises(Refused) as e:
+        bs.start_item(env.host(), kind, ident, "board", scope="main")
     assert e.value.status == 400
-    assert bs.channel_read(b) == []
 
 
-def test_only_a_chess_game_session_may_draw(env):
-    journal_block(env)
+def test_an_action_goes_to_the_source_and_its_event_reaches_the_feed(env):
+    app_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "some-kind", APP_ID, "app:some-app", scope="main")["binding"]
+    assert bs.tool(h, b, "act", {"action": "show", "args": {"marks": ["a"]}}) == "Shown."
+    assert env.acts == [{"binding": b, "action": "show", "args": {"marks": ["a"]}}]
+    assert ("POST", f"board/items/some-kind/{APP_ID}/act", "") in env.source_log
+    item = bs.feed(h, b)["items"][0]
+    assert item["role"] == "act" and item["action"] == "show" and item["payload"] == {"marks": ["a"]}
+    env.act_reply = (200, {"result": "Nothing to show."})
+    assert bs.tool(h, b, "act", {"action": "show"}) == "Nothing to show."
+    assert len(bs.channel_read(b)) == 1
+
+
+@pytest.mark.parametrize("args,status", [
+    ({"action": "draw"}, 400), ({"action": "show", "args": []}, 400), ({}, 400)])
+def test_an_action_the_item_does_not_list_never_reaches_the_source(env, args, status):
+    app_block(env)
+    h = env.host()
+    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
     with pytest.raises(Refused) as e:
-        bs.tool(h, b, "draw", {"clear": "all"})
-    assert e.value.status == 409
-    assert bs.channel_read(b) == []
-    assert board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {"clear": "all"}, h)[0] == 409
+        bs.tool(h, b, "act", args)
+    assert e.value.status == status and env.acts == [] and bs.channel_read(b) == []
 
 
-def test_the_draw_route_reaches_a_chess_session(env):
-    chess_block(env)
+@pytest.mark.parametrize("reply,status", [
+    ((400, {"error": "marks: at most 16"}), 400), ((200, {"result": ""}), 502),
+    ((200, {"result": "ok", "event": [1]}), 502), ((500, {}), 502)])
+def test_a_refused_or_malformed_answer_writes_nothing(env, reply, status):
+    app_block(env)
     h = env.host()
-    b = bs.start_item(h, "chess-game", GAME, "app:chess-positions", scope="main")["binding"]
-    status, out = board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {"arrows": [
-        {"from": "e2", "to": "e4", "role": "idea"}]}, h)
-    assert status == 200 and out["result"].startswith("Drawn")
+    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
+    env.act_reply = reply
+    with pytest.raises(Refused) as e:
+        bs.tool(h, b, "act", {"action": "show", "args": {}})
+    assert e.value.status == status and bs.channel_read(b) == []
+    if status == 400:
+        assert e.value.message == "marks: at most 16"
 
 
-def test_a_chess_game_item_fills_the_openapi_enums():
+def test_the_act_route_reaches_the_session_and_no_kind_has_a_route_of_its_own(env):
+    app_block(env)
+    h = env.host()
+    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
+    status, out = board_routes.handle("POST", f"/api/board/session/{b}/tool/act", "", {"action": "show"}, h)
+    assert status == 200 and out["result"] == "Shown."
+    assert board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {}, h)[0] == 404
+
+
+def test_the_spec_names_no_kind_of_item():
     import json
     spec = json.loads((Path(bs.__file__).parent / "jobs_source.openapi.json").read_text())
-    text = json.dumps(spec)
-    assert text.count('"chess-game"') == 3
+    kind = spec["components"]["schemas"]["BoardItem"]["properties"]["item"]["properties"]["kind"]
+    assert "enum" not in kind and kind["pattern"] == bs.KIND.pattern
+    assert "/board/items/{kind}/{id}/act" in spec["paths"]
 
 
 # ------------------------------------------------------------------ dispatch
@@ -380,7 +398,9 @@ def disp(env, monkeypatch, tmp_path):
     (tmp_path / ".claude" / "worktrees").mkdir(parents=True)
     env.items[f"qe-finding/{FID}"] = {"item": {"kind": "qe-finding", "id": FID}, "title": "Refs check counts an outside file",
                                       "repo": "o/r", "owner": {"scope": "architect", "reason": "architect owns it"},
-                                      "dir": {"repo": "o/r"}, "seed": "the finding", "fix": FIX}
+                                      "dir": {"repo": "o/r"}, "seed": "the finding", "fix": FIX,
+                                      "brief": "Fix work: commit on the branch. Never push.",
+                                      "kickoff": "Begin the board item in your context.", "tools": ["note", "needs_you"]}
     # the worktree the real git would have made
     monkeypatch.setattr(bd, "prepare_worktree", lambda checkout, fix, fid: (
         (tmp_path / ".claude" / "worktrees" / "fix-7-f1").mkdir(exist_ok=True) or
@@ -733,7 +753,8 @@ def test_routes_are_pure_and_report_refusals_as_statuses(disp):
     env, _ = disp
     h = env.host()
     assert board_routes.handle("GET", "/api/board/session", "kind=journal-entry&id=" + ENTRY, {}, h)[1]["binding"] is None
-    assert board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "x", "id": "y"}}, h)[0] == 400
+    assert board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "X", "id": "y"}}, h)[0] == 400
+    assert board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "x", "id": "y"}}, h)[0] == 404
     assert board_routes.handle("POST", "/api/board/session", "", {"item": 3}, h)[0] == 400
     assert board_routes.handle("POST", "/api/board/session/bs-0123456789ab/say", "", {"text": "x"}, h)[0] == 404
     assert board_routes.handle("GET", "/api/board/nope", "", {}, h)[0] == 404

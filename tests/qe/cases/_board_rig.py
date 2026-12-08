@@ -189,7 +189,7 @@ class Source:
     def respond(self, req: SourceRequest):
         path = req.path.split("?", 1)[0]
         js = {"Content-Type": "application/json"}
-        m = re.search(r"board/items/(qe-finding|journal-entry)/([^/]+)$", path)
+        m = re.search(r"board/items/([a-z][a-z0-9-]*)/([^/]+)$", path)
         if req.method == "GET" and m:
             f = self.findings.get(m.group(2))
             if m.group(1) != "qe-finding" or f is None or f.private:

@@ -18,8 +18,6 @@ import urllib.request
 from typing import Any
 
 BINDING = re.compile(r"^bs-[0-9a-f]{12}$")
-JOURNAL_TOOLS = ("point", "suggest", "scratch")
-DISPATCH_TOOLS = ("note", "needs_you")
 
 
 def binding() -> str:
@@ -52,8 +50,8 @@ def register(mcp) -> list[str]:
 
     @mcp.tool
     def board_point(view: str = "", mark: str = "") -> str:
-        """Show a view or select a mark in the journal entry the operator is reading. Take ids only from the
-        entry's declared list in your seed; pass mark="-" to clear the selection."""
+        """Show a view or select a mark in the item the operator is reading. Take ids only from the item's
+        declared list in your seed; pass mark="-" to clear the selection."""
         args: dict[str, Any] = {}
         if view:
             args["view"] = view
@@ -68,25 +66,16 @@ def register(mcp) -> list[str]:
 
     @mcp.tool
     def board_scratch(title: str, rests_on: str, files: dict[str, str], data: dict | list | None = None) -> str:
-        """Draw a scratch view for the operator: index.html plus .js/.css files, using the journal kit's libraries,
-        and `data` (JSON) which the page receives. It is not added to his journal. title is one sentence with its
-        number (at most 120 characters); rests_on says what it is built from (at most 200)."""
+        """Draw a scratch view for the operator in the item's app: index.html plus .js/.css files, using the
+        libraries your seed names, and `data` (JSON) which the page receives. It is not kept with the item. title is
+        one sentence with its number (at most 120 characters); rests_on says what it is built from (at most 200)."""
         return call("scratch", {"title": title, "rests_on": rests_on, "files": files, "data": data if data is not None else {}})
 
     @mcp.tool
-    def board_draw(position: dict | None = None, play: list[str] | None = None, arrows: list[dict] | None = None,
-                   squares: list[dict] | None = None, clear: str = "") -> str:
-        """Show the operator something on the chess board he is reviewing the game on. position: {"fen": ...} or
-        {"ply": n} (a ply of this game, 0 the start); play: up to 40 UCI moves (e2e4, e7e8q) played from there and
-        drawn as yours, not the game's; arrows: up to 16 {from, to, role}; squares: up to 16 {square, role}; role is
-        good, bad, idea or warn; clear: all, arrows or squares, applied first. Name at least one."""
-        args: dict[str, Any] = {}
-        for key, val in (("position", position), ("play", play), ("arrows", arrows), ("squares", squares)):
-            if val is not None:
-                args[key] = val
-        if clear:
-            args["clear"] = clear
-        return call("draw", args)
+    def board_act(action: str, args: dict | None = None) -> str:
+        """Ask the app the operator has open for this item to do one of the actions your seed lists, with `args`
+        as that action's line describes. The app's owner checks them and answers what happened."""
+        return call("act", {"action": action, "args": args if args is not None else {}})
 
     @mcp.tool
     def board_note(now: str) -> str:
@@ -99,5 +88,5 @@ def register(mcp) -> list[str]:
         80 characters; text at most 300. actions: up to two {label (<=24), say (<=200)}; tapping one types `say` to you."""
         return call("needs_you", {"kind": kind, "headline": headline, "text": text, "actions": actions or []})
 
-    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_draw.__name__,
+    return [board_point.__name__, board_suggest.__name__, board_scratch.__name__, board_act.__name__,
             board_note.__name__, board_needs_you.__name__]

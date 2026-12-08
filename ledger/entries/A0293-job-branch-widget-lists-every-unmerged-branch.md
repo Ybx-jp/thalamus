@@ -51,6 +51,14 @@ none
 - 2026-12-02T00:05:00-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWords" =sha256:10aba3c3ccb9fd641447cd378c6a007d315de7d30ce11ebff05e2b63d7fd6d86
   note: The waiting mono line gains the next scheduled try and a merged branch its commit count; the actions are unchanged: Send only with canSend and an owner, Try merging now only with canMerge and, on the board, needsYou.
+- 2026-12-07T13:36:09-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWords" =sha256:10aba3c3ccb9fd641447cd378c6a007d315de7d30ce11ebff05e2b63d7fd6d86
+  artifact: sha256:7fa30bb45971d6d79dce8ddd2efcb4361a47a6f35fb7c513a71ab87b2f94225d
+  note: propagated from a moved ground
+
+- 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/dispatch.js § "landingWords" =sha256:7fa30bb45971d6d79dce8ddd2efcb4361a47a6f35fb7c513a71ab87b2f94225d
+  note: landingWords now passes the row's source-supplied feature to featureOf; which rows are drawn and which pushes they offer are unchanged
 
 ## References
 - docs/console.md · standing · cites-as-live

@@ -74,8 +74,8 @@ def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
     def about_this(result) -> bool:
         # A thread is served only when it names something this run is about. Ranking
         # alone always fills the section, and what fills it when nothing matches is the
-        # scope's other work (measured on the live graph, 2026-11-30: a chess coaching
-        # run was served "Build chess position App widget").
+        # scope's other work (measured on the live graph, 2026-11-30: a coaching run
+        # was served the thread about building an app widget).
         text = norm(result.format())
         return any(n in text for n in names)
 

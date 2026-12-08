@@ -200,7 +200,7 @@ check("a number keeps its value and comparison", num.value === example("Eval").v
   check("a candidate keeps its words, its edit and its counts", c.headline === ex.headline && c.why === ex.why && c.meta === ex.meta
     && JSON.stringify(c.edit.parts) === JSON.stringify(ex.edit.parts) && c.tally.judged === ex.tally.judged
     && c.bar.words === ex.bar.words && c.steady === ex.steady && c.cites.map((x) => x.kind + ":" + x.text).join("|")
-      === ex.cites.map((x) => x.kind + ":" + x.text).join("|") && c.cites[0].times === 2 && c.cites[1].jobLabel === "qe dive");
+      === ex.cites.map((x) => x.kind + ":" + x.text).join("|") && c.cites[0].times === 2 && c.cites[1].jobLabel === "weekly review");
   check("the example under test owes no J5 card", !C.owesNotice(c) && C.tallyView(c.tally).rows.length === 3);
 }
 

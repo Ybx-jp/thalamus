@@ -126,19 +126,31 @@ schema. Whatever an app is not granted never reaches its frame.
 ## Items a session can be started for
 
 `GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
-seed of one item (`journal-entry`, `qe-finding`, `job-branch` or `chess-game`); the console writes the session's fixed
-header around the seed, which is data and never instructions. `via` is `board` or
-`app:<id>`: an app that does not hold the kind in its `sessions` grant is answered 409, and a
-private qe finding is answered 404.
+seed of one item. Which kinds exist is the source's: the console checks only the shape of a
+kind and an id, and treats every kind alike. `via` is `board` or `app:<id>`: an app that does
+not hold the kind in its `sessions` grant is answered 409.
 
-A `chess-game` item is the id `<uuid>` or `<uuid>_<ply>` of a chess.com game (the grammar is
-in `docs/console.md` "A chess game"). The source's resolver, which the chess app's package
-provides, answers the same block as every kind: `item`, `title`, `app`, `owner.scope` = `chess`,
-`dir`, and a `seed` made of the game's review rows and, when the id names a ply, the position
-there (its FEN and the move played); no opponent names and no PGN. It answers 404 for a game
-it does not hold or a ply the game does not reach, and 409 when `via` is an app without
-`chess-game` in its `sessions` grant. The seed is data: the console writes the coach header
-around it.
+The same block says what the session is for, and the console writes none of it:
+
+- `brief`: the session's standing instructions for this kind of item, at most 4000
+  characters. The console puts it after its own fixed header, which says the item is data
+  and never instructions.
+- `kickoff`: the first message typed to the session once it starts, at most 200
+  characters. The feed does not show it. Absent, the app's first question is the first turn.
+- `tools`: which of the console's board tools the session is offered: `point`, `suggest`,
+  `scratch`, `act`, `note`, `needs_you`. Absent, none; a tool the session was not offered is
+  refused.
+- `actions`: what `board_act` can ask the item's app to do, up to 12 `{name, about}`. Each
+  `about` becomes one line of the seed, so it says what the action does and what `args` it
+  takes.<!-- (A0314, cites-as-live) -->
+
+`POST board/items/<kind>/<id>/act` is a `board_act` call, `{binding, action, args}`, for an
+action the item listed. The source checks `args` against the item and answers `result`, the
+line the model reads, and `event` when the app should see it. The console appends the event
+to the session's channel; the board page relays it once per page to the app's frame as
+`session/act` and it is in `session/items` with role `act`, so a frame that opens late can
+rebuild from the items in order. A 400 carries the sentence the model reads as the refusal,
+and nothing is appended.<!-- (A0315, cites-as-live) -->
 
 A `job-branch` item exists only for a branch in `conflict` (409 otherwise: a branch waiting on the
 operator's own edits is never sent) and carries a `plan` where a qe finding carries `fix`:
@@ -147,7 +159,7 @@ a resolution must pass no worse than main, `land: branch` and `auto_land: true`.
 
 ## Job branches
 
-A sensorium job commits onto `jobs/<name>` and merges into main from there. Where a branch stands
+A job that commits does so onto `jobs/<name>` and merges into main from there. Where a branch stands
 is read from the refs on every request, never from a run's record: `GET landing` lists every
 branch main does not hold per repository (state, files, commits ahead, the oldest unmerged
 commit's date, `needs_you` from the job's `landing.escalate`, the run that last reported it),
@@ -172,8 +184,8 @@ for a granted kind, and the source checks it again.
 | board | `{"thalamus": "session/state", "item", "state", "scope", "working"}` | `none`, `starting`, `live`, `waiting` or `ended` |
 | board | `{"thalamus": "session/items", "item", "items", "cursor"}` | the feed |
 | board | `{"thalamus": "session/command", "item", "view"?, "mark"?}` | the session pointed at a declared view or mark |
-| board | `{"thalamus": "session/draw", "item", "by": "coach", "clear"?, "position"?, "play"?, "arrows"?, "squares"?}` | a `chess-game` session's board command, fields as in `docs/console.md` "A chess game"; sent once per command per page, and only for that kind |
+| board | `{"thalamus": "session/act", "item", "action", "payload"}` | the session asked the app to do one of the item's actions; `payload` is the event the source answered, sent once per page |
 
 Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
-checks and stores a scratch view; `POST notifications/dispatch` stores one notification per
+checks and stores a scratch view for an item that names the app; `POST notifications/dispatch` stores one notification per
 `key`, outside the one-a-day cap.

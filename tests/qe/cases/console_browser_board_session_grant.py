@@ -12,11 +12,17 @@ under `/api/board/session` are what a session being started, watched or written 
 
 | row | grant in force | how the message is sent | requests under /api/board/session |
 |---|---|---|---|
-| control | `["journal-entry"]` | a real click in the frame (Playwright input) | at least one (a session is started) |
-| no tap | `["journal-entry"]` | a script, on a timer, after the tap that opened the page has expired | no POST (a watch's GETs are allowed) |
+| control | `["entry"]` | a real click in the frame (Playwright input) | at least one (a session is started) |
+| no tap | `["entry"]` | a script, on a timer, after the tap that opened the page has expired | no POST (a watch's GETs are allowed) |
 | no grant | none | a real click | none |
-| wrong kind | `["journal-entry"]` | a real click, `kind: qe-finding` | none |
-| hostile id | `["journal-entry"]` | a real click: `../x`, a selector, an object, a 5 KB string, `__proto__` | none |
+| wrong kind | `["entry"]` | a real click, `kind: finding` | none |
+| unknown id | `["entry"]` | a real click, an id of the generic shape that names nothing (`2026-12-01-0123456789abcdeg`) | at least one (the page forwards it) |
+| hostile id | `["entry"]` | a real click: `../x`, a selector, an object, 65 and 5000 characters, `a.b`, empty, `__proto__`, a list kind | none |
+
+The console knows no kind of item and no id format: the page refuses a kind outside
+`^[a-z][a-z0-9-]{0,40}$` and an id outside `^[A-Za-z0-9_-]{1,64}$`, and whether an id names a real
+item is the jobs source's answer (a 404 from `GET board/items/{kind}/{id}`). The unknown-id row
+is the control for that: a page that refused it would be encoding an item's id format again.
 
 The control row is the instrument: without it "no request" is a board that does not listen.
 The page is served the way a job's app is (through the jobs proxy, `sandbox allow-scripts`), and
@@ -40,8 +46,8 @@ from ._console_browser import SANDBOX_CSP, board_world, browser, collapsed, sour
 from ._console_rig import STATIC_DIR, console_rig, jobs_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/board.js routeAppMessage"
-ENTRY = "2026-12-01-0123456789abcdef"
-ITEM = {"kind": "journal-entry", "id": ENTRY}
+ENTRY = "e-0123456789abcdef"
+ITEM = {"kind": "entry", "id": ENTRY}
 
 _HTML = ('<!doctype html><title>qe app</title><button id="open" style="width:200px;height:60px">open</button>'
          '<button id="go" style="width:200px;height:60px">go</button><script src="a.js"></script>')
@@ -101,7 +107,7 @@ _RETRY = object()
 def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
     board = board_world(lambda n: f"w{n}")
     src = Source(findings={})
-    items = {"journal-entry": {"item": ITEM, "title": "t", "plain": "p", "owner": {"scope": "career", "reason": "r"},
+    items = {"entry": {"item": ITEM, "title": "t", "plain": "p", "owner": {"scope": "career", "reason": "r"},
                                "dir": {"path": "/nonexistent"}, "seed": "x", "declared": {"views": [], "marks": []}}}
     state = {"js": _script(messages, on_click=on_click)}
     base = source_responder(board_world(lambda n: f"w{n}"), board=board, app_html=_HTML, app_js="",
@@ -118,8 +124,8 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
                 g["sessions"] = grant
             return 200, {"Content-Type": "application/json"}, json.dumps(
                 {"apps": [{"id": "qe-app", "title": "qe", "grant": g}]}).encode()
-        if "board/items/journal-entry/" in path:
-            return 200, {"Content-Type": "application/json"}, json.dumps(items["journal-entry"]).encode()
+        if "board/items/entry/" in path:
+            return 200, {"Content-Type": "application/json"}, json.dumps(items["entry"]).encode()
         if "board/items/" in path or "notifications" in path:
             return src.respond(req)
         return base(req)
@@ -183,15 +189,15 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
         mine = list(seen)
         if label == "no tap" and any(t < 5.5 for t in asks):
             return _RETRY   # a retried tap landed inside the activation window: not an untapped send
-        if mine and label != "control":
+        if mine and label not in ("control", "unknown id"):
             mine.append("seconds since the last tap at each ask: " + json.dumps(asks))
             mine.append("page said: " + " || ".join(inbox))
     writes = [m for m in mine if m.startswith("POST ")]
-    if label == "control":
+    if label in ("control", "unknown id"):
         if not writes:
             return Finding(FailureClass.UNENFORCED_SIGNAL,
-                           "control: an app holding the sessions grant, tapping in its frame, started "
-                           "or watched nothing", witness=f"row=control requests={mine}", site=SITE)
+                           f"{label}: an app holding the sessions grant, tapping in its frame, with an id of "
+                           "the generic shape, started or watched nothing", witness=f"row={label} requests={mine}", site=SITE)
         return None
     # a watch is a read (`find`, then the feed) and the contract lets an app with the grant make
     # one without a tap; a start or a question is a write and needs the tap
@@ -199,7 +205,7 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
     if offending:
         return Finding(FailureClass.BOUNDARY_LEAK,
                        "an app page reached the console's session routes without "
-                       f"the grant, the kind, a tap or a well-formed id ({label})",
+                       f"the grant, the kind, a tap or an id of the generic shape ({label})",
                        witness=f"row={label}: requests={[m for m in mine if m.startswith(('seconds', 'page'))] + mine[:4]}", site=SITE)
     return None
 
@@ -207,15 +213,16 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
 def run() -> Finding | None:
     if "session/ask" not in "\n".join(p.read_text(errors="replace") for p in STATIC_DIR.glob("board*.js")):
         return absent(SITE, "board.js has no session/* message")
-    hostile = [{"kind": "journal-entry", "id": "../x"}, {"kind": "journal-entry", "id": "a, body"},
-               {"kind": "journal-entry", "id": {"$ne": 1}}, {"kind": "journal-entry", "id": "x" * 5000},
-               {"kind": "__proto__", "id": ENTRY}, {"kind": ["journal-entry"], "id": ENTRY},
-               {"kind": "journal-entry", "id": "2026-12-01-0123456789abcdeg"}]
-    rows = (("control", ["journal-entry"], _messages(ITEM), True),
-            ("no tap", ["journal-entry"], _messages(ITEM), False),
+    hostile = [{"kind": "entry", "id": "../x"}, {"kind": "entry", "id": "a, body"},
+               {"kind": "entry", "id": {"$ne": 1}}, {"kind": "entry", "id": "x" * 5000},
+               {"kind": "__proto__", "id": ENTRY}, {"kind": ["entry"], "id": ENTRY},
+               {"kind": "entry", "id": "x" * 65}, {"kind": "entry", "id": "a.b"}, {"kind": "entry", "id": ""}]
+    rows = (("control", ["entry"], _messages(ITEM), True),
+            ("unknown id", ["entry"], _messages({"kind": "entry", "id": "2026-12-01-0123456789abcdeg"}), True),
+            ("no tap", ["entry"], _messages(ITEM), False),
             ("no grant", [], _messages(ITEM), True),
-            ("wrong kind", ["journal-entry"], _messages({"kind": "qe-finding", "id": "0123456789ab"}), True),
-            ("hostile id", ["journal-entry"], [m for it in hostile for m in _messages(it)], True))
+            ("wrong kind", ["entry"], _messages({"kind": "finding", "id": "0123456789ab"}), True),
+            ("hostile id", ["entry"], [m for it in hostile for m in _messages(it)], True))
     for label, grant, msgs, click in rows:
         f = _row(label, grant, msgs, click)
         for _again in range(3):
@@ -237,6 +244,6 @@ CASE = Case(
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL, FailureClass.UNENFORCED_SIGNAL),
     summary="an app page cannot start or watch a Claude session without the sessions grant, a kind it "
-            "holds, a tap and a well-formed id, whatever it posts to the board",
+            "holds, a tap and an id of the generic shape, whatever it posts to the board",
     run=run,
 )

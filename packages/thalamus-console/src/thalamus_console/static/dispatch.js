@@ -1,7 +1,7 @@
 // The dispatch card (S3) and the job-branch card (L1–L5), shared by the board and the jobs pages.
 //
 // A dispatch is an item the console sent to a scope's Claude session: a qe finding (S3) or a
-// sensorium job branch in conflict with main (L5). Its card changes in place through the
+// job branch in conflict with main (L5). Its card changes in place through the
 // console's dispatch states, and this file draws that part once, for both kinds, so the board's
 // findings widget, the board's job-branch widget and a run page's job-branch card are one
 // anatomy. A job branch's own facts (where its commits stand, read by the jobs source from the
@@ -193,20 +193,20 @@ function diffCard(f) {
 
 const LANDING_KIND = "job-branch";
 const LANDING_ID = /^[A-Za-z0-9_-]{1,64}$/;
-// N11 §2: a branch's feature name, never the branch. `of` takes the job a change was made to.
-const FEATURES = {
-  "jobs/career-evidence-staleness": { name: "Library additions", plural: true },
-  "jobs/career-library-refine": { name: "Library edits", plural: true },
-  "jobs/tune": { name: "Tuning", plural: false, of: "tuning" },
-  "jobs/ab-review": { name: "A change that shipped by itself", plural: false, of: "change shipped by itself" },
-};
+const FEATURE_MAX = 80;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FILES_SHOWN = 3;
 
-/** {name, plural}: what a heading calls a branch's commits. `tuned` is the jobs a tune or A/B branch changes. */
-function featureOf(branch, job, tuned) {
-  const f = Object.prototype.hasOwnProperty.call(FEATURES, branch) ? FEATURES[branch] : null;
+/**
+ * {name, plural}: what a heading calls a branch's commits (N11 §2: a feature name, never the
+ * branch). The name is the source's (`feature`, from the job's landing block); `of`, when the
+ * source gives one, takes the jobs a change was made to (`tuned`). With none, the job's name.
+ */
+function featureOf(branch, job, tuned, feature) {
+  const ok = (v) => typeof v === "string" && v.trim() && v.length <= FEATURE_MAX;
+  const f = feature && typeof feature === "object" && ok(feature.name)
+    ? { name: feature.name.trim(), plural: feature.plural === true, of: ok(feature.of) ? feature.of.trim() : null } : null;
   const jobs = Array.isArray(tuned) ? tuned.filter(Boolean) : [];
   if (f && f.of && jobs.length) return { name: listWords(jobs) + " " + f.of, plural: false };
   if (f) return { name: f.name, plural: f.plural };
@@ -231,6 +231,7 @@ function landingModel(x) {
     commits: Number.isInteger(x.commits) && x.commits >= 0 ? x.commits : null,
     nextTryMs: Number.isFinite(x.next_try_ms) ? x.next_try_ms : null,
     tuned: (Array.isArray(x.tuned) ? x.tuned : []).map(str).filter(Boolean),
+    feature: x.feature && typeof x.feature === "object" ? x.feature : null,
     needsYou: x.needs_you === true, canSend: x.can_send === true, canMerge: x.can_merge === true,
     commit: c ? { sha: str(c.sha), onMain: c.on_main === true, undo: c.undo && typeof c.undo === "object"
       ? { available: c.undo.available === true, reason: c.undo.reason ? str(c.undo.reason) : null } : null } : null,
@@ -283,7 +284,7 @@ function ageWords(ms, nowMs) {
  * `full` is the run page and the change page; the board draws the short form.
  */
 function landingWords(m, nowMs, full) {
-  const f = featureOf(m.branch, m.job, m.tuned);
+  const f = featureOf(m.branch, m.job, m.tuned, m.feature);
   const be = f.plural ? "are" : "is";
   const self = f.plural ? "themselves" : "itself";
   const they = f.plural ? "They merge" : "It merges";
@@ -380,7 +381,7 @@ function paintBranch(id) {
   const kids = [];
   if (branchSent(cur)) {
     // L5: S3's card, with a job branch where the finding was.
-    const f = featureOf(m.branch, m.job, m.tuned);
+    const f = featureOf(m.branch, m.job, m.tuned, m.feature);
     const inMain = d.state === "done" && !d.reverted;
     cur.el.dataset.state = d.state;
     if (d.tone) cur.el.dataset.tone = d.tone; else delete cur.el.dataset.tone;

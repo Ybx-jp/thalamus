@@ -392,8 +392,8 @@ function setReadMode(on) {
 els.viewToggle.addEventListener("click", () => setReadMode(!readMode));
 
 // A name cut to fit is cut in the middle, keeping its last `tail` characters, so names
-// that share a beginning stay told apart: `career-ev…dence` and `career-pr…sence`, not
-// `career…` twice. A name that fits is drawn whole.
+// that share a beginning stay told apart: `research-ev…dence` and `research-pr…sence`, not
+// `research…` twice. A name that fits is drawn whole.
 function fillName(el, text, tail) {
   el.textContent = "";
   if (text.length <= tail + 4) { el.textContent = text; return; }

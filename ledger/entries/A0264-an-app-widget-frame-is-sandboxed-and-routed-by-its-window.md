@@ -60,6 +60,14 @@ none
 - 2026-12-01T19:30:00-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
   note: routeAppMessage gained the session/watch, session/unwatch, session/console and session/ask cases; each returns null unless the sending window is a registered full-screen frame, and every act it returns carries the registry entry, so the app is still identified by the frame and never by a field of the message. The item and text in the message are payload, checked for shape and for the app's sessions grant; they do not name an app.
+- 2026-12-07T13:36:09-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:f84d9de64545a32ea86ca81682a3c9c0de875eb6ade0b743bf087dabf27c5e86
+  artifact: sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  note: propagated from a moved ground
+
+- 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  note: the section's span picked up the rewritten plain comment above `const SESSION_KIND`, which replaced the per-kind table that followed routeAppMessage; routeAppMessage itself and the frame routing are unchanged
 
 ## References
 - docs/console.md · standing · cites-as-live
