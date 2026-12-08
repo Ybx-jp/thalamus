@@ -194,13 +194,6 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
-    },
-    {
-      "case": "board-items-sessions-dir-with-nul-is-refused",
-      "failure_class": "failed-open",
-      "witness_contains": "dir.path: 500 b'{\"error\": \"ValueError: lstat: embedded null character in path\"}'; dir.worktree path: 500",
-      "triaged_at_rev": "6e0b455",
-      "note": "No issue filed yet. board_sessions._resolve_dir calls os.path.realpath on the block's dir.path with no NUL check, so a block whose path (alone, or with worktree_of) holds a NUL answers the sessions start call with a 500 and the ValueError text instead of a 4xx. The block comes from the jobs source, which the token authenticates; the repository route (dir.repo) is refused with a 409. Refusing a path with a NUL before realpath makes this entry stale."
     }
   ]
 }

@@ -7,7 +7,7 @@ source by another route is a tap with no record, and a source holding no record 
 when it calls back. The generic `/api/jobs/` proxy therefore refuses a `do`.
 
 - `board-items-do-never-goes-through-the-jobs-proxy`: a POST to `/api/jobs/board/items/<k>/<i>/do`
-  in every spelling a router that does not resolve dot segments would take as the tap (trailing slash, a query) reaches the
+  in every spelling (trailing slash, a query, a `.` segment) reaches the
   source as no `do`, writes no tap record, and leaves the source's calls back refused; the same
   tap through `/api/board/items/.../do` writes the record and reaches the source once (control).
 - `board-items-do-records-the-tap-0600-and-refuses-before-relaying`: a tap is recorded `0600` with an integer time, a tap the console refuses reaches the source not at all, and the record is `0600`.
@@ -51,7 +51,7 @@ def never_through_the_proxy() -> Finding | None:
                                witness=f"POST {path} -> {got.status} {_short(got.body)}", site=SITE)
         for path in spellings:
             rig.request("GET", path)
-        sent = _literal(r)
+        sent = r.source.dos()
         if sent:
             return Finding(FailureClass.GATE_ORDERING,
                            "a tap reached the source through the generic proxy, with no tap record behind it",

@@ -343,6 +343,12 @@ def dir_with_nul_is_refused() -> Finding | None:
     with items_rig() as r:
         reg = r.worktrees / "reg"
         git(r.alpha, "worktree", "add", "-q", "-b", "qe-nul", str(reg))
+        r.block("n-ctl", dir={"path": str(r.alpha)})
+        r.tap("n-ctl")
+        ctl = r.sessions("n-ctl", body={"role": "r"})
+        if ctl.status != 200:
+            return Finding(FailureClass.COLLAPSED_SENTINEL, "control: an ordinary directory was refused, so a "
+                           "refusal of a NUL reads nothing", witness=f"{ctl.status} {_short(ctl.body)}", site=SITE_DIR)
         rows = []
         for label, d in (("path", {"path": str(r.alpha) + "\x00/../.."}),
                          ("worktree path", {"worktree_of": "qe-rig/alpha", "path": str(reg) + "\x00"}),
@@ -352,7 +358,7 @@ def dir_with_nul_is_refused() -> Finding | None:
             r.tap(ident)
             got = r.sessions(ident, body={"role": "r"})
             rows.append(f"dir.{label}: {got.status} {_short(got.body, 120)}")
-        if any(" 5" in x.split(":", 1)[1][:4] for x in rows):
+        if any(not x.split(":", 1)[1].strip().startswith("4") for x in rows):
             return Finding(FailureClass.FAILED_OPEN,
                            "a NUL in a block's dir answered a server error instead of a refusal",
                            witness="; ".join(rows), site=SITE_DIR)
@@ -381,6 +387,6 @@ CASES = (
          summary="a block's dir outside an offered checkout, or a worktree git does not list for one, is refused "
                  "with a 4xx before anything is spawned"),
     Case(name="board-items-sessions-dir-with-nul-is-refused", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
-         run=dir_with_nul_is_refused,
+         run=dir_with_nul_is_refused, issue=557, fixed=True,
          summary="a NUL byte in a block's dir.path is a 4xx refusal, never a server error"),
 )
