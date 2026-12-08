@@ -4,6 +4,41 @@
       "module": "qe.cases.ci_triage_verify_report",
       "reason": "the CI triage feature was removed from src/; the case asserted on its verify report and has no subject",
       "removed_by": "#348"
+    },
+    {
+      "module": "qe.cases.board_dispatch",
+      "reason": "the dispatch state machine (measured fix-ready, qe's flip, merge, pushes) moved from the console into the jobs source; the console keeps item cards and the sessions API, covered by board_items_sessions and board_items_taps",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases.landing_console",
+      "reason": "job-branch conflict dispatch (send, waiting, one push per conflict, merge and undo) left the console and the spec; no console route or card remains to assert on",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases.landing_surface",
+      "reason": "the landing prepare, accept, release and undo routes it drove left the jobs-source spec with job-branch conflict dispatch",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases.console_browser_board_finding_cap",
+      "reason": "the finding widget and its `dispatched` list are gone; the property that a cap never hides a ranked row now holds in browser-board-items-widget-draws-every-row-in-rank-order",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases.console_browser_board_finding_detail",
+      "reason": "the finding card is replaced by the generic items card; the Read more fold is asserted by browser-board-items-card-reads-more-in-place",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases._board_scenario",
+      "reason": "the helper that drove the dispatch scenario for board_dispatch; both left with the dispatch state machine",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases._landing_scenario",
+      "reason": "the helper that drove the job-branch timeline for landing_console; both left with job-branch conflict dispatch",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
     }
   ]
 }

@@ -41,10 +41,11 @@ errors, the return code is unread, and the route answers `200 {"ok": true}`. Tha
 recorded here as a witness rather than asserted on — it is a distinct defect from the
 dropped connection and belongs to its own issue if it is to be fixed.
 
-**Six routes are not driven live**, because they begin acting before they read `data`,
+**Seven routes are not driven live**, because they begin acting before they read `data`,
 so a malformed body does not stop them in time: `/api/roster`, `/api/deploy`,
-`/api/cursor-sweep`, `/api/launch-policy`, `/api/extractor-policy` and `/api/upload`. A
-probe would sync the operator's real roster, `git pull` and restart the unit serving the
+`/api/cursor-sweep`, `/api/launch-policy`, `/api/extractor-policy`, `/api/upload` and
+`/api/jobs/` (its first statement refuses a tap spelled as a `do`, and the body goes on to the
+operator's jobs source, whose actions are writes). A probe would sync the operator's real roster, `git pull` and restart the unit serving the
 request, launch a real extraction over real transcripts, reach a policy writer, or save
 its body as a file in the uploads directory of whatever HOME the console runs under —
 `/api/upload` never parses its body as JSON, since the body is the file itself. They are covered by the
@@ -177,7 +178,7 @@ _WINDOWS = ("0\tmain\t1\tclaude\t80\t24\t0\t/tmp\tclaude\t%0\t991\n"
 #: — see `_routes_and_drivability`. It is not the input to the decision about what to
 #: drive, which is why a new route cannot quietly land on either side of it.
 _NOT_DRIVEN = {"/api/roster", "/api/deploy", "/api/cursor-sweep",
-               "/api/launch-policy", "/api/extractor-policy", "/api/upload"}
+               "/api/launch-policy", "/api/extractor-policy", "/api/upload", "/api/jobs/"}
 
 #: Bodies that are valid JSON and not objects. Every route that reads `data` reaches a
 #: `.get` on one of these. `""` (no bytes) and the oversized array are #74's own list;

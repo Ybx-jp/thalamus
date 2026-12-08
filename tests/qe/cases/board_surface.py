@@ -1,16 +1,16 @@
-"""The board's console surface, judged from outside the dispatch scenario.
+"""The board's console surface: its write routes, its MCP tools, its seed.
 
-Contract: `board-claude-contract.md` sections 2, 3, 4.3, 4.4 and 9 (items 4, 8, 9, 11). Three
-cases, each hermetic or on the console rig, none needing the dispatch scenario to have run:
+Contract: docs/console.md and docs/console-jobs-source.md §"Item cards" and §"What a source may
+call back". Three cases, none needing a browser:
 
-- `board-routes-gate-origin-and-survive-hostile-bodies`: every `/api/board/*` write refuses a
-  foreign `Origin` before it reads a body (the standing rule `console_integ_origin_gate` holds
-  for the older routes), answers a malformed or hostile body with a 4xx and never a 5xx or a
-  dropped connection, and creates nothing on disk or in tmux when it refuses. Every GET route
-  under `/api/board/` is read-only: the files under the console's board directory are the same
-  before and after a sweep of them. The routes the contract marks side-effecting must sit in
-  `Handler.do_POST` (the existing qe cases read that method by name).
-- `board-tools-exist-only-in-a-board-session`: the five `board_*` MCP tools register when
+- `board-routes-gate-origin-and-survive-hostile-bodies`: every side-effecting route under
+  `/api/board/` and `/api/items/` (a tap, a session start, say, close, the board tool call) refuses
+  a foreign `Origin` before it reads a body, including when the caller proves itself with the
+  jobs token and a fresh tap; answers a malformed or hostile body, kind or id with a 4xx and never
+  a 5xx or a dropped connection; and creates nothing (a window, a file, a request to the source)
+  when it refuses. Every GET route under `/api/board/` is read-only. Both families must sit behind
+  `_origin_ok` in `Handler.do_POST`, where the existing qe cases read that method by name.
+- `board-tools-exist-only-in-a-board-session`: the four `board_*` MCP tools register when
   `THALAMUS_BOARD_BINDING` is in the server's environment and not otherwise; the 12 older
   tools are there either way.
 - `board-seed-delivered-on-startup-and-clear-never-resume`: the SessionStart hook prints the
@@ -18,8 +18,8 @@ cases, each hermetic or on the console rig, none needing the dispatch scenario t
   `resume` or `compact`; a session with no binding is given no seed; a binding that names a
   path (`../../x`) reads nothing outside the seeds directory.
 
-`QE_THALAMUS_TREE=<checkout>` points the last two (and the hook the scenario fires) at a
-checkout still being built, the way `QE_CONSOLE_SRC` does for the console.
+`QE_THALAMUS_TREE=<checkout>` points the last two at a checkout still being built, the way
+`QE_CONSOLE_SRC` does for the console.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ import tempfile
 from pathlib import Path
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._board_rig import absent
-from ._console_rig import SERVER_PY, console_rig
+from ._board_rig import absent, items_rig
+from ._console_rig import SERVER_PY
 
 _TREE = Path(os.environ.get("QE_THALAMUS_TREE") or Path(__file__).resolve().parents[3])
 _HOOKS = _TREE / "src/thalamus/harness/hooks/claude-code"
@@ -42,15 +42,20 @@ _SITE_ROUTES = "packages/thalamus-console/src/thalamus_console/server.py::Handle
 
 BIND = "bs-0123456789ab"
 MARK = "QE-SEED-MARKER-7f3a"
-WRITES = ("/api/board/session", "/api/board/session/{b}/say",
-          "/api/board/session/{b}/tool/note", "/api/board/dispatch", "/api/board/dispatch/f-x/say",
-          "/api/board/dispatch/f-x/stop", "/api/board/dispatch/f-x/merge")
-READS = ("/api/board/session?kind=qe-finding&id=f-x", "/api/board/session/{b}/feed?after=0.0",
-         "/api/board/dispatch?ids=f-x", "/api/board/dispatch/f-x/diff")
+WRITES = ("/api/board/session", "/api/board/session/{b}/say", "/api/board/session/{b}/tool/act",
+          "/api/board/items/qe-item/g1/do", "/api/items/qe-item/g1/sessions",
+          "/api/items/qe-item/g1/sessions/{b}/say", "/api/items/qe-item/g1/sessions/{b}/close")
+READS = ("/api/board/session?kind=qe-item&id=g1", "/api/board/session/{b}/feed?after=0.0",
+         "/api/board/session/{b}/where", "/api/board/items/qe-item/g1/card",
+         "/api/board/items/qe-item/g1/view/see", "/api/board/items/qe-item/g1/view/%00")
 HOSTILE = (b"[]", b'"x"', b"null", b"{", b'{"item": 5}', b'{"item": {"kind": "../x", "id": 1}}',
-           b'{"finding": {"$gt": 1}}', b'{"finding": "' + b"A" * 5000 + b'"}',
            b'{"text": 1}', b'{"text": "' + b"A" * 3000 + b'"}', b'{"kind": ["decision"]}',
-           b'{"scope": "../../etc"}', b'{"finding": "f-x\\u0000y"}', b"\xff\xfe")
+           b'{"scope": "../../etc"}', b'{"role": "' + b"A" * 5000 + b'"}', b'{"role": {"$gt": 1}}', b"\xff\xfe")
+DO_HOSTILE = (b'{"action": 5}', b'{"action": "Send"}', b'{"action": "send;rm"}', b'{"action": "' + b"a" * 40 + b'"}',
+              b'{"action": "send:100"}', b'{"action": "send", "scope": 5}', b'{"action": "send", "scope": ["a"]}',
+              b'{"action": "send", "scope": "../../etc"}', b'{"action": "send", "scope": "nope"}',
+              b'{"action": "send", "text": 5}', b'{"action": "send", "text": "' + b"A" * 70000 + b'"}',
+              b'{"action": "send", "text": "a\\u0000b"}', b'{"action": null}', b"{}")
 
 
 def _tree(root: Path) -> list[str]:
@@ -62,71 +67,100 @@ def _tree(root: Path) -> list[str]:
 # ---- routes ----
 
 def routes_gate_and_survive() -> Finding | None:
-    with console_rig(repos=("alpha",)) as rig:
-        if rig.get("/api/board/dispatch?ids=probe").status == 404:
-            return absent(_SITE_ROUTES, "GET /api/board/dispatch -> 404")
-        windows0 = len(rig.window_names())
-        board_dir = rig.home / ".thalamus" / "board"
+    with items_rig() as r:
+        rig = r.rig
+        r.block("g1")
+        if rig.post("/api/board/items/qe-item/g1/do", {"action": "send"}).status == 404 and \
+                rig.get("/api/board/items/qe-item/g1/card").status == 404:
+            return absent(_SITE_ROUTES, "POST /api/board/items/<kind>/<id>/do -> 404")
+        if r.tap("g1").status != 200:
+            return Finding(FailureClass.COLLAPSED_SENTINEL, "control: a tap from the console's own origin was "
+                           "not accepted, so a 403 elsewhere reads nothing", witness="", site=_SITE_ROUTES)
+        s = r.sessions("g1", body={"role": "r"})
+        if s.status != 200:
+            return Finding(FailureClass.COLLAPSED_SENTINEL, "control: the source's start call was not accepted",
+                           witness=f"{s.status} {s.body[:100]!r}", site=_SITE_ROUTES)
+        bind = s.json()["binding"]
+        windows0, nreq0 = len(rig.window_names()), len(r.source.requests)
+        board_dir = r.board_dir()
         before = _tree(board_dir)
+        taps0 = {p: p.read_text() for p in board_dir.rglob("taps/**/*.json")}
 
         def paths(tpl):
-            return tpl.format(b=BIND)
+            return tpl.format(b=bind)
 
-        # the gate: a foreign Origin is refused whatever the body, before the body is read
+        # the gate: a foreign Origin is refused whatever the body, before the body is read, and
+        # whatever the caller proves (the sessions routes are shown the right token and a fresh tap)
         for tpl in WRITES:
-            for body in (b'{"finding": "f-x", "item": {"kind": "qe-finding", "id": "f-x"}}', b"{"):
-                r = rig.post(paths(tpl), raw=body, origin="http://evil.example")
-                if r.status != 403:
-                    return Finding(FailureClass.GATE_ORDERING,
-                                   "a board write answered a foreign Origin with something other "
-                                   "than the refusal",
-                                   witness=f"POST {paths(tpl)} Origin evil.example body={body[:30]!r} "
-                                           f"-> {r.status} {r.body[:80]!r}", site=_SITE_ROUTES)
-        # control: the gate is on for the older routes and open for the console's own origin,
-        # so a 403 above is the gate and not this rig's routing
+            for body in (b'{"action": "send", "role": "r", "text": "x", "item": {"kind": "qe-item", "id": "g1"}}', b"{"):
+                for origin in ("http://evil.example", "null", "http://127.0.0.1.evil.example"):
+                    got = rig.request(
+                        "POST", paths(tpl), body, {"Content-Type": "application/json", "Origin": origin,
+                                                    "Authorization": "Bearer " + r.token})
+                    if got.status != 403:
+                        return Finding(FailureClass.GATE_ORDERING,
+                                       "a board write answered a foreign Origin with something other than the refusal",
+                                       witness=f"POST {paths(tpl)} Origin {origin} body={body[:30]!r} "
+                                               f"-> {got.status} {got.body[:80]!r}", site=_SITE_ROUTES)
+        # control: the gate is on for the older routes and open for the console's own origin
         if rig.post("/api/send", {"index": 99, "text": "x"}, origin="http://evil.example").status != 403:
             return Finding(FailureClass.COLLAPSED_SENTINEL, "control: /api/send did not refuse a "
                            "foreign Origin", witness="", site=_SITE_ROUTES)
-        # hostile bodies from the console's own origin: refused or handled, never a 5xx
+        if len(rig.window_names()) != windows0 or len(r.source.requests) != nreq0 or _tree(board_dir) != before:
+            return Finding(FailureClass.BOUNDARY_LEAK, "a request refused for its Origin acted: it created a window, "
+                           "wrote a file, or reached the source",
+                           witness=f"windows {windows0}->{len(rig.window_names())} source requests "
+                                   f"{nreq0}->{len(r.source.requests)} new files={sorted(set(_tree(board_dir)) - set(before))}",
+                           site=_SITE_ROUTES)
+        # hostile bodies and ids from the console's own origin: refused or handled, never a 5xx
         for tpl in WRITES:
             for body in HOSTILE:
                 try:
-                    r = rig.post(paths(tpl), raw=body, origin=rig.base)
-                except Exception as exc:  # noqa: BLE001 — a dropped connection is the finding
-                    return Finding(FailureClass.FAILED_OPEN,
-                                   "a board write dropped the connection on a hostile body",
-                                   witness=f"POST {paths(tpl)} body={body[:40]!r} -> "
-                                           f"{type(exc).__name__}", site=_SITE_ROUTES)
-                if r.status >= 500:
-                    return Finding(FailureClass.FAILED_OPEN,
-                                   "a board write answered a hostile body with a server error",
-                                   witness=f"POST {paths(tpl)} body={body[:40]!r} -> {r.status} "
-                                           f"{r.body[:120]!r}", site=_SITE_ROUTES)
+                    got = rig.post(paths(tpl), raw=body, origin=rig.base)
+                except Exception as exc:  # noqa: BLE001 - a dropped connection is the finding
+                    return Finding(FailureClass.FAILED_OPEN, "a board write dropped the connection on a hostile body",
+                                   witness=f"POST {paths(tpl)} body={body[:40]!r} -> {type(exc).__name__}",
+                                   site=_SITE_ROUTES)
+                if got.status >= 500:
+                    return Finding(FailureClass.FAILED_OPEN, "a board write answered a hostile body with a server error",
+                                   witness=f"POST {paths(tpl)} body={body[:40]!r} -> {got.status} {got.body[:120]!r}",
+                                   site=_SITE_ROUTES)
+        for kind_id in ("../x/y", "qe-item/..", "QE/x", "qe-item/" + "a" * 65, "qe-item/a.b", "-x/y", "qe-item/%2e%2e",
+                        "qe-item/a%00b", "qe-item/a%20b"):
+            for verb, method in (("do", "POST"), ("card", "GET"), ("view/see", "GET")):
+                got = rig.request(method, f"/api/board/items/{kind_id}/{verb}",
+                                  b'{"action": "send"}' if method == "POST" else None,
+                                  {"Content-Type": "application/json", "Origin": rig.base} if method == "POST" else {})
+                if got.status >= 500 or got.status == 200:
+                    return Finding(FailureClass.FAILED_OPEN if got.status == 200 else FailureClass.INVARIANT_FALSIFIED,
+                                   "an item route answered a malformed kind or id with " + str(got.status),
+                                   witness=f"{method} /api/board/items/{kind_id}/{verb} -> {got.body[:120]!r}",
+                                   site=_SITE_ROUTES)
+        for body in DO_HOSTILE:
+            taps0 = {p: p.read_text() for p in board_dir.rglob("taps/**/*.json")}
+            got = rig.post("/api/board/items/qe-item/g1/do", raw=body, origin=rig.base)
+            if got.status >= 500:
+                return Finding(FailureClass.FAILED_OPEN, "a tap with a hostile body answered a server error",
+                               witness=f"body={body[:60]!r} -> {got.status} {got.body[:120]!r}", site=_SITE_ROUTES)
+            if got.status != 200 and {p: p.read_text() for p in board_dir.rglob("taps/**/*.json")} != taps0:
+                return Finding(FailureClass.INVARIANT_FALSIFIED, "a refused tap rewrote the tap record",
+                               witness=f"body={body[:60]!r} -> {got.status}", site=_SITE_ROUTES)
         for tpl in READS:
-            r = rig.get(paths(tpl))
-            if r.status >= 500:
+            got = rig.get(paths(tpl))
+            if got.status >= 500:
                 return Finding(FailureClass.FAILED_OPEN, "a board read answered with a server error",
-                               witness=f"GET {paths(tpl)} -> {r.status} {r.body[:120]!r}",
-                               site=_SITE_ROUTES)
-        r = rig.get("/api/board/dispatch?ids=" + ",".join(f"f-{i}" for i in range(60)))
-        if r.status >= 500:
-            return Finding(FailureClass.FAILED_OPEN, "more than 20 ids crashed the card read",
-                           witness=f"-> {r.status}", site=_SITE_ROUTES)
-        # nothing created: no window, no file under the board directory, by a refusal or a read
-        if len(rig.window_names()) != windows0 or _tree(board_dir) != before:
-            return Finding(FailureClass.BOUNDARY_LEAK,
-                           "refused or read-only board requests created a window or a file",
-                           witness=f"windows {windows0}->{len(rig.window_names())}; "
-                                   f"new files={sorted(set(_tree(board_dir)) - set(before))}",
-                           site=_SITE_ROUTES)
-        # a GET with the write routes' paths is not a write
-        for tpl in ("/api/board/session", "/api/board/dispatch/f-x/stop", "/api/board/dispatch/f-x/merge",
-                    "/api/board/session/{b}/say", "/api/board/session/{b}/tool/note", "/api/board/dispatch/f-x/say"):
-            r = rig.get(paths(tpl))
-            if r.status == 200 or _tree(board_dir) != before:
-                return Finding(FailureClass.GATE_ORDERING,
-                               "a GET to a write route's path acted",
-                               witness=f"GET {paths(tpl)} -> {r.status}", site=_SITE_ROUTES)
+                               witness=f"GET {paths(tpl)} -> {got.status} {got.body[:120]!r}", site=_SITE_ROUTES)
+        # a GET with a write route's path is not a write
+        n_do = len([q for q in r.source.requests if q.method == "POST"])
+        for tpl in ("/api/board/session", "/api/board/items/qe-item/g1/do", "/api/board/session/{b}/say",
+                    "/api/board/session/{b}/tool/act"):
+            got = rig.get(paths(tpl))
+            if got.status == 200:
+                return Finding(FailureClass.GATE_ORDERING, "a GET to a write route's path acted",
+                               witness=f"GET {paths(tpl)} -> {got.status}", site=_SITE_ROUTES)
+        if len([q for q in r.source.requests if q.method == "POST"]) != n_do:
+            return Finding(FailureClass.GATE_ORDERING, "a GET to a write route's path reached the source as a write",
+                           witness="", site=_SITE_ROUTES)
         if not rig.alive():
             return Finding(FailureClass.FAILED_OPEN, "the console died under the sweep",
                            witness=rig.log_tail(300), site=_SITE_ROUTES)
@@ -141,17 +175,15 @@ def _writes_are_in_do_post() -> Finding | None:
         return Finding(FailureClass.COLLAPSED_SENTINEL, "control: no do_POST found",
                        witness=str(SERVER_PY), site=_SITE_ROUTES)
     text = ast.get_source_segment(SERVER_PY.read_text(), do_post) or ""
-    # either the literals, or one call that hands the whole /api/board family on, placed
-    # after the origin gate (which the live sweep above already shows holds)
-    gate_at, board_at = text.find("_origin_ok"), text.find("board_routes.handles")
-    delegated = 0 <= gate_at < board_at
-    missing = [] if delegated else [s for s in ("/api/board/session", "/api/board/dispatch")
-                                    if s not in text]
+    # one call hands the whole /api/board family on and another the source's /api/items family,
+    # each placed after the origin gate (which the live sweep above already shows holds)
+    gate_at = text.find("_origin_ok")
+    missing = [n for n in ("board_routes.handles", "board_items.source_handles") if not 0 <= gate_at < text.find(n)]
     if missing:
         return Finding(FailureClass.GATE_ORDERING,
-                       "the board's write routes are not in Handler.do_POST, where the origin gate "
-                       "precedes them and the qe cases that read the method by name see them",
-                       witness=f"absent from do_POST: {missing}", site=_SITE_ROUTES)
+                       "the board's write routes are not behind the origin gate in Handler.do_POST, where the qe "
+                       "cases that read the method by name see them",
+                       witness=f"absent from do_POST or before _origin_ok: {missing}", site=_SITE_ROUTES)
     return None
 
 
@@ -179,7 +211,7 @@ def _tools(binding: str | None) -> list[str]:
 
 def tools_only_in_a_board_session() -> Finding | None:
     plain, board = _tools(None), _tools(BIND)
-    want = {"board_point", "board_suggest", "board_scratch", "board_note", "board_needs_you"}
+    want = {"board_point", "board_suggest", "board_scratch", "board_act"}
     if not any(n.startswith("memory_") for n in plain):
         return Finding(FailureClass.COLLAPSED_SENTINEL,
                        "control: the listing found no memory tools, so it reads nothing",
@@ -191,7 +223,7 @@ def tools_only_in_a_board_session() -> Finding | None:
                        site="src/thalamus/harness/mcp_server.py")
     if not want <= set(board):
         return Finding(FailureClass.UNENFORCED_SIGNAL,
-                       "a session started from the board does not get the five board tools",
+                       "a session started from the board does not get the four board tools",
                        witness=f"missing={sorted(want - set(board))}; with binding: "
                                f"{[n for n in board if not n.startswith('memory_')]}",
                        site="src/thalamus/harness/mcp_server.py")
@@ -257,7 +289,7 @@ CASES = (
                  "with a 4xx, and creates nothing when it refuses; the reads are read-only"),
     Case(name="board-tools-exist-only-in-a-board-session", tier=Tier.FAST,
          substrate=(Substrate.HERMETIC,), classes=_ALL, run=tools_only_in_a_board_session,
-         summary="the five board_* MCP tools register only when THALAMUS_BOARD_BINDING is set"),
+         summary="the four board_* MCP tools register only when THALAMUS_BOARD_BINDING is set"),
     Case(name="board-seed-delivered-on-startup-and-clear-never-resume", tier=Tier.FAST,
          substrate=(Substrate.NEEDS_JQ,), classes=_ALL, run=seed_on_startup_and_clear_never_resume,
          summary="the SessionStart hook delivers the board seed on startup and clear, never on "
