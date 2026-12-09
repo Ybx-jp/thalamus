@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "pin-room-from-env-launches-outside-room",
+      "failure_class": "boundary-leak",
+      "witness_contains": "pin with THALAMUS_ROOM=atlas launched outside the room: argv=[--permission-mode auto] THALAMUS_ROOM=atlas CLAUDE_CONFIG_DIR=",
+      "triaged_at_rev": "29b6106",
+      "note": "Issue #559. The console plugin's claim_command claims `pin` only on --room or $TMUX, so outside tmux a room named by $THALAMUS_ROOM (the documented default of --room) is never entered: no room config dir, no member --name. The pin is the launch carrying THALAMUS_ROOM with an empty CLAUDE_CONFIG_DIR."
     }
   ]
 }
