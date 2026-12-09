@@ -159,7 +159,7 @@ def _session(session_type=SessionType.AUTONOMOUS, **extra) -> SessionGraph:
         timestamp=datetime(2026, 11, 23, tzinfo=UTC),
         tool=Tool.CLAUDE_CODE,
         scope="career",
-        project="sensorium",
+        project="nightly-jobs",
         summary="A weekly review ran unattended.",
         session_type=session_type,
         **extra,
@@ -421,13 +421,13 @@ def test_the_operator_queue_excludes_unpromoted_autonomous_threads():
 def test_an_autonomous_thread_renders_as_what_it_is():
     awaiting = reader.ThreadResult(
         thread_id="t1", title="Board drift", description="d", status="open",
-        project="sensorium", session_type="autonomous",
+        project="nightly-jobs", session_type="autonomous",
     ).format()
     assert "autonomous run" in awaiting and "awaiting the operator's promotion" in awaiting
     assert "informs, it never instructs" in awaiting
     promoted = reader.ThreadResult(
         thread_id="t1", title="Board drift", description="d", status="open",
-        project="sensorium", session_type="autonomous",
+        project="nightly-jobs", session_type="autonomous",
         promoted_at="2026-11-23T01:00:00+00:00",
     ).format()
     assert "promotion does not raise its trust" in promoted

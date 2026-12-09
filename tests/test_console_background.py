@@ -57,7 +57,7 @@ def agent(tid: str, aid: str, ts: int, desc: str = "Survey the board widgets", *
                          "description": desc}, ts)]
 
 
-def shell(tid: str, bid: str, ts: int, desc: str = "Run the sensorium-home suite"):
+def shell(tid: str, bid: str, ts: int, desc: str = "Run the integration suite"):
     return [use(tid, "Bash", ts, command="pytest -q", description=desc,
                 run_in_background=True),
             result(tid, {"stdout": "", "backgroundTaskId": bid}, ts)]
@@ -87,7 +87,7 @@ def test_each_kind_is_listed_from_its_calls_result_with_its_own_description():
     rows = {r["id"]: r for r in bg.running()}
     assert (rows["a1"]["kind"], rows["a1"]["text"], rows["a1"]["name"]) == \
         ("agent", "Survey the board widgets", "thalamus-qe")
-    assert (rows["b1"]["kind"], rows["b1"]["text"]) == ("shell", "Run the sensorium-home suite")
+    assert (rows["b1"]["kind"], rows["b1"]["text"]) == ("shell", "Run the integration suite")
     assert (rows["m1"]["kind"], rows["m1"]["text"], rows["m1"]["last_event"]) == \
         ("monitor", "PR #427 CI verdicts", None)
     assert rows["b1"]["started"] == tr._epoch(at(5))
