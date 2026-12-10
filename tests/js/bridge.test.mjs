@@ -45,18 +45,19 @@ suite("bridge — app/call: a frame's request to its own app's API");
   check("any frame may call, a tile included", route(tileWin, { thalamus: "app/call", id: 1, method: "GET", path: "rows" }).act === "call");
   check("an unregistered window is dropped", F.routeAppMessage(reg, stranger, { thalamus: "app/call", id: "c1", method: "GET", path: "rows" }) === null);
   check("a call without an id to answer is dropped", call({ id: undefined }) === null && call({ id: "x".repeat(65) }) === null);
-  check("only GET and POST", ["PUT", "DELETE", "get", "", null].every((m) => call({ method: m }) === null));
+  const refused = (r) => r !== null && r.act === "call-refused" && r.id === "c1";
+  check("only GET and POST", ["PUT", "DELETE", "get", "", null].every((m) => refused(call({ method: m }))));
   const hostile = ["..", "a/../b", "a//b", "/a", "a/", "a b", "a%2fb", "a?b", "http://x", "", "a\\b", "x".repeat(81),
     Array(13).fill("a").join("/"), 7, null];
-  check("a path that could leave the app's API is dropped", hostile.every((p) => call({ path: p }) === null),
-    JSON.stringify(hostile.filter((p) => call({ path: p }) !== null)));
-  check("a path of whole segments passes", call({ path: "board/items/kind-a/0a1b_2c" }) !== null
-    && call({ path: "commits/abc123.diff" }) !== null);
-  check("a query outside the forwarder's characters is dropped",
-    ["a b", "a/b", "a%20b", "x".repeat(513), 3].every((q) => call({ query: q }) === null));
-  check("a GET carries no body", call({ body: {} }) === null);
-  check("a POST body is a JSON object", [[1], "row", 7, null].every((b) => call({ method: "POST", body: b }) === null));
-  check("a POST body over 64 KB is dropped", call({ method: "POST", body: { pad: "x".repeat(F.CALL_BODY_BYTES) } }) === null);
+  check("a path that could leave the app's API is refused, never routed", hostile.every((p) => refused(call({ path: p }))),
+    JSON.stringify(hostile.filter((p) => !refused(call({ path: p })))));
+  check("a path of whole segments passes", call({ path: "board/items/kind-a/0a1b_2c" }).act === "call"
+    && call({ path: "commits/abc123.diff" }).act === "call");
+  check("a query outside the forwarder's characters is refused",
+    ["a b", "a/b", "a%20b", "x".repeat(513), 3].every((q) => refused(call({ query: q }))));
+  check("a GET carries no body", refused(call({ body: {} })));
+  check("a POST body is a JSON object", [[1], "row", 7, null].every((b) => refused(call({ method: "POST", body: b }))));
+  check("a POST body over 64 KB is refused", refused(call({ method: "POST", body: { pad: "x".repeat(F.CALL_BODY_BYTES) } })));
 }
 
 suite("bridge — how often a frame may call");

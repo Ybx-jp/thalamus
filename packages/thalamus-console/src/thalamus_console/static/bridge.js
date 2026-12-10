@@ -12,7 +12,8 @@
 // - `app/call {id, method, path, query?, body?}`: a request to the app's own API,
 //   `apps/<app>/api/<path>` on the source. The host attaches nothing but what the proxy
 //   attaches (the source's token, server-side) and answers `app/answer {id, ok, status,
-//   data | error}`. What the call means is the app's and the source's.
+//   data | error}`; a call out of shape is answered 400 with no request made. What the
+//   call means is the app's and the source's.
 // - `app/navigate {view}` (a full page only): the view it now shows, kept in the page's
 //   address so a reload, a deep link and the back button land on it.
 // - `app/link {url}`: an https link, opened in a new tab.
@@ -183,9 +184,11 @@ function routeAppMessage(registry, source, data) {
       return typeof data.view === "string" && APP_VIEW.test(data.view) ? { entry, act: "navigate", view: data.view } : null;
     }
     case "app/call": {
+      // A call with an id it can be answered by is always answered: one out of shape
+      // gets a refusal with no request made, so an app waiting on it does not hang.
       if (id === null) return null;
       const req = callRequest(data);
-      return req ? Object.assign({ entry, act: "call", id }, req) : null;
+      return req ? Object.assign({ entry, act: "call", id }, req) : { entry, act: "call-refused", id };
     }
     case "app/resize": {
       const px = Number(data.height);
@@ -315,6 +318,10 @@ async function hostMessage(ev, hooks) {
   if (!r) return;
   const win = ev.source;
   if (r.act === "call") return appCall(win, r);
+  if (r.act === "call-refused") {
+    return post(win, { thalamus: "app/answer", id: r.id, ok: false, status: 400,
+                       error: "The call is out of shape: GET or POST, a path of whole segments, a JSON object body of at most 64 KB." });
+  }
   if (r.act === "link") { window.open(r.url, "_blank", "noopener,noreferrer"); return; }
   if (r.act.startsWith("session-")) return sessionMessage(win, r);
   const fn = hooks && hooks[r.act];

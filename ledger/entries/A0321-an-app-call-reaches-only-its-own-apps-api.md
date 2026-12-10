@@ -37,6 +37,14 @@ none
 
 ## Verdicts
 
+- 2026-12-09T17:45:24-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b367301df43d4f8f41334db94d5101e3653f9e1fd539f382062f29827c184b44
+  artifact: sha256:b8f6846cdcb8dbf4c4a0e9f71baf16b05acf9c501effe8250b5be5e9cb47e15b
+  note: propagated from a moved ground
+- 2026-12-09T17:45:24-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b8f6846cdcb8dbf4c4a0e9f71baf16b05acf9c501effe8250b5be5e9cb47e15b
+  note: routeAppMessage now routes an app/call out of shape as call-refused, which hostMessage answers 400 without a request; before, it was dropped unanswered. That makes the assertion's 'answered without any request' hold for every refused call. Unaffected otherwise.
+
 ## References
 - docs/console.md · standing · cites-as-live
 - docs/console-jobs-source.md · standing · cites-as-live

@@ -863,7 +863,8 @@ reaches the console only by message.<!-- (A0322, cites-as-live) -->
 It asks its own app's API with `app/call`: the
 console sends `GET` or `POST apps/<app>/api/<path>` to the source, attaching the token
 itself, and hands back the answer. The app is the one the frame was opened for, never one
-the message names; a path that could leave that API is dropped; writes are capped at five
+the message names; a call out of shape, such as a path that could leave that API, is
+refused without a request; writes are capped at five
 in a burst and two a second, and eight calls in flight. What a call means is the app's and
 the source's.<!-- (A0321, cites-as-live) -->
 The app reports the view it shows with `app/navigate`, and the page keeps it in the

@@ -132,7 +132,7 @@ schema. Whatever an app is not granted never reaches its frame.
 `app/call` there for any frame of that app and reads nothing in the answer. `method` is `GET`
 or `POST`. `path` is whole segments of letters, digits, `.`, `_`, `:` and `-`, at most twelve;
 `query` takes the forwarder's characters; a `POST` body is a JSON object of at most 64 KB.
-Anything else is dropped.<!-- (A0321, cites-as-live) --> A source that refuses answers its usual `{"error"}`, which arrives
+Anything else is answered `ok: false`, status 400, with no request made.<!-- (A0321, cites-as-live) --> A source that refuses answers its usual `{"error"}`, which arrives
 as `app/answer` with `ok: false` and that sentence.
 
 An app listed with `"nav": true` is a word in the console's header and opens full page at
