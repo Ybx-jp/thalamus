@@ -39,6 +39,11 @@
       "module": "qe.cases._landing_scenario",
       "reason": "the helper that drove the job-branch timeline for landing_console; both left with job-branch conflict dispatch",
       "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases._landing_world",
+      "reason": "the helper that served the landing feature from a sensorium checkout for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in the product's own repository",
+      "removed_by": "src/thalamus_console/board_dispatch.py"
     }
   ]
 }
