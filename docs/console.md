@@ -961,7 +961,7 @@ about one of its items, such as an **Ask about this entry** button. The board
 starts the session, relays its replies, suggestions and scratch views to the app's page,
 and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
 itself. A question goes, and a session starts, only when you have just tapped in the
-page.<!-- (A0324, cites-as-live) -->
+page.<!-- (A0327, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
 window.
 

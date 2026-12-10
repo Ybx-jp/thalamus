@@ -125,9 +125,16 @@ def view(host: Host, kind: str, ident: str, action: str) -> dict:
     raise Refused(502, "the jobs source answered neither a link nor text")
 
 
-def where(host: Host, binding: str) -> dict:
-    """Where a binding's session is now, for the card's Watch: its session id while it has one."""
-    st = bs.resolve(host, bs.get_binding(binding))
+def where(host: Host, binding: str, kind: str = "", ident: str = "") -> dict:
+    """Where a binding's session is now, for the card's Watch: its session id while it has one.
+    With `kind` and `ident`, only when the binding was started for that item, so an app that
+    asks about one of its own items cannot reach a session started for another's."""
+    rec = bs.get_binding(binding)
+    if kind or ident:
+        item = rec.get("item") or {}
+        if item.get("kind") != kind or item.get("id") != ident:
+            raise Refused(404, "no such board session for that item")
+    st = bs.resolve(host, rec)
     return {"live": st["live"], "session_id": st["session_id"] or None}
 
 

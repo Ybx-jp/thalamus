@@ -477,6 +477,18 @@ def test_another_items_binding_is_not_reachable(env):
     assert env.sent == [] and env.closed == []
 
 
+def test_where_named_with_an_item_answers_only_for_that_items_binding(env):
+    journal_block(env)
+    h = env.host()
+    b = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")["binding"]
+    path = f"/api/board/session/{b}/where"
+    status, out = board_routes.handle("GET", path, f"kind=journal-entry&id={ENTRY}", {}, h)
+    assert status == 200 and out["live"] is True
+    assert board_routes.handle("GET", path, "kind=journal-entry&id=another", {}, h)[0] == 404
+    assert board_routes.handle("GET", path, f"kind=thing&id={ENTRY}", {}, h)[0] == 404
+    assert board_routes.handle("GET", path, "", {}, h)[0] == 200        # the card's Watch names no item
+
+
 def test_status_names_the_sessions_and_the_guard_blocks_they_hit_since(env):
     item_block(env)
     env.do_reply = (200, CARD)

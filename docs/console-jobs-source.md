@@ -232,10 +232,20 @@ for a granted kind, and the source checks it again.
 | app | `{"thalamus": "session/ask", "item", "text", "context"?}` | start the session if there is none, then say this (at most 2000 characters; `context` names a declared `view` and `mark`) |
 | app | `{"thalamus": "session/console", "item"}` | go to the console on that session |
 | app | `{"thalamus": "session/unwatch", "item"}` | stop |
+| app | `{"thalamus": "app/tap", "id", "item", "action", "scope"?, "text"?}` | a tap on the item's card; answered `app/answer` with the new card |
+| app | `{"thalamus": "session/start", "id", "item", "scope"?, "open"?}` | start the item's session without a question; with `open`, then go to the console on it |
+| app | `{"thalamus": "session/open", "id", "item", "binding"}` | go to the console on that binding's session, when it was started for that item |
+| app | `{"thalamus": "app/scopes", "id"}` | the scopes a session may be started in |
 | board | `{"thalamus": "session/state", "item", "state", "scope", "working"}` | `none`, `starting`, `live`, `waiting` or `ended` |
 | board | `{"thalamus": "session/items", "item", "items", "cursor"}` | the feed |
 | board | `{"thalamus": "session/command", "item", "view"?, "mark"?}` | the session pointed at a declared view or mark |
 | board | `{"thalamus": "session/act", "item", "action", "payload"}` | the session asked the app to do one of the item's actions; `payload` is the event the source answered, sent once per page |
 
-Only the full frame sends `session/*`, and only after a user gesture. `POST apps/<app>/scratch`
+Only the full frame sends `session/*`. `session/watch` and `session/unwatch` only read;
+`session/ask` and `session/console` act only after a tap.<!-- (A0327, cites-as-live) --> <!-- (A0326, cites-as-live) -->
+`app/tap`, `session/start` and `session/open` go only from a full page, only under the app's
+`sessions` grant for the item's kind, and only while the console page carries a tap's
+activation when the message arrives. `session/open` reaches only a session started for the
+item it names, and a tap goes through the console's own `board/items/<kind>/<id>/do`, which
+records it before the source sees it.<!-- (A0326, cites-as-live) --> <!-- (A0319, cites-as-live) --> Each is answered by `app/answer` with its `id`. `POST apps/<app>/scratch`
 checks and stores a scratch view for an item that names the app.
