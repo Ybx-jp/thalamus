@@ -158,9 +158,9 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
 
 def test_an_apps_own_api_is_forwarded_whole_with_the_token(console):
     """`app/call` from a frame becomes this request from the host page (bridge.js appCall)."""
-    status, _, data = _request(console, "GET", "/api/jobs/apps/notes/api/board/items/kind-a/0a1b?scope=all")
+    status, _, data = _request(console, "GET", "/api/jobs/apps/notes/api/app/items/kind-a/0a1b?scope=all")
     assert status == 200
-    assert json.loads(data) == {"path": "/v1/console/apps/notes/api/board/items/kind-a/0a1b?scope=all"}
+    assert json.loads(data) == {"path": "/v1/console/apps/notes/api/app/items/kind-a/0a1b?scope=all"}
     status, _, data = _request(console, "POST", "/api/jobs/apps/notes/api/rows/r1/rename", {"label": "x"},
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
     assert status == 200
@@ -177,7 +177,7 @@ def test_an_apps_own_api_is_not_reachable_from_its_frame(console):
 
 
 def test_a_tap_never_goes_through_the_generic_proxy(console):
-    # A tap is recorded by /api/board/items/<kind>/<id>/do before the source sees it; the jobs
+    # A tap is recorded by /api/app/items/<kind>/<id>/do before the source sees it; the jobs
     # proxy would pass it on unrecorded.
     status, _, data = _request(console, "POST", "/api/jobs/board/items/thing/it-1/do", {"action": "send"},
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})

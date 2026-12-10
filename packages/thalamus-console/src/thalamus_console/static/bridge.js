@@ -209,20 +209,20 @@ function routeAppMessage(registry, source, data) {
   }
 }
 
-// The shape of a board item's kind and id, matched whole so neither can carry a path
+// The shape of an item's kind and id, matched whole so neither can carry a path
 // (contract 1). Which kinds exist is the jobs source's, and the console's check is the same
-// (board_sessions.KIND, ITEM_ID).
+// (app_sessions.KIND, ITEM_ID).
 const SESSION_KIND = /^[a-z][a-z0-9-]{0,40}$/;
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ASK_MAX_CHARS = 2000;
 // The console's own shapes for a tap's action, a scope and a session binding
-// (board_items.DO_ACTION, board_sessions.BINDING); the console checks them again.
+// (app_items.DO_ACTION, app_sessions.BINDING); the console checks them again.
 const TAP_ACTION = /^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$/;
 const SCOPE = /^[a-z][a-z0-9-]{0,40}$/;
 const BINDING = /^bs-[0-9a-f]{12}$/;
 const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
-/** {kind, id} when both have a board item's shape, else null. */
+/** {kind, id} when both have an item's shape, else null. */
 function sessionItem(v) {
   if (!v || typeof v !== "object" || typeof v.kind !== "string" || typeof v.id !== "string") return null;
   return SESSION_KIND.test(v.kind) && SESSION_ID.test(v.id) ? { kind: v.kind, id: v.id } : null;
@@ -347,7 +347,7 @@ async function sessionWhere(binding, item, waitMs) {
   const until = Date.now() + waitMs;
   const q = "?kind=" + encodeURIComponent(item.kind) + "&id=" + encodeURIComponent(item.id);
   for (;;) {
-    const st = await hostApi("board/session/" + encodeURIComponent(binding) + "/where" + q);
+    const st = await hostApi("app/session/" + encodeURIComponent(binding) + "/where" + q);
     if (st && typeof st.session_id === "string" && st.session_id) return st.session_id;
     if (Date.now() >= until) return null;
     await new Promise((res) => setTimeout(res, 1000));
@@ -367,11 +367,11 @@ async function itemMessage(win, r, acted) {
   }
   const at = encodeURIComponent(r.item.kind) + "/" + encodeURIComponent(r.item.id);
   try {
-    if (r.act === "tap") return answer(win, r.id, 200, await hostPost("board/items/" + at + "/do", r.body));
+    if (r.act === "tap") return answer(win, r.id, 200, await hostPost("app/items/" + at + "/do", r.body));
     if (r.act === "session-start") {
       const body = { item: r.item, via: "app:" + r.entry.app };
       if (r.scope) body.scope = r.scope;
-      const st = await hostPost("board/session", body);
+      const st = await hostPost("app/session", body);
       answer(win, r.id, 200, { binding: st.binding || null, state: st.state || null });
       if (r.open && st.binding) {
         const sid = await sessionWhere(st.binding, r.item, OPEN_WAIT_MS);
@@ -415,7 +415,7 @@ async function hostMessage(ev, hooks) {
 
 function post(win, msg) { try { win.postMessage(msg, "*"); } catch (_) { /* frame gone */ } }
 
-// ------------------------------------------- a board item's session (contract 2-4)
+// ------------------------------------------- an item's session (contract 2-4)
 //
 // An app asks about the session for one of its items; the hosting page asks the
 // console, and relays what it learns back to that frame. A frame never calls the console.
@@ -491,7 +491,7 @@ async function sessionMessage(win, r, acted) {
   w.error = null;
   try {
     if (!w.find || !w.find.live) {
-      const st = await hostPost("board/session", { item: r.item, via: "app:" + app });
+      const st = await hostPost("app/session", { item: r.item, via: "app:" + app });
       w.binding = st.binding || w.binding;
       w.started = Date.now();
       tellWatchers(w, stateMsg(w));
@@ -499,7 +499,7 @@ async function sessionMessage(win, r, acted) {
     }
     const body = { text: r.text };
     if (r.context) body.context = r.context;
-    await hostPost("board/session/" + encodeURIComponent(w.binding) + "/say", body);
+    await hostPost("app/session/" + encodeURIComponent(w.binding) + "/say", body);
   } catch (e) {
     w.error = e.message || String(e);
   }
@@ -520,7 +520,7 @@ async function untilLive(w) {
 }
 
 async function refreshFind(w) {
-  const f = await hostApi("board/session?kind=" + encodeURIComponent(w.item.kind) + "&id=" + encodeURIComponent(w.item.id));
+  const f = await hostApi("app/session?kind=" + encodeURIComponent(w.item.kind) + "&id=" + encodeURIComponent(w.item.id));
   if (f.binding && f.binding !== w.binding) {
     // A new session on this item: its conversation starts over.
     w.binding = f.binding;
@@ -543,7 +543,7 @@ async function pollWatch(w) {
   try {
     await refreshFind(w);
     if (w.binding) {
-      const feed = await hostApi("board/session/" + encodeURIComponent(w.binding) + "/feed"
+      const feed = await hostApi("app/session/" + encodeURIComponent(w.binding) + "/feed"
         + (w.cursor ? "?after=" + encodeURIComponent(w.cursor) : ""));
       if (feed.cursor != null) w.cursor = String(feed.cursor);
       w.feed = feed;
@@ -576,7 +576,7 @@ function pointCommands(items, seen) {
     seen.add(String(it.id));
     const cmd = {};
     if (typeof it.view === "string" && POINT_ID.test(it.view)) cmd.view = it.view;
-    // `board_point(mark="-")` clears a selection (contract, change 6); so does null.
+    // `app_point(mark="-")` clears a selection (contract, change 6); so does null.
     if (it.mark === null || it.mark === "-") cmd.mark = null;
     else if (typeof it.mark === "string" && POINT_ID.test(it.mark)) cmd.mark = it.mark;
     if (Object.keys(cmd).length) out.push(cmd);

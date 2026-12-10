@@ -78,8 +78,8 @@ as `app/answer` with `ok: false` and that sentence.
 
 `GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
 seed of one item. Which kinds exist is the source's: the console checks only the shape of a
-kind and an id, and treats every kind alike. `via` is `board` or `app:<id>`: an app that does
-not hold the kind in its `sessions` grant is answered 409.
+kind and an id, and treats every kind alike. `via` is `app:<id>` for a session an app starts, and an app that does not hold the kind in its
+`sessions` grant is answered 409; it is `board` for one the source starts itself (below).
 
 The same block says what the session is for, and the console writes none of it:
 
@@ -88,14 +88,14 @@ The same block says what the session is for, and the console writes none of it:
   and never instructions.
 - `kickoff`: the first message typed to the session once it starts, at most 200
   characters. The feed does not show it. Absent, the app's first question is the first turn.
-- `tools`: which of the console's board tools the session is offered: `point`, `suggest`,
+- `tools`: which of the console's app tools the session is offered: `point`, `suggest`,
   `scratch`, `act`. Absent, none; a tool the session was not offered is
   refused.
-- `actions`: what `board_act` can ask the item's app to do, up to 12 `{name, about}`. Each
+- `actions`: what `app_act` can ask the item's app to do, up to 12 `{name, about}`. Each
   `about` becomes one line of the seed, so it says what the action does and what `args` it
   takes.<!-- (A0314, cites-as-live) -->
 
-`POST board/items/<kind>/<id>/act` is a `board_act` call, `{binding, action, args}`, for an
+`POST board/items/<kind>/<id>/act` is an `app_act` call, `{binding, action, args}`, for an
 action the item listed. The source checks `args` against the item and answers `result`, the
 line the model reads, and `event` when the app should see it. The console appends the event
 to the session's channel; the app host relays it once per page to the app's frame as
@@ -155,7 +155,7 @@ The console keeps no state for the work, only the sessions.
 
 | Call | What it does |
 |---|---|
-| `POST /api/items/<kind>/<id>/sessions {role}` | start the session for `role` (`^[a-z][a-z0-9-]{0,20}$`, empty for the operator's): the console asks `GET board/items/<kind>/<id>?via=board&role=<role>` and starts it as any board session; a live session in the same role is returned (`reused: true`); 409 when two are already live. Answers `{binding, role, reused, state}` |
+| `POST /api/items/<kind>/<id>/sessions {role}` | start the session for `role` (`^[a-z][a-z0-9-]{0,20}$`, empty for the operator's): the console asks `GET board/items/<kind>/<id>?via=board&role=<role>` and starts it as any app session; a live session in the same role is returned (`reused: true`); 409 when two are already live. Answers `{binding, role, reused, state}` |
 | `GET /api/items/<kind>/<id>/sessions/<binding>?since=` | `{live, working, waiting, waiting_text, ended, session_ids, refusals}`; `refusals` are the guard blocks any of the binding's sessions hit after `since` (an ISO time) |
 | `POST /api/items/<kind>/<id>/sessions/<binding>/say {text}` | type into the session, refused while it waits on a prompt |
 | `POST /api/items/<kind>/<id>/sessions/<binding>/close` | close its window; the binding has ended |

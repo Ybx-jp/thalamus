@@ -1,9 +1,9 @@
-"""A job branch in conflict, offered to the scope that owns it as an ordinary board session.
+"""A job branch in conflict, offered to the scope that owns it as an ordinary app session.
 
-Interfaces: thalamus_console.board_routes over a fake Host whose jobs source serves the
+Interfaces: thalamus_console.app_routes over a fake Host whose jobs source serves the
 `job-branch` item (the contract is jobs_source.openapi.json).
 Infrastructure: a fake tmux and pin ledger; no git, no network.
-Scope: Send to <owner> on a branch's card is the board's session route for the `job-branch` item,
+Scope: Send to <owner> on a branch's card is the console's session route for the `job-branch` item,
 in the scope the page names, with nothing of its own on the console; a branch the source does not
 serve as an item starts nothing; the fake's item is what the spec says a source answers.
 """
@@ -11,14 +11,14 @@ serve as an item starts nothing; the fake's item is what the spec says a source 
 import json
 from pathlib import Path
 
-from test_console_board import Fake, env  # noqa: F401 (env is a fixture)
-from thalamus_console import board_routes, jobs_source
+from test_console_app_sessions import Fake, env  # noqa: F401 (env is a fixture)
+from thalamus_console import app_routes, jobs_source
 
 ID = "notes-repo--notes-refine"
 
 
 class Source(Fake):
-    """The jobs source: one job branch, served as a board item while it is in conflict."""
+    """The jobs source: one job branch, served as an item while it is in conflict."""
 
     def __init__(self, tmp):
         super().__init__(tmp)
@@ -37,22 +37,22 @@ class Source(Fake):
         return super().source(method, rest, body=body, query=query, timeout=timeout)
 
 
-def test_send_to_the_owner_is_the_boards_session_for_the_job_branch_item(tmp_path, env):  # noqa: F811
+def test_send_to_the_owner_is_the_consoles_session_for_the_job_branch_item(tmp_path, env):  # noqa: F811
     src = Source(tmp_path)
     h = src.host()
-    st, out = board_routes.handle("POST", "/api/board/session", "",
+    st, out = app_routes.handle("POST", "/api/app/session", "",
                                   {"item": {"kind": "job-branch", "id": ID}, "via": "board", "scope": "career"}, h)
     assert st == 200 and out["reused"] is False
     assert src.spawned[0][0] == "career" and src.spawned[0][3] == "Begin the board item in your context."
-    st, found = board_routes.handle("GET", "/api/board/session", f"kind=job-branch&id={ID}", {}, h)
+    st, found = app_routes.handle("GET", "/api/app/session", f"kind=job-branch&id={ID}", {}, h)
     assert st == 200 and found["binding"] == out["binding"]
-    assert board_routes.handle("POST", "/api/board/dispatch", "", {"kind": "job-branch", "id": ID}, h)[0] == 404
+    assert app_routes.handle("POST", "/api/app/dispatch", "", {"kind": "job-branch", "id": ID}, h)[0] == 404
 
 
 def test_a_branch_the_source_does_not_serve_starts_nothing(tmp_path, env):  # noqa: F811
     src = Source(tmp_path)
     src.state = "waiting"
-    st, out = board_routes.handle("POST", "/api/board/session", "", {"item": {"kind": "job-branch", "id": ID}}, src.host())
+    st, out = app_routes.handle("POST", "/api/app/session", "", {"item": {"kind": "job-branch", "id": ID}}, src.host())
     assert st == 409 and "only a conflict" in out["error"] and src.spawned == []
 
 

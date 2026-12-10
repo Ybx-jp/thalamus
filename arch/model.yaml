@@ -409,15 +409,15 @@ derived:
     [from,module]
   - packages/thalamus-arch/src/thalamus_arch/routes.py -> packages/thalamus-arch/src/thalamus_arch/extractor.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/board_items.py -> packages/thalamus-console/src/thalamus_console/__init__.py
+  - packages/thalamus-console/src/thalamus_console/app_items.py -> packages/thalamus-console/src/thalamus_console/__init__.py
     [package,module]
-  - packages/thalamus-console/src/thalamus_console/board_items.py -> packages/thalamus-console/src/thalamus_console/board_sessions.py
+  - packages/thalamus-console/src/thalamus_console/app_items.py -> packages/thalamus-console/src/thalamus_console/app_sessions.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/board_routes.py -> packages/thalamus-console/src/thalamus_console/__init__.py
+  - packages/thalamus-console/src/thalamus_console/app_routes.py -> packages/thalamus-console/src/thalamus_console/__init__.py
     [package,module]
-  - packages/thalamus-console/src/thalamus_console/board_routes.py -> packages/thalamus-console/src/thalamus_console/board_items.py
+  - packages/thalamus-console/src/thalamus_console/app_routes.py -> packages/thalamus-console/src/thalamus_console/app_items.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/board_routes.py -> packages/thalamus-console/src/thalamus_console/board_sessions.py
+  - packages/thalamus-console/src/thalamus_console/app_routes.py -> packages/thalamus-console/src/thalamus_console/app_sessions.py
     [from,module]
   - packages/thalamus-console/src/thalamus_console/ceremonies.py -> src/thalamus/harness/ledger_io.py
     [from,module]
@@ -494,11 +494,11 @@ derived:
     [package,module]
   - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/background.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/board_items.py
+  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/app_items.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/board_routes.py
+  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/app_routes.py
     [from,module]
-  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/board_sessions.py
+  - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/app_sessions.py
     [from,module]
   - packages/thalamus-console/src/thalamus_console/server.py -> packages/thalamus-console/src/thalamus_console/dispatch.py
     [from,deferred]
@@ -923,7 +923,7 @@ derived:
   - src/thalamus/harness/mcp_server.py -> src/thalamus/eval/policy.py [from,module]
   - src/thalamus/harness/mcp_server.py -> src/thalamus/eval/rankers.py [from,module]
   - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/__init__.py [package,module]
-  - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/board_tools.py [from,module]
+  - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/app_tools.py [from,module]
   - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/consultation.py [from,module]
   - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/pin.py [from,module]
   - src/thalamus/harness/mcp_server.py -> src/thalamus/harness/retrieval.py [from,module]

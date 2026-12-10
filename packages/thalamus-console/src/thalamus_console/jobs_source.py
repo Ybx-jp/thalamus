@@ -12,7 +12,7 @@ with the token attached server-side, so the token never reaches the browser and 
 page stays same-origin. A POST is forwarded only after the console's own Origin gate
 has passed it (`Handler.do_POST`), which is the same gate every other write here goes
 through. The console's own calls for an item's sessions go through `forward` too
-(`server.board_host`). The wire shapes are documented in docs/console-jobs-source.md.
+(`server.app_host`). The wire shapes are documented in docs/console-jobs-source.md.
 
 Stdlib only, like the bridge: urllib, not requests.
 """
