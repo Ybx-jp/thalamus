@@ -58,6 +58,14 @@ none
 - 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
   note: The board's widget messages (app/ready, app/write, app/open, app/run, app/resize) and every fullPage gate are removed; the registry lookup by sending window and the app/call case are unchanged. board.html is gone, so the cohort is now app.html's frames alone. The assertion is unaffected.
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  artifact: sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  note: propagated from a moved ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  note: routeAppMessage changed only in the comment lines its section carries after the function, which now name app_sessions and app_items where they named board_sessions and board_items; the code is unchanged. Moved by the rename of board sessions to app sessions; the assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

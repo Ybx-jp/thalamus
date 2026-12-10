@@ -44,5 +44,59 @@ none
 
 ## Verdicts
 
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  artifact: sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  note: propagated from a moved ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "itemMessage" =sha256:c1560897cf506d3dba4092e183882086b0e37aa6ded7bd255648baebf426059e
+  artifact: sha256:1368dff500dfd8aecdcdbf209ac21eb559c78719b257b03e37ef978c366042b1
+  note: propagated from a moved ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:032ae07f3bebeaf65bea7c60d9ed23bb0ac529e88188790e993329bcc4b0a90f
+  artifact: sha256:b0f3cb8b9b9e81f3ff52695458e5d62b317355c3d6875a70cf4decaf7eec79ae
+  note: propagated from a moved ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionWhere" =sha256:8a5cdf14601dfaae6e0f1b10d233773f39cf3a85db2667602179f799785155ea
+  artifact: sha256:de8a5ccbdda0ea4316e937ccfde13bb97e2c46bb32a827c303631fbd1737df5c
+  note: propagated from a moved ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "where" =sha256:b90310058bba86e753c940bf96b08d7e5957dae307c47db2dfbc9af21bada475
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_routes.py § "handle" =sha256:f30b79a439b70e38692e322fe4f162802ccdca202a7afa1bf43e8502d73fdebe
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  note: routeAppMessage changed only in the comment lines its section carries after the function, which now name app_sessions and app_items where they named board_sessions and board_items; the code is unchanged. Moved by the rename of board sessions to app sessions; the assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "itemMessage" =sha256:1368dff500dfd8aecdcdbf209ac21eb559c78719b257b03e37ef978c366042b1
+  note: itemMessage now posts a tap to the console's app/items/<kind>/<id>/do and a start to app/session, where it posted to board/items/<kind>/<id>/do and board/session, with the rename of board sessions to app sessions; board/items/{kind}/{id}/do is now only the jobs source's path, to which the console relays. The tap still goes only to the console's own route. The assertion is unaffected but for that path's name.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:b0f3cb8b9b9e81f3ff52695458e5d62b317355c3d6875a70cf4decaf7eec79ae
+  note: sessionMessage now posts to the console's app/session and app/session/<binding>/say where it posted to board/session, with the rename of board sessions to app sessions. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionWhere" =sha256:de8a5ccbdda0ea4316e937ccfde13bb97e2c46bb32a827c303631fbd1737df5c
+  note: sessionWhere now asks the console's app/session/<binding>/where where it asked board/session/<binding>/where, with the rename of board sessions to app sessions. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_items.py § "where" =sha256:a9b9323ac5a90ffd414721a62b60a37cc4413ae947afa27fc08e2b08c1327860
+  note: board_items.py is renamed app_items.py; where moved with only its refusal wording changed (no such app session for that item). The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "handle" =sha256:f30b79a439b70e38692e322fe4f162802ccdca202a7afa1bf43e8502d73fdebe
+  note: board_routes.py is renamed app_routes.py and its routes are under /api/app/ where they were under /api/board/; handle's dispatch is unchanged. The assertion is unaffected.
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

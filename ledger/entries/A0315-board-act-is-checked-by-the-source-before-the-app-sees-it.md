@@ -36,6 +36,14 @@ none
 - 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "actCommands" =sha256:5a37ecad4a69155839b8529d0cf8b0f5cc9e9d2365ee6caac81bb390dad4dd34
   note: The board page is removed; the session's act events are relayed to the app by app.html through bridge.js (pollWatch hands actCommands' output to the watching frames as session/act). board_sessions._act, which this entry rests on, is unchanged. The assertion is unaffected but for the page that relays.
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "_act" =sha256:6fb521967657050bd007c5401af9b23626aeddd2b885f1b46065f1cb78c6ff06
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "_act" =sha256:0dde91e0f619d1e62f69febb62cd9df88aee4ea1bea72af2a58d9aa0e616a345
+  note: _act moved to app_sessions.py with the rename of board sessions to app sessions; the tool the assertion calls board_act is now app_act and only the docstring changed. The checks before the source call and before channel_append are unchanged. The assertion is unaffected.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

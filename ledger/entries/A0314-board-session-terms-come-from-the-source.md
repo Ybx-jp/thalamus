@@ -35,6 +35,24 @@ none
 
 ## Verdicts
 
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "session_terms" =sha256:662147dfbdf05337bc41be92f344bc3eec2168c79f3cbd4bf289c08636e75ac7
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "tool" =sha256:154fcfa2663dddb6d996b4b46f85ef5de2461ce98285cc04ac4a2672b10bfbaa
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "session_terms" =sha256:662147dfbdf05337bc41be92f344bc3eec2168c79f3cbd4bf289c08636e75ac7
+  note: board_sessions.py is renamed app_sessions.py, and what the assertion calls a board session and the board tools are now an app session and the app_* tools; session_terms moved unchanged. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "tool" =sha256:35d7f85e2835ea5949af8ae977164b886ad92610a8709af4d9dd191829d8621e
+  note: tool moved to app_sessions.py with the rename of board sessions to app sessions; only its refusal wording changed (an app session, app_<name>). It still refuses with 409 a name the binding's tools do not hold. The assertion is unaffected.
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live
 - docs/console.md · standing · cites-as-live

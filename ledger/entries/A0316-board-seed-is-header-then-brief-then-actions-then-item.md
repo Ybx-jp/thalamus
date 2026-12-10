@@ -42,6 +42,23 @@ none
 - 2026-12-07T22:12:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "make_seed" =sha256:64c0c97325e6a814a4a1420c3467b6d226cecab8f1f5ad4a66f4e12fefb8c0aa
   note: make_seed lost its `header` parameter, so the console's own header now heads every board session's seed; the order header, brief, actions, item is unchanged. The assertion is unaffected.
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "make_seed" =sha256:64c0c97325e6a814a4a1420c3467b6d226cecab8f1f5ad4a66f4e12fefb8c0aa
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "feed" =sha256:fde59285706092a3b62c7163c6b4a1137238a7991f3040c203de9382dc55e4a1
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "make_seed" =sha256:3c378c96c07cc87d138542631201655b7e3476713825af200f6226ac46b71063
+  note: make_seed moved to app_sessions.py with the rename of board sessions to app sessions; the header now lists the app_* tools and says the session was started from an app in the console, and the action lines name app_act. The order header, brief, actions, item is unchanged. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "feed" =sha256:fde59285706092a3b62c7163c6b4a1137238a7991f3040c203de9382dc55e4a1
+  note: feed moved unchanged to app_sessions.py with the rename of board sessions to app sessions. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live
