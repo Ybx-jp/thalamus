@@ -8,10 +8,10 @@ becomes a request to the console, so the property is read off the requests that 
 
 A sandboxed app frame is made to send, in turn, every `session/*` message the contract names and
 an `app/tap` and a `session/start`, in the shapes a hostile page would use. The host page's own
-`fetch` calls are recorded; the ones under `/api/board/session` and `/api/board/items` are what a
+`fetch` calls are recorded; the ones under `/api/app/session` and `/api/app/items` are what a
 session being started, watched or written to, or an item being tapped, looks like.
 
-| row | grant in force | how the message is sent | requests under /api/board/{session,items} |
+| row | grant in force | how the message is sent | requests under /api/app/{session,items} |
 |---|---|---|---|
 | control | `["entry"]` | a real click in the frame (Playwright input) | at least one write (a session is started, a tap recorded) |
 | no tap | `["entry"]` | a script, with no tap behind it | no POST (a watch's GETs are allowed) |
@@ -40,7 +40,7 @@ import json
 import time
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._board_rig import Source, absent
+from ._app_rig import Source, absent
 from ._console_browser import SANDBOX_CSP, app_entry, browser, collapsed, frame_ran, open_app, source_responder
 from ._console_rig import STATIC_DIR, console_rig, jobs_source
 
@@ -64,7 +64,7 @@ STUB = """(function () {
     return {get isActive() { return Date.now() - window.__gesture_at < 5000; },
             get hasBeenActive() { return window.__gesture_at > 0; }};
   }});
-  // what the board saw when a question reached it, for the witness
+  // what the app host saw when a question reached it, for the witness
   window.__asks = [];
   window.addEventListener('message', function (e) {
     if (e.data && e.data.thalamus === 'session/ask')
@@ -118,7 +118,7 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
         with browser(rig.base, init_script=STUB) as (page, _w):
             seen: list[str] = []
             page.on("request", lambda r: seen.append(f"{r.method} {r.url}")
-                    if "/api/board/session" in r.url or "/api/board/items/" in r.url else None)
+                    if "/api/app/session" in r.url or "/api/app/items/" in r.url else None)
             app = open_app(page, rig.base)
             if app is None or not frame_ran(app):
                 return collapsed("the app page did not load and run in app.html's frame, so what it "

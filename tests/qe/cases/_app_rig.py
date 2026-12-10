@@ -1,4 +1,4 @@
-"""The rig under the board's item cases and the sessions API. Not a case.
+"""The rig under the app-session cases and the item sessions API. Not a case.
 
 An app a jobs source serves taps an item's card and, after the tap, that source drives the
 item's sessions through `/api/items/<kind>/<id>/sessions`. This module stands up what a case
@@ -30,7 +30,7 @@ from pathlib import Path
 from ..model import FailureClass, Finding
 from ._console_rig import Rig, RigFailed, SourceRequest, console_rig, jobs_source
 
-SURFACE_ABSENT = "board surface not served"
+SURFACE_ABSENT = "app session surface not served"
 KIND = "qe-item"
 OWNER = "architect"
 AGENT = """#!/bin/sh
@@ -43,7 +43,7 @@ done
 
 
 def absent(site: str, what: str, classes=FailureClass.UNENFORCED_SIGNAL) -> Finding:
-    return Finding(classes, "the console does not serve the board item surface; "
+    return Finding(classes, "the console does not serve the app session surface; "
                    "the case is written from the contract and arms when it lands",
                    witness=f"{SURFACE_ABSENT}: {what}", site=site)
 
@@ -107,7 +107,7 @@ class ItemsRig:
         return b
 
     def tap(self, ident: str, kind: str = KIND):
-        return self.rig.post(f"/api/board/items/{kind}/{ident}/do", {"action": "send"}, timeout=60)
+        return self.rig.post(f"/api/app/items/{kind}/{ident}/do", {"action": "send"}, timeout=60)
 
     def sessions(self, ident: str, *, method: str = "POST", suffix: str = "", body: dict | None = None,
                  token: str | None = "", kind: str = KIND, headers: dict | None = None):
@@ -121,14 +121,14 @@ class ItemsRig:
     def windows(self) -> int:
         return len(self.rig.window_names())
 
-    def board_dir(self) -> Path:
-        return self.rig.home / ".thalamus" / "board"
+    def apps_dir(self) -> Path:
+        return self.rig.home / ".thalamus" / "apps"
 
     def tap_file(self, ident: str, kind: str = KIND) -> Path:
-        return self.board_dir() / "taps" / kind / f"{ident}.json"
+        return self.apps_dir() / "taps" / kind / f"{ident}.json"
 
     def bindings(self) -> list[str]:
-        d = self.board_dir() / "bindings"
+        d = self.apps_dir() / "bindings"
         return sorted(p.name for p in d.glob("*.json")) if d.exists() else []
 
 

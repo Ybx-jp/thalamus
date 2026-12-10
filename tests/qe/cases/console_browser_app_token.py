@@ -1,7 +1,7 @@
 """The jobs token never reaches the page, through an app's tap on an item card.
 
 Contract: docs/console-jobs-source.md. An app in `app.html`'s frame taps an item with
-`app/tap`; the host page posts it to the console's `/api/board/items/<kind>/<id>/do`, which
+`app/tap`; the host page posts it to the console's `/api/app/items/<kind>/<id>/do`, which
 records the tap and relays it to the source with the bearer token the console holds. Nothing
 the page sees (its own requests and the console's replies to them, headers and bodies) may
 carry that token, and the page never sends an `Authorization` header of its own.
@@ -25,7 +25,7 @@ from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._console_browser import SANDBOX_CSP, app_entry, browser, collapsed, frame_ran, open_app, source_responder
 from ._console_rig import console_rig, jobs_source
 
-SITE = "packages/thalamus-console/src/thalamus_console/server.py board_host (/api/board/items .../do)"
+SITE = "packages/thalamus-console/src/thalamus_console/server.py app_host (/api/app/items .../do)"
 KIND = "qe-item"
 ITEM = {"kind": KIND, "id": "it-2"}
 _HTML = ('<!doctype html><title>qe app</title>'
