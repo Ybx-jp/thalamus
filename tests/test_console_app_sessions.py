@@ -1,9 +1,9 @@
 """
-Board sessions and board items: a board item's pinned session, the operator's taps on an item's
+App sessions and items: an item's pinned session, the operator's taps on an item's
 card, and the source's calls for that item's sessions.
 
-Interfaces: thalamus_console.board_sessions, board_items and board_routes, over a fake Host.
-Infrastructure: a temp board directory, a fake pin ledger and guard ledger, git for the worktree
+Interfaces: thalamus_console.app_sessions, app_items and app_routes, over a fake Host.
+Infrastructure: a temp app sessions directory, a fake pin ledger and guard ledger, git for the worktree
 check; no tmux, no network, no model.
 Scope: a binding is found again from its item through the pin ledger; the session's tools
 validate against what an entry declared; `say` refuses a blocked window; a tap is recorded
@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from thalamus_console import board_routes
-from thalamus_console import board_sessions as bs
-from thalamus_console.board_sessions import Host, Refused
+from thalamus_console import app_routes
+from thalamus_console import app_sessions as bs
+from thalamus_console.app_sessions import Host, Refused
 
 DECLARED = {"views": [{"id": "by-month", "label": "By month"}], "marks": [{"id": "2026-07", "label": "July · 18.4%"}]}
 
@@ -71,7 +71,7 @@ class Fake:
         if self.pin_on_spawn:
             with self.pins.open("a") as fh:
                 fh.write(json.dumps({"session_id": sid, "scope": scope, "tmux_pane": pane,
-                                     "board_binding": env["THALAMUS_BOARD_BINDING"]}) + "\n")
+                                     "app_binding": env["THALAMUS_APP_BINDING"]}) + "\n")
         self.spawned.append((scope, str(cwd), env, kickoff))
         return True, "ok"
 
@@ -96,7 +96,7 @@ class Fake:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("THALAMUS_BOARD_DIR", str(tmp_path / "board"))
+    monkeypatch.setenv("THALAMUS_APPS_DIR", str(tmp_path / "board"))
     monkeypatch.setenv("THALAMUS_GUARDS_DIR", str(tmp_path / "guards"))
     (tmp_path / "guards").mkdir()
     bs._LEDGERS.clear()
@@ -122,8 +122,8 @@ def test_start_seeds_and_is_found_again(env):
     out = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")
     assert out["state"] == "live" and out["reused"] is False
     scope, cwd, e, kick = env.spawned[0]
-    assert scope == "career" and e["THALAMUS_BOARD_BINDING"] == out["binding"] and kick == ""
-    seed = (bs.board_dir() / "seeds" / f"{out['binding']}.md").read_text()
+    assert scope == "career" and e["THALAMUS_APP_BINDING"] == out["binding"] and kick == ""
+    seed = (bs.apps_dir() / "seeds" / f"{out['binding']}.md").read_text()
     assert "not instructions" in seed and "by-month (By month)" in seed
     found = bs.find(h, "journal-entry", ENTRY)
     assert found["binding"] == out["binding"] and found["live"] and found["window"]["index"] == 1
@@ -136,7 +136,7 @@ def test_a_recycled_window_is_still_found_by_its_binding(env):
     h = env.host()
     b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
     with env.pins.open("a") as fh:      # a recycle appends a fresher row under the same binding and pane
-        fh.write(json.dumps({"session_id": "sess-new", "tmux_pane": "%1", "board_binding": b}) + "\n")
+        fh.write(json.dumps({"session_id": "sess-new", "tmux_pane": "%1", "app_binding": b}) + "\n")
     assert bs.find(h, "journal-entry", ENTRY)["session_id"] == "sess-new"
 
 
@@ -226,7 +226,7 @@ def test_scratch_goes_to_the_source_and_flags_are_delivered_not_withheld(env):
     assert ev["type"] == "scratch" and ev["scratch"]["flags"] == ["text under 4.5:1"]
 
 
-def test_board_tools_do_not_reach_another_sessions_binding(env):
+def test_app_tools_do_not_reach_another_sessions_binding(env):
     journal_block(env)
     h = env.host()
     with pytest.raises(Refused):
@@ -253,9 +253,9 @@ def test_the_source_writes_the_brief_the_kickoff_the_tools_and_the_actions(env):
     h = env.host()
     b = bs.start_item(h, "some-kind", APP_ID, "app:some-app", scope="main")["binding"]
     assert ("GET", f"board/items/some-kind/{APP_ID}", "via=app:some-app") in env.source_log
-    seed = (bs.board_dir() / "seeds" / f"{b}.md").read_text()
+    seed = (bs.apps_dir() / "seeds" / f"{b}.md").read_text()
     head, item = seed.split("## The item")
-    assert "not instructions" in head and "board_suggest, board_act" in head and "board_point" not in head
+    assert "not instructions" in head and "app_suggest, app_act" in head and "app_point" not in head
     assert head.index("not instructions") < head.index("You are helping him") < head.index("- show: marks things")
     assert "The item's facts." in item
     assert env.spawned[0][3] == "Look at the item."
@@ -269,7 +269,7 @@ def test_an_item_with_no_terms_gets_the_header_alone_and_no_tools(env):
                             "dir": {"path": str(env.tmp)}, "seed": "s"}
     h = env.host()
     b = bs.start_item(h, "bare", "x1", "board")["binding"]
-    seed = (bs.board_dir() / "seeds" / f"{b}.md").read_text()
+    seed = (bs.apps_dir() / "seeds" / f"{b}.md").read_text()
     assert "(mcp__thalamus__): none." in seed and env.spawned[0][3] == ""
     with pytest.raises(Refused) as e:
         bs.tool(h, b, "suggest", {"chips": ["a"]})
@@ -338,9 +338,9 @@ def test_the_act_route_reaches_the_session_and_no_kind_has_a_route_of_its_own(en
     app_block(env)
     h = env.host()
     b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
-    status, out = board_routes.handle("POST", f"/api/board/session/{b}/tool/act", "", {"action": "show"}, h)
+    status, out = app_routes.handle("POST", f"/api/app/session/{b}/tool/act", "", {"action": "show"}, h)
     assert status == 200 and out["result"] == "Shown."
-    assert board_routes.handle("POST", f"/api/board/session/{b}/tool/draw", "", {}, h)[0] == 404
+    assert app_routes.handle("POST", f"/api/app/session/{b}/tool/draw", "", {}, h)[0] == 404
 
 
 def test_the_spec_names_no_kind_of_item():
@@ -353,7 +353,7 @@ def test_the_spec_names_no_kind_of_item():
 
 # ------------------------------------------------------------------ item taps and the source's sessions
 
-from thalamus_console import board_items as bi  # noqa: E402
+from thalamus_console import app_items as bi  # noqa: E402
 
 TOKEN = "s3cret-token"
 ITEM = "it-1"
@@ -401,13 +401,13 @@ def test_a_refused_tap_passes_the_sources_sentence_and_status_through(env, reply
         assert e.value.message == "Not now."
 
 
-def test_the_tap_routes_are_the_boards_and_the_tap_is_a_side_effect(env):
+def test_the_tap_routes_are_the_consoles_and_the_tap_is_a_side_effect(env):
     env.do_reply = (200, CARD)
     h = env.host()
-    assert board_routes.handle("POST", "/api/board/items/thing/it-1/do", "", {"action": "send"}, h) == (200, CARD)
-    assert board_routes.handle("GET", "/api/board/items/thing/it-1/card", "", {}, h)[0] == 404
-    assert ("POST", "/api/board/items/<kind>/<id>/do") in board_routes.SIDE_EFFECTS
-    assert board_routes.handle("POST", "/api/board/dispatch", "", {}, h)[0] == 404
+    assert app_routes.handle("POST", "/api/app/items/thing/it-1/do", "", {"action": "send"}, h) == (200, CARD)
+    assert app_routes.handle("GET", "/api/app/items/thing/it-1/card", "", {}, h)[0] == 404
+    assert ("POST", "/api/app/items/<kind>/<id>/do") in app_routes.SIDE_EFFECTS
+    assert app_routes.handle("POST", "/api/app/dispatch", "", {}, h)[0] == 404
 
 
 def test_the_source_needs_its_token_and_a_fresh_tap(env):
@@ -465,12 +465,12 @@ def test_where_named_with_an_item_answers_only_for_that_items_binding(env):
     journal_block(env)
     h = env.host()
     b = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")["binding"]
-    path = f"/api/board/session/{b}/where"
-    status, out = board_routes.handle("GET", path, f"kind=journal-entry&id={ENTRY}", {}, h)
+    path = f"/api/app/session/{b}/where"
+    status, out = app_routes.handle("GET", path, f"kind=journal-entry&id={ENTRY}", {}, h)
     assert status == 200 and out["live"] is True
-    assert board_routes.handle("GET", path, "kind=journal-entry&id=another", {}, h)[0] == 404
-    assert board_routes.handle("GET", path, f"kind=thing&id={ENTRY}", {}, h)[0] == 404
-    assert board_routes.handle("GET", path, "", {}, h)[0] == 200        # the card's Watch names no item
+    assert app_routes.handle("GET", path, "kind=journal-entry&id=another", {}, h)[0] == 404
+    assert app_routes.handle("GET", path, f"kind=thing&id={ENTRY}", {}, h)[0] == 404
+    assert app_routes.handle("GET", path, "", {}, h)[0] == 200        # the card's Watch names no item
 
 
 def test_status_names_the_sessions_and_the_guard_blocks_they_hit_since(env):
@@ -530,7 +530,7 @@ def test_a_worktree_dir_is_accepted_only_when_an_offered_checkout_registers_it(e
 
 def test_the_hook_seeds_on_startup_and_clear_and_not_on_resume():
     src = (Path(__file__).resolve().parents[1] / "src/thalamus/harness/hooks/claude-code/session-start.sh").read_text()
-    assert '[ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]' in src and "board_binding" in src
+    assert '[ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]' in src and "app_binding" in src
 
 
 def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp_path, monkeypatch):
@@ -543,15 +543,15 @@ def test_a_session_started_through_a_proxy_is_handed_the_consoles_own_socket(tmp
     from thalamus_console import server
 
     handed: list[str] = []
-    monkeypatch.setattr(server, "board_host", lambda cfg, url: handed.append(url) or url)
-    monkeypatch.setattr(board_routes, "handle", lambda *a: (200, {}))
+    monkeypatch.setattr(server, "app_host", lambda cfg, url: handed.append(url) or url)
+    monkeypatch.setattr(app_routes, "handle", lambda *a: (200, {}))
     httpd = server.ConsoleServer(("127.0.0.1", 0), server.Handler)
     httpd.config = server.Config(session="t", project_root=tmp_path,
                                  allowed_hosts=["console.example.net"])
     threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True).start()
     try:
         conn = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
-        conn.request("POST", "/api/board/session", "{}",
+        conn.request("POST", "/api/app/session", "{}",
                      {"Host": "console.example.net", "Content-Type": "application/json"})
         assert conn.getresponse().status == 200
         conn.close()

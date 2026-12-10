@@ -493,8 +493,8 @@ def launch_argv(
     """The argv for one pinned interactive session, pin included.
 
     `extra_env` rides the same `env` prefix as the scope, for the same reason: it
-    must survive `respawn-window`. The console's board sessions carry their binding
-    this way (`console/board_sessions.py`).
+    must survive `respawn-window`. The console's app sessions carry their binding
+    this way (`console/app_sessions.py`).
 
     `persona` is the derived agent name for harnesses that have a selector, and is
     ignored by those that do not — the caller writes the agent file either way, since

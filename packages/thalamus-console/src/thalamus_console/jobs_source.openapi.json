@@ -275,7 +275,7 @@
   "/board/items/{kind}/{id}/act": {
    "post": {
     "operationId": "actOnBoardItem",
-    "summary": "Check one board_act call against the item and answer what the session reads",
+    "summary": "Check one app_act call against the item and answer what the session reads",
     "x-side-effect": false,
     "description": "A session started for the item asked its app to do one of the item's `actions`. The source checks `args` against the item and answers `result`, the line the model reads, and `event` when the app should see it: the console appends it to the session's channel and the app host relays it to the app's frame as `session/act` {action, payload: event}. A 400 carries the sentence the model reads as the refusal, and nothing is appended.",
     "parameters": [
@@ -998,7 +998,7 @@
         "about"
        ]
       },
-      "description": "What `board_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST board/items/{kind}/{id}/act`)."
+      "description": "What `app_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST board/items/{kind}/{id}/act`)."
      },
      "declared": {
       "type": "object",

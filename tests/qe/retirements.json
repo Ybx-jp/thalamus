@@ -7,7 +7,7 @@
     },
     {
       "module": "qe.cases.board_dispatch",
-      "reason": "the dispatch state machine (measured fix-ready, qe's flip, merge, pushes) moved from the console into the jobs source; the console keeps item cards and the sessions API, covered by board_items_sessions and board_items_taps",
+      "reason": "the dispatch state machine (measured fix-ready, qe's flip, merge, pushes) moved from the console into the jobs source; the console keeps item cards and the sessions API, covered by app_items_sessions and app_items_taps",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
@@ -54,6 +54,31 @@
       "module": "qe.cases.console_browser_board_items_cards",
       "reason": "the board page's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the jobs token through a tap, is browser-app-page-never-holds-the-jobs-token in console_browser_app_token",
       "removed_by": "src/thalamus_console/static/board.js"
+    },
+    {
+      "module": "qe.cases.board_surface",
+      "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases.app_surface",
+      "removed_by": "src/thalamus_console/board_routes.py"
+    },
+    {
+      "module": "qe.cases.board_items_sessions",
+      "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases.app_items_sessions",
+      "removed_by": "src/thalamus_console/board_sessions.py"
+    },
+    {
+      "module": "qe.cases.board_items_taps",
+      "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases.app_items_taps",
+      "removed_by": "src/thalamus_console/board_items.py"
+    },
+    {
+      "module": "qe.cases.console_browser_board_session_grant",
+      "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases.console_browser_app_session_grant",
+      "removed_by": "src/thalamus_console/board_sessions.py"
+    },
+    {
+      "module": "qe.cases._board_rig",
+      "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases._app_rig",
+      "removed_by": "src/thalamus_console/board_sessions.py"
     }
   ]
 }

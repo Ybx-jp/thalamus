@@ -39,6 +39,60 @@ none
 
 ## Verdicts
 
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "TAP_TTL_S" =sha256:21d02b316189d06ef2b062984fc7ca0548e8ba3f193d5d61917e6b8d37d88235
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "tap_fresh" =sha256:3e3b8a4cc7d6fe0e85d7af478732c1c4d799d4ba2bc31ab3619e3ce2a279d9e0
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "do" =sha256:725a1822e4919f7ed8acfd7308e73293864500ca531ecd7f557c8b31c693e349
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_items.py § "source_handle" =sha256:8f91a07f6ab643f7a9a680ded7899f76c48dfbd2d7887e5fd1b8e36a0dd7632c
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "MAX_LIVE" =sha256:014e31ece0d0ac0c1be90c3eeceab036c9c8209cf3506c8a12ae5e267dae24d4
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:13:19-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_sessions.py § "start" =sha256:00358e52cd0e2e838f839dd77c31e090c63213b55396ee8b55161dc6c15cfb57
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_items.py § "TAP_TTL_S" =sha256:21d02b316189d06ef2b062984fc7ca0548e8ba3f193d5d61917e6b8d37d88235
+  note: board_items.py is renamed app_items.py; TAP_TTL_S moved unchanged. What the assertion calls the board directory is now the app sessions directory, ~/.thalamus/apps/ (THALAMUS_APPS_DIR). The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_items.py § "tap_fresh" =sha256:3e3b8a4cc7d6fe0e85d7af478732c1c4d799d4ba2bc31ab3619e3ce2a279d9e0
+  note: tap_fresh moved unchanged to app_items.py with the rename of board sessions to app sessions. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_items.py § "do" =sha256:725a1822e4919f7ed8acfd7308e73293864500ca531ecd7f557c8b31c693e349
+  note: do moved unchanged to app_items.py with the rename of board sessions to app sessions; the tap records record_tap writes now sit under the apps directory. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_items.py § "source_handle" =sha256:8f91a07f6ab643f7a9a680ded7899f76c48dfbd2d7887e5fd1b8e36a0dd7632c
+  note: source_handle moved unchanged to app_items.py with the rename of board sessions to app sessions. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "MAX_LIVE" =sha256:014e31ece0d0ac0c1be90c3eeceab036c9c8209cf3506c8a12ae5e267dae24d4
+  note: MAX_LIVE moved unchanged to app_sessions.py with the rename of board sessions to app sessions. The assertion is unaffected.
+
+- 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "start" =sha256:91cd5b3f95cf1c18f08a8a6b0ab045cd5b734288149d116f1eb7b8a88befe055
+  note: start moved to app_sessions.py with the rename of board sessions to app sessions; the binding env it sets is THALAMUS_APP_BINDING and its seeds go under the apps directory. Role reuse, the MAX_LIVE refusal and the empty default role are unchanged. The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live
 - docs/console-jobs-source.md · standing · cites-as-live

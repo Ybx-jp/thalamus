@@ -154,8 +154,8 @@ suite("bridge — taps, sessions and scopes: from a tap, under the grant");
   check("nothing is sent without the mark or the grant",
     im.indexOf("if (!acted)") >= 0 && im.indexOf("if (!acted)") < im.indexOf("hostPost")
     && im.indexOf("sessionGranted") < im.indexOf("hostPost"));
-  check("a tap goes through the console's /do, which records it", /hostPost\("board\/items\/" \+ at \+ "\/do"/.test(im));
-  check("a session starts as the app's own, never the board's", /via: "app:" \+ r\.entry\.app/.test(im));
+  check("a tap goes through the console's /do, which records it", /hostPost\("app\/items\/" \+ at \+ "\/do"/.test(im));
+  check("a session starts as the app's own", /via: "app:" \+ r\.entry\.app/.test(im));
 }
 
 suite("app.html — the page policy");

@@ -5,12 +5,12 @@ An app draws an item's card, and every word the card says is the source's. A tap
 actions reaches the console as `app/tap` from the app's frame (bridge.js), sent only from a
 tap's activation, and is
 
-    POST /api/board/items/<kind>/<id>/do {action, scope?, text?}  ->  POST board/items/{kind}/{id}/do
+    POST /api/app/items/<kind>/<id>/do {action, scope?, text?}  ->  POST board/items/{kind}/{id}/do
 
 and the source answers the new card. The console knows no kind and no action: it checks
 shapes, relays, and keeps one fact of its own, the tap record:
 
-    taps/<kind>/<id>.json   {tapped_ms, action}     (0600, under the board directory)
+    taps/<kind>/<id>.json   {tapped_ms, action}     (0600, under the app sessions directory)
 
 The source may then drive that item's sessions through the console (`source_handle`, routes
 under `/api/items/<kind>/<id>/sessions`), authenticated with the bearer token the console
@@ -33,8 +33,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
-from thalamus_console import board_sessions as bs
-from thalamus_console.board_sessions import Host, Refused
+from thalamus_console import app_sessions as bs
+from thalamus_console.app_sessions import Host, Refused
 
 DO_ACTION = re.compile(r"^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$")
 TAP_TTL_S = 7 * 86400
@@ -46,7 +46,7 @@ MAX_TEXT = bs.MAX_SAY
 
 def tap_path(kind: str, ident: str) -> Path:
     bs._item_path(kind, ident)
-    return bs.board_dir() / "taps" / kind / f"{ident}.json"
+    return bs.apps_dir() / "taps" / kind / f"{ident}.json"
 
 
 def record_tap(host: Host, kind: str, ident: str, action: str) -> None:
@@ -103,7 +103,7 @@ def where(host: Host, binding: str, kind: str = "", ident: str = "") -> dict:
     if kind or ident:
         item = rec.get("item") or {}
         if item.get("kind") != kind or item.get("id") != ident:
-            raise Refused(404, "no such board session for that item")
+            raise Refused(404, "no such app session for that item")
     st = bs.resolve(host, rec)
     return {"live": st["live"], "session_id": st["session_id"] or None}
 

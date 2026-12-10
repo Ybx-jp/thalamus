@@ -1,4 +1,4 @@
-"""The `/api/board/*` routes, as a pure function of (method, path, query, body, host).
+"""The `/api/app/*` routes, as a pure function of (method, path, query, body, host).
 
 server.py's `do_GET` / `do_POST` call `handle` after the Origin gate; everything that
 needs tmux, the read view or the jobs source arrives in `Host`. A route that changes
@@ -11,31 +11,31 @@ import re
 from typing import Any
 from urllib.parse import parse_qs
 
-from thalamus_console import board_items as bi
-from thalamus_console import board_sessions as bs
-from thalamus_console.board_sessions import Host, Refused
+from thalamus_console import app_items as bi
+from thalamus_console import app_sessions as bs
+from thalamus_console.app_sessions import Host, Refused
 
 # (method, path pattern) of every route that acts on the world. `tool` is the session's own call.
 SIDE_EFFECTS = (
-    ("POST", "/api/board/session"), ("POST", "/api/board/session/<b>/say"),
-    ("POST", "/api/board/session/<b>/tool/<name>"), ("POST", "/api/board/items/<kind>/<id>/do"),
+    ("POST", "/api/app/session"), ("POST", "/api/app/session/<b>/say"),
+    ("POST", "/api/app/session/<b>/tool/<name>"), ("POST", "/api/app/items/<kind>/<id>/do"),
 )
 
 _B = r"(bs-[0-9a-f]{12})"
 _I = r"([a-z][a-z0-9-]{0,40})/([A-Za-z0-9_-]{1,64})"
 _ROUTES: list[tuple[str, re.Pattern, str]] = [
-    ("GET", re.compile(r"/api/board/session"), "find"),
-    ("POST", re.compile(r"/api/board/session"), "start"),
-    ("GET", re.compile(rf"/api/board/session/{_B}/feed"), "feed"),
-    ("GET", re.compile(rf"/api/board/session/{_B}/where"), "where"),
-    ("POST", re.compile(rf"/api/board/session/{_B}/say"), "say"),
-    ("POST", re.compile(rf"/api/board/session/{_B}/tool/(point|suggest|scratch|act)"), "tool"),
-    ("POST", re.compile(rf"/api/board/items/{_I}/do"), "do"),
+    ("GET", re.compile(r"/api/app/session"), "find"),
+    ("POST", re.compile(r"/api/app/session"), "start"),
+    ("GET", re.compile(rf"/api/app/session/{_B}/feed"), "feed"),
+    ("GET", re.compile(rf"/api/app/session/{_B}/where"), "where"),
+    ("POST", re.compile(rf"/api/app/session/{_B}/say"), "say"),
+    ("POST", re.compile(rf"/api/app/session/{_B}/tool/(point|suggest|scratch|act)"), "tool"),
+    ("POST", re.compile(rf"/api/app/items/{_I}/do"), "do"),
 ]
 
 
 def handles(path: str) -> bool:
-    return path.startswith("/api/board/")
+    return path.startswith("/api/app/")
 
 
 def _item(body: Any) -> tuple[str, str]:

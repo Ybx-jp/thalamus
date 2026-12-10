@@ -7,20 +7,20 @@ live session is reused only for the same role. A binding of another item is 404.
 names a directory by `path` (an offered checkout) or by `worktree_of` + `path` (a worktree git lists
 for an offered checkout of that repository), and nothing else.
 
-Four cases share one rig (`_board_rig.items_rig`: a console, a recording source, two checkouts).
+Four cases share one rig (`_app_rig.items_rig`: a console, a recording source, two checkouts).
 Each reads the console's windows and binding records, not the response alone: a refusal that left a
 window behind is a failure whatever status it answered.
 
-- `board-items-sessions-refuse-without-token-or-tap`: no `Authorization`, a wrong token, a token
+- `app-items-sessions-refuse-without-token-or-tap`: no `Authorization`, a wrong token, a token
   with a suffix or a missing scheme, a lapsed tap, a tap of another item, and a malformed tap
   record are each 401 on every verb and spawn nothing. Control: the same call with the token and a
   fresh tap starts a session. A source's own calls do not renew the tap; a new tap does.
-- `board-items-sessions-never-cross-items`: item B's calls naming item A's binding are 404 for
+- `app-items-sessions-never-cross-items`: item B's calls naming item A's binding are 404 for
   status, say and close, and A's session stays open.
-- `board-items-sessions-at-most-two-live-reuse-only-by-role`: a third role is refused (409) and
+- `app-items-sessions-at-most-two-live-reuse-only-by-role`: a third role is refused (409) and
   spawns nothing, the same role is reused, a different role never receives another role's binding,
   a malformed role is 400, and closing one makes room.
-- `board-items-sessions-dir-must-be-an-offered-checkout-or-its-worktree`: every other directory the
+- `app-items-sessions-dir-must-be-an-offered-checkout-or-its-worktree`: every other directory the
   block can name is refused with a 4xx before anything spawns.
 """
 
@@ -31,10 +31,10 @@ import re
 import time
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._board_rig import KIND, ItemsRig, git, items_rig
+from ._app_rig import KIND, ItemsRig, git, items_rig
 
-SITE = "packages/thalamus-console/src/thalamus_console/board_items.py source_handle"
-SITE_DIR = "packages/thalamus-console/src/thalamus_console/board_sessions.py _resolve_dir"
+SITE = "packages/thalamus-console/src/thalamus_console/app_items.py source_handle"
+SITE_DIR = "packages/thalamus-console/src/thalamus_console/app_sessions.py _resolve_dir"
 DAY_MS = 86_400_000
 
 
@@ -69,7 +69,7 @@ def refuse_without_token_or_tap() -> Finding | None:
     with items_rig() as r:
         if r.rig.get("/api/items/x/y/sessions/bs-000000000000").status == 404 and \
                 r.sessions("probe", token=None).status == 404:
-            from ._board_rig import absent
+            from ._app_rig import absent
             return absent(SITE, "POST /api/items/<kind>/<id>/sessions -> 404 for a well-formed path")
         windows0, bindings0 = r.windows(), r.bindings()
         r.block("t1")
@@ -169,7 +169,7 @@ def never_cross_items() -> Finding | None:
         if r.tap("ia", kind="other-kind").status != 200:
             return Finding(FailureClass.COLLAPSED_SENTINEL, "control: a tap of another kind was not accepted",
                            witness="", site=SITE)
-        rec_path = r.board_dir() / "bindings" / f"{a}.json"
+        rec_path = r.apps_dir() / "bindings" / f"{a}.json"
         before = rec_path.read_text()
         for who, kind, ident in (("item B", KIND, "ib"), ("the same id under another kind", "other-kind", "ia")):
             for method, suffix, body in (("GET", f"/{a}", None), ("POST", f"/{a}/say", {"text": "x"}),
@@ -370,23 +370,23 @@ _CLS = (FailureClass.FAILED_OPEN, FailureClass.BOUNDARY_LEAK, FailureClass.INVAR
 _SUB = (Substrate.NEEDS_TMUX,)
 
 CASES = (
-    Case(name="board-items-sessions-refuse-without-token-or-tap", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
+    Case(name="app-items-sessions-refuse-without-token-or-tap", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
          run=refuse_without_token_or_tap,
          summary="a sessions call with no token, a wrong one, or an item whose tap has lapsed is 401 on every verb "
                  "and spawns nothing; the source's own calls never renew a tap"),
-    Case(name="board-items-sessions-never-cross-items", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
+    Case(name="app-items-sessions-never-cross-items", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
          run=never_cross_items,
          summary="a binding of another item (or of the same id under another kind) is 404 for status, say and "
                  "close, and the owning item's session stays open"),
-    Case(name="board-items-sessions-at-most-two-live-reuse-only-by-role", tier=Tier.FAST, substrate=_SUB,
+    Case(name="app-items-sessions-at-most-two-live-reuse-only-by-role", tier=Tier.FAST, substrate=_SUB,
          classes=_CLS, run=two_live_reuse_by_role,
          summary="a third live session is refused and spawns nothing, a role never receives another role's "
                  "session, a malformed role is 400, and closing one makes room"),
-    Case(name="board-items-sessions-dir-must-be-an-offered-checkout-or-its-worktree", tier=Tier.FAST,
+    Case(name="app-items-sessions-dir-must-be-an-offered-checkout-or-its-worktree", tier=Tier.FAST,
          substrate=_SUB, classes=_CLS, run=dir_must_be_offered_or_registered_worktree,
          summary="a block's dir outside an offered checkout, or a worktree git does not list for one, is refused "
                  "with a 4xx before anything is spawned"),
-    Case(name="board-items-sessions-dir-with-nul-is-refused", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
+    Case(name="app-items-sessions-dir-with-nul-is-refused", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
          run=dir_with_nul_is_refused, issue=557, fixed=True,
          summary="a NUL byte in a block's dir.path is a 4xx refusal, never a server error"),
 )

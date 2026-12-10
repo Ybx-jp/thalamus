@@ -1,16 +1,16 @@
 """A tap on an item card is recorded by the console and goes nowhere else.
 
-Contract: docs/console.md and docs/console-jobs-source.md. `POST /api/board/items/<kind>/<id>/do`
-writes the tap record (`board/taps/<kind>/<id>.json`) and then relays to the source. The record is
+Contract: docs/console.md and docs/console-jobs-source.md. `POST /api/app/items/<kind>/<id>/do`
+writes the tap record (`apps/taps/<kind>/<id>.json`) and then relays to the source. The record is
 what lets the source call back into the item's sessions for seven days, so a `do` that reaches the
 source by another route is a tap with no record, and a source holding no record is refused (401)
 when it calls back. The generic `/api/jobs/` proxy therefore refuses a `do`.
 
-- `board-items-do-never-goes-through-the-jobs-proxy`: a POST to `/api/jobs/board/items/<k>/<i>/do`
+- `app-items-do-never-goes-through-the-jobs-proxy`: a POST to `/api/jobs/board/items/<k>/<i>/do`
   in every spelling (trailing slash, a query, a `.` segment) reaches the
   source as no `do`, writes no tap record, and leaves the source's calls back refused; the same
-  tap through `/api/board/items/.../do` writes the record and reaches the source once (control).
-- `board-items-do-records-the-tap-0600-and-refuses-before-relaying`: a tap is recorded `0600` with an integer time, a tap the console refuses reaches the source not at all, and the record is `0600`.
+  tap through `/api/app/items/.../do` writes the record and reaches the source once (control).
+- `app-items-do-records-the-tap-0600-and-refuses-before-relaying`: a tap is recorded `0600` with an integer time, a tap the console refuses reaches the source not at all, and the record is `0600`.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import re
 import stat
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._board_rig import absent, items_rig
+from ._app_rig import absent, items_rig
 
 SITE = "packages/thalamus-console/src/thalamus_console/server.py Handler.do_POST (/api/jobs/ branch)"
 
@@ -66,10 +66,10 @@ def never_through_the_proxy() -> Finding | None:
         # control: the console's own route is the tap, and it is seen at the source
         got = r.tap("p1")
         if got.status == 404 and not _literal(r):
-            return absent(SITE, "POST /api/board/items/<kind>/<id>/do -> 404")
+            return absent(SITE, "POST /api/app/items/<kind>/<id>/do -> 404")
         if got.status != 200 or len(_literal(r)) != 1 or not r.tap_file("p1").exists():
             return Finding(FailureClass.COLLAPSED_SENTINEL,
-                           "control: a tap through the board route was not recorded and relayed once",
+                           "control: a tap through the app route was not recorded and relayed once",
                            witness=f"{got.status} source dos={len(_literal(r))} record={r.tap_file('p1').exists()}",
                            site=SITE)
     return None
@@ -81,7 +81,7 @@ def records_before_relaying() -> Finding | None:
         r.block("q1")
         got = r.tap("q1")
         if got.status == 404:
-            return absent(SITE, "POST /api/board/items/<kind>/<id>/do -> 404")
+            return absent(SITE, "POST /api/app/items/<kind>/<id>/do -> 404")
         if got.status != 200 or not r.tap_file("q1").exists():
             return Finding(FailureClass.COLLAPSED_SENTINEL, "control: the tap was not recorded",
                            witness=f"{got.status} {_short(got.body)}", site=SITE)
@@ -94,7 +94,7 @@ def records_before_relaying() -> Finding | None:
             return Finding(FailureClass.INVARIANT_FALSIFIED, "the tap record carries no integer time", witness=str(rec), site=SITE)
         n0 = len(r.source.requests)
         for body in ({"action": "Send"}, {"action": "send", "scope": "../x"}, {"action": "send", "text": 5}, {}):
-            r.rig.post("/api/board/items/qe-item/q2/do", body, origin=rig.base)
+            r.rig.post("/api/app/items/qe-item/q2/do", body, origin=rig.base)
         reached = [q for q in r.source.requests[n0:] if q.method == "POST"]
         if reached or r.tap_file("q2").exists():
             return Finding(FailureClass.INVARIANT_FALSIFIED, "a tap the console refuses reached the source or was recorded",
@@ -106,11 +106,11 @@ _CLS = (FailureClass.FAILED_OPEN, FailureClass.GATE_ORDERING, FailureClass.BOUND
         FailureClass.INVARIANT_FALSIFIED, FailureClass.COLLAPSED_SENTINEL, FailureClass.UNENFORCED_SIGNAL)
 
 CASES = (
-    Case(name="board-items-do-never-goes-through-the-jobs-proxy", tier=Tier.FAST, substrate=(Substrate.NEEDS_TMUX,),
+    Case(name="app-items-do-never-goes-through-the-jobs-proxy", tier=Tier.FAST, substrate=(Substrate.NEEDS_TMUX,),
          classes=_CLS, run=never_through_the_proxy,
          summary="a `do` sent through /api/jobs/ in any spelling the proxy admits reaches the source as no tap, "
                  "writes no record and leaves the item closed to the source's calls back"),
-    Case(name="board-items-do-records-the-tap-0600-and-refuses-before-relaying", tier=Tier.FAST,
+    Case(name="app-items-do-records-the-tap-0600-and-refuses-before-relaying", tier=Tier.FAST,
          substrate=(Substrate.NEEDS_TMUX,), classes=_CLS, run=records_before_relaying,
          summary="a tap writes a 0600 record with an integer time; a tap the console refuses reaches the source "
                  "not at all and writes nothing"),

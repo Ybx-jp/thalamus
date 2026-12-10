@@ -2528,7 +2528,7 @@ def _no_real_tailscale(monkeypatch):
     (f"evil{TAILNET}", False),
     (f"{PROXY}.evil.example", False),
     # No DNS answer can put another site at an IP literal or a loopback name, so these
-    # are always answered: an SSH tunnel, a board session handed the bound socket, a
+    # are always answered: an SSH tunnel, an app session handed the bound socket, a
     # proxy that rewrites Host to the upstream.
     ("127.0.0.1:8378", True),
     ("[::1]:8378", True),
@@ -2648,7 +2648,7 @@ def test_a_rebound_write_is_refused_although_origin_matches_host(tmp_path):
 
 
 def test_a_local_client_on_the_bound_socket_is_never_locked_out(tmp_path):
-    """curl, a board session's tools: addressed to 127.0.0.1, which no rebind reaches."""
+    """curl, an app session's tools: addressed to 127.0.0.1, which no rebind reaches."""
     cfg = Config(session="t", project_root=_repo(tmp_path))
     with _serving(cfg, windows=WINDOW_FIELDS) as post:
         read, _ = post.get_status("/api/panes")

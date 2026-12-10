@@ -185,16 +185,16 @@ cloner meets and had no end-to-end check. Those cases descend from no record. Th
 green, they were driven red against poisoned fixtures before being trusted, and their
 docstrings say which mutation to repeat.
 
-## The board's item cards and the sessions API
+## App sessions: item cards and the sessions API
 
-`cases/board_surface.py`, `board_items_taps.py`, `board_items_sessions.py`,
-`console_browser_app_token.py` and `console_browser_board_session_grant.py` are the oracle
+`cases/app_surface.py`, `app_items_taps.py`, `app_items_sessions.py`,
+`console_browser_app_token.py` and `console_browser_app_session_grant.py` are the oracle
 for the console's side of the design in which a jobs source's app taps item cards and, after the
 operator's tap, the source drives that item's sessions through `/api/items/<kind>/<id>/sessions`. The
 workflow a source runs on top of that (dispatch, measurement, merge, pushes) is not the console's
 and has no case here.
 
-`cases/_board_rig.py` is the fixture: a console, a recording source on a loopback port that
+`cases/_app_rig.py` is the fixture: a console, a recording source on a loopback port that
 serves item blocks and answers a tap, two checkouts whose origins name `qe-rig/alpha` and
 `qe-rig/beta` (the console names a checkout by that URL; nothing is fetched), and a stand-in
 agent. A case reads the console's windows, its binding and tap records and the source's own

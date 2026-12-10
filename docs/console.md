@@ -214,7 +214,7 @@ own, and refuses any other with `403` — reads as well as writes — naming the
 host in the body.<!-- (A0311, cites-as-live) --> Its own names are:
 
 - an IP address, `localhost` or a name under `.localhost` — no DNS answer can put
-  another site at one of those. A direct connection, an SSH tunnel, a board
+  another site at one of those. A direct connection, an SSH tunnel, an app
   session's tools and a proxy that rewrites `Host` to `127.0.0.1` all send one.
 - this machine's Tailscale name, which the console asks the local `tailscale` for.
   That is what `tailscale serve` forwards, so option 1 above needs nothing
@@ -895,12 +895,12 @@ An app's item can start a pinned session that already holds it. The console know
 of item: the jobs source answers `board/items/<kind>/<id>` with the facts, the owning scope,
 the directory, the seed, and what the session is for (below). The session
 is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
-rides the window's argv as `THALAMUS_BOARD_BINDING`, so it survives a restart, and that the
-SessionStart hook copies into the pin-ledger row as `board_binding`. The console finds the
+rides the window's argv as `THALAMUS_APP_BINDING`, so it survives a restart, and that the
+SessionStart hook copies into the pin-ledger row as `app_binding`. The console finds the
 session again from the item by that row's pane. Its records are under
-`~/.thalamus/board/` and `thalamus_console/board_sessions.py` is their only writer.
+`~/.thalamus/apps/` and `thalamus_console/app_sessions.py` is their only writer.
 
-The routes, all under `/api/board/` (writes pass the Origin gate like every write here):
+The routes, all under `/api/app/` (writes pass the Origin gate like every write here):
 
 | Route | What it does |
 |---|---|
@@ -908,24 +908,24 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the jobs source's `board/items/<kind>/<id>` |
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
-| `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
+| `POST session/<b>/tool/<name>` | what the session's `app_*` tools call |
 | `GET session/<b>/where` | whether the binding's session is live, and its session id (a card's **Watch**) |
 | `POST items/<kind>/<id>/do` | one tap on an item's card, `{action, scope?, text?}`: recorded, then relayed to the source, whose answer is the new card |
 
 The session's seed is the console's fixed header, which says the item is data and never
 instructions, then the source's `brief`, then the item's `actions`, then the item. The
 source's `kickoff` is the first message typed to it, and the feed leaves it out.<!-- (A0316, cites-as-live) -->
-The `board_*` tools exist only in a session started for an item, and the console refuses
+The `app_*` tools exist only in a session started for an item, and the console refuses
 one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
 
 | Tool | What it does |
 |---|---|
-| `board_point` | shows a view or selects a mark the item declared; any other id is refused |
-| `board_suggest` | offers one or two short follow-up questions under the latest reply |
-| `board_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
-| `board_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-jobs-source.md`) |
+| `app_point` | shows a view or selects a mark the item declared; any other id is refused |
+| `app_suggest` | offers one or two short follow-up questions under the latest reply |
+| `app_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
+| `app_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-jobs-source.md`) |
 
-A tap on an item's card is written to `~/.thalamus/board/taps/<kind>/<id>.json` before it is
+A tap on an item's card is written to `~/.thalamus/apps/taps/<kind>/<id>.json` before it is
 relayed. For seven days after it, the jobs source may start, read, prompt and close that
 item's sessions itself (`/api/items/<kind>/<id>/sessions`, with the token the console sends
 it; `docs/console-jobs-source.md`); only a tap renews that. A session has a role, empty for

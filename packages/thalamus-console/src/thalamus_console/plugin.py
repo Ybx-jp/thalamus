@@ -359,9 +359,8 @@ def register_commands(subparsers, commands) -> None:
     )
     console_parser.add_argument(
         "--jobs-source", default="", metavar="URL",
-        help="Base URL of the program that runs your scheduled jobs; the jobs, board "
-             "and app-widget screens read it through /api/jobs/ (default: none — no "
-             "such screens)"
+        help="Base URL of the program that runs your scheduled jobs; its apps are "
+             "read through /api/jobs/ (default: none — no apps)"
     )
     console_parser.add_argument(
         "--jobs-token-file", type=Path, default=None, metavar="PATH",

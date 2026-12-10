@@ -18,7 +18,7 @@ any one function:
    `Origin: null` that a sandboxed app frame sends (an app runs in
    exactly that frame; whatever it can POST, it must not be able to POST *here*).
 3. *Only an app's list, files and API go through.* Every other path the source has (and
-   the item routes the console reaches by its own `/api/board/` calls) answers 404 with the
+   the item routes the console reaches by its own `/api/app/` calls) answers 404 with the
    console's own sandbox headers and the source's request log does not grow; a POST to a
    files or list path is refused the same way.
 4. *Failures are failures.* No source configured is 404, on read and write alike; a source

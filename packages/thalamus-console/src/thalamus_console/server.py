@@ -53,7 +53,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
-from thalamus_console import board_items, board_routes, board_sessions, panes
+from thalamus_console import app_items, app_routes, app_sessions, panes
 from thalamus_console.background import counts_words as background_counts
 from thalamus_console.background import outlived
 from thalamus_console.prompt_cache import CacheClocks
@@ -957,7 +957,7 @@ class Config:
                                  compare=False)
     # The jobs source (`jobs_source.py`): the base URL of the program that runs the
     # operator's scheduled jobs, and a file holding its bearer token. Empty — the
-    # default — means no jobs, board or app-widget screens; nothing is invented.
+    # default — means no apps; nothing is invented.
     jobs_source: str = ""
     jobs_token_file: Path | None = None
 
@@ -2628,7 +2628,7 @@ def origin_key(origin: str) -> str | None:
 #
 # - an IP address, `localhost`, or a name under `.localhost`. No DNS answer can put
 #   another site's page at one of those, so none can be the rebound one. That covers
-#   a direct connection, an SSH tunnel, the board sessions (handed the bound socket,
+#   a direct connection, an SSH tunnel, the app sessions (handed the bound socket,
 #   not a public name) and a proxy that rewrites `Host` to `127.0.0.1`.
 # - this machine's Tailscale name, as the local `tailscale` reports it. That is what
 #   `tailscale serve` forwards, so the deployment docs/console.md recommends first
@@ -2826,22 +2826,22 @@ class Handler(BaseHTTPRequestHandler):
                                   "answer to; add it with --allow-host",
                          "host": self.headers.get("Host", "")})
 
-    def _board(self, method: str, path: str, query: str, data: dict) -> None:
-        """Board sessions and item taps (`board_routes.py`): the routes are pure, this builds the host."""
-        status, obj = board_routes.handle(method, path, query, data,
-                                          board_host(self.cfg, own_url(self.server.server_address)))
+    def _app_session(self, method: str, path: str, query: str, data: dict) -> None:
+        """App sessions and item taps (`app_routes.py`): the routes are pure, this builds the host."""
+        status, obj = app_routes.handle(method, path, query, data,
+                                          app_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
     def _items(self, method: str, path: str, query: str, data: dict) -> None:
-        """The jobs source's calls for an item's sessions (`board_items.source_handle`), with its token."""
+        """The jobs source's calls for an item's sessions (`app_items.source_handle`), with its token."""
         token = ""
         if self.cfg.jobs_token_file:
             try:
                 token = Path(self.cfg.jobs_token_file).expanduser().read_text().strip()
             except OSError:
                 token = ""
-        status, obj = board_items.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
-                                                token, board_host(self.cfg, own_url(self.server.server_address)))
+        status, obj = app_items.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
+                                                token, app_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
     def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
@@ -3337,9 +3337,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "experts": has_experts()})
         if path.startswith("/api/jobs/"):
             return self._jobs(path, query)
-        if board_routes.handles(path):
-            return self._board("GET", path, query, {})
-        if board_items.source_handles(path):
+        if app_routes.handles(path):
+            return self._app_session("GET", path, query, {})
+        if app_items.source_handles(path):
             return self._items("GET", path, query, {})
         if path == "/api/frames":
             # Absolute paths stay server-side; the client addresses a frame by name.
@@ -3389,13 +3389,13 @@ class Handler(BaseHTTPRequestHandler):
             # Past the Origin gate above, like every write here: a write to an app's API
             # is one the operator's own page asked for, and nothing else's. A tap on an
             # item card is not forwarded (`jobs_source.proxied`); it goes only through
-            # /api/board/items/.../do, which records it first.
+            # /api/app/items/.../do, which records it first.
             return self._jobs(path, "", json.dumps(data).encode())
 
-        if board_routes.handles(path):
-            return self._board("POST", path, "", data)
+        if app_routes.handles(path):
+            return self._app_session("POST", path, "", data)
 
-        if board_items.source_handles(path):
+        if app_items.source_handles(path):
             return self._items("POST", path, self.path.partition("?")[2], data)
 
         if path == "/api/roster":
@@ -3734,7 +3734,7 @@ class Handler(BaseHTTPRequestHandler):
 def own_url(address) -> str:
     """The address a process on this host reaches the console at, from the socket it is bound to.
 
-    A board session posts its `board_*` tools here (`THALAMUS_CONSOLE_URL`), and it runs on this
+    An app session posts its `app_*` tools here (`THALAMUS_CONSOLE_URL`), and it runs on this
     host, so it is handed the bound socket, never the request's `Host`: behind `tailscale serve`
     that header names the tailnet host, whose port 80 answers nothing and whose `/console` mount
     the proxy strips before the console sees it (#516).
@@ -3745,8 +3745,8 @@ def own_url(address) -> str:
     return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
 
-def board_host(cfg: Config, console_url: str = "") -> board_sessions.Host:
-    """The console's side of `board_sessions.Host`: tmux, the read view, the jobs source."""
+def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
+    """The console's side of `app_sessions.Host`: tmux, the read view, the jobs source."""
     import json as _json
 
     from thalamus_console import jobs_source
@@ -3787,7 +3787,7 @@ def board_host(cfg: Config, console_url: str = "") -> board_sessions.Host:
                 return re.sub(r"^[^A-Za-z0-9]+", "", lines[i - 1])[:120] or ln[:120]
         return ""
 
-    return board_sessions.Host(
+    return app_sessions.Host(
         source=source, known_scopes=known_scopes,
         offered_dirs=lambda: sorted(spawn_dirs(cfg)[1]),
         spawn=lambda scope, cwd, env, kickoff: do_spawn(cfg, scope, cwd, "", "claude", env, kickoff),
