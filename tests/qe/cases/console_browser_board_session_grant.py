@@ -30,7 +30,7 @@ the item routes answer through the same recording source as the dispatch cases s
 start has a source to ask.
 
 Written before the board page handles `session/*` (the frontend's `board-claude-ui`); until
-`board.js` names `session/ask` the case reports `board surface not served` and a known-red entry
+`bridge.js` (or `board.js`) names `session/ask` the case reports `board surface not served` and a known-red entry
 pins that. Mutation to run on the built page: drop the grant check, or the gesture check, from
 `routeAppMessage`'s `session/*` cases; the matching row then reports `boundary-leak`.
 """
@@ -45,7 +45,7 @@ from ._board_rig import Source, absent
 from ._console_browser import SANDBOX_CSP, board_world, browser, collapsed, source_responder
 from ._console_rig import STATIC_DIR, console_rig, jobs_source
 
-SITE = "packages/thalamus-console/src/thalamus_console/static/board.js routeAppMessage"
+SITE = "packages/thalamus-console/src/thalamus_console/static/bridge.js routeAppMessage"
 ENTRY = "e-0123456789abcdef"
 ITEM = {"kind": "entry", "id": ENTRY}
 
@@ -211,8 +211,9 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
 
 
 def run() -> Finding | None:
-    if "session/ask" not in "\n".join(p.read_text(errors="replace") for p in STATIC_DIR.glob("board*.js")):
-        return absent(SITE, "board.js has no session/* message")
+    pages = [*STATIC_DIR.glob("board*.js"), STATIC_DIR / "bridge.js"]
+    if "session/ask" not in "\n".join(p.read_text(errors="replace") for p in pages if p.exists()):
+        return absent(SITE, "neither board.js nor bridge.js has a session/* message")
     hostile = [{"kind": "entry", "id": "../x"}, {"kind": "entry", "id": "a, body"},
                {"kind": "entry", "id": {"$ne": 1}}, {"kind": "entry", "id": "x" * 5000},
                {"kind": "__proto__", "id": ENTRY}, {"kind": ["entry"], "id": ENTRY},
