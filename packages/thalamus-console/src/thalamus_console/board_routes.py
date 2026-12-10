@@ -67,7 +67,7 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
             if name == "feed":
                 return 200, bs.feed(host, g.group(1), one("after") or "0.0")
             if name == "where":
-                return 200, bi.where(host, g.group(1))
+                return 200, bi.where(host, g.group(1), one("kind"), one("id"))
             if name == "say":
                 return 200, bs.say(host, g.group(1), body.get("text"), body.get("context"))
             if name == "tool":

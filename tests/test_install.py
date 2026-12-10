@@ -194,13 +194,13 @@ class TestCursorWiring:
         """
         block = install.build_cursor_hook_block()
         taps_on = {
-            event: {e["command"].rsplit("/", 1)[1] for e in entries
-                    if "tap" in e["command"]}
+            event: {name for e in entries
+                    if "tap" in (name := e["command"].rsplit("/", 1)[1])}
             for event, entries in block.items()
         }
         assert taps_on["afterMCPExecution"] == {"mcp-tap.sh"}
         assert taps_on["afterShellExecution"] == {"gremlin-tap.sh"}
-        assert "tap" not in str(block["postToolUse"])
+        assert not any("tap" in e["command"].rsplit("/", 1)[1] for e in block["postToolUse"])
 
     def test_every_guard_declares_the_fail_closed_posture(self):
         """The guards now answer every input they can be given — empty, malformed, no

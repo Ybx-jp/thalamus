@@ -1,0 +1,43 @@
+---
+id: A0327-an-app-asks-a-session-only-from-a-tap-read-on-arrival
+kind: claim
+stated: 2026-12-09T18:49:53-08:00
+author: cl-master
+grade: argued
+supersedes: A0324-an-app-starts-a-session-only-from-a-tap-and-with-a-sessions-grant-on-either-host
+verbatim_sha: 7dc996db35235423b0761ac7e99d558b6cde3b32dc5d0709a03d2e122e066124
+---
+
+## Assertion
+
+A page hosting an app full screen sends the app's question to a session, and starts the session for it, only when the app holds a sessions grant for that kind of item and a person has just tapped in the page or a frame inside it; a message an app's script sends on its own reaches no session.
+
+## Scope
+
+metric: whether a session/ask message from an app frame reaches the console's start and say routes
+cohort: every app's full-screen frame on board.html and its full-page frame on app.html
+condition: the tap is read from navigator.userActivation, which a click or key in a descendant frame sets on this page; the console and the jobs source check the grant again on their side
+
+## Grounds
+
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "userJustActed" =sha256:beea282d498fbfb47a712dfa1a4a87b342486bb73fc1129d43944ccb47ada94a
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionGranted" =sha256:7db76db42466e4c4e059e54f6c107297a365449ca51e95cf3fb052c4f69cdd27
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "hostMessage" =sha256:d74f8f1aa44512b42dc24076c8af94c4b3b243113bc5dd3130f2fab46305e1ba
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:032ae07f3bebeaf65bea7c60d9ed23bb0ac529e88188790e993329bcc4b0a90f
+- entry: A0326-app-taps-go-only-from-a-tap · distinguishes
+
+## Warrant
+
+hostMessage reads userJustActed as its first statement, before routing the message or awaiting anything, and passes that mark to sessionMessage for every session act; sessionMessage returns with an error state, posting nothing to the console, when sessionGranted finds no sessions grant naming the item's kind for the sending app in the source's app list, and for session/ask when the mark is false; only past both does it call the console's board/session and say routes. userJustActed is true only while navigator.userActivation.isActive.
+
+## Backing
+
+none
+
+<!-- APPEND BELOW THIS LINE ONLY -->
+
+## Verdicts
+
+## References
+- docs/console.md · standing · cites-as-live
+- docs/console-jobs-source.md · standing · cites-as-live

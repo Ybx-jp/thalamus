@@ -19,6 +19,12 @@
 // - `app/link {url}`: an https link, opened in a new tab.
 // - `session/watch|unwatch|console|ask {item, ...}` (a full frame only): a Claude session
 //   for one of the app's items, under the app's `sessions` grant.
+// - `app/tap {id, item, action, scope?, text?}`, `session/start {id, item, scope?, open?}` and
+//   `session/open {id, item, binding}` (a full frame only, under the same grant): a tap on an
+//   item's card, a session started for an item, and the console's window for one. Each goes
+//   only while this page carries a tap's activation when the message arrives (`userJustActed`),
+//   and is answered `app/answer` like a call.
+// - `app/scopes {id}` (a full frame only): the scopes a session may be started in.
 // - `app/ready`, `app/write`, `app/open`, `app/close`, `app/resize`, `app/run`: the board's
 //   widget messages, handled by the page that hosts the frame (`hostMessage`'s hooks).
 "use strict";
@@ -200,6 +206,25 @@ function routeAppMessage(registry, source, data) {
     // A board item's session (the board-and-Claude contract, 4.2). Only the full page may
     // talk about one, never a tile; the item is checked for shape here and the app's grant
     // for its kind by the caller, and the console's source checks both again.
+    case "app/tap": {
+      if (!fullPage(entry) || id === null) return null;
+      const tap = tapRequest(data);
+      return tap ? Object.assign({ entry, act: "tap", id }, tap) : { entry, act: "refused", id };
+    }
+    case "app/scopes": return fullPage(entry) && id !== null ? { entry, act: "scopes", id } : null;
+    case "session/start": {
+      if (!fullPage(entry) || id === null) return null;
+      const item = sessionItem(data.item);
+      const scope = data.scope == null ? null : data.scope;
+      if (!item || (scope !== null && !(typeof scope === "string" && SCOPE.test(scope)))) return { entry, act: "refused", id };
+      return { entry, act: "session-start", id, item, scope, open: data.open === true };
+    }
+    case "session/open": {
+      if (!fullPage(entry) || id === null) return null;
+      const item = sessionItem(data.item);
+      const ok = item && typeof data.binding === "string" && BINDING.test(data.binding);
+      return ok ? { entry, act: "session-open", id, item, binding: data.binding } : { entry, act: "refused", id };
+    }
     case "session/watch":
     case "session/unwatch":
     case "session/console":
@@ -223,12 +248,33 @@ function routeAppMessage(registry, source, data) {
 const SESSION_KIND = /^[a-z][a-z0-9-]{0,40}$/;
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ASK_MAX_CHARS = 2000;
+// The console's own shapes for a tap's action, a scope and a session binding
+// (board_items.DO_ACTION, board_sessions.BINDING); the console checks them again.
+const TAP_ACTION = /^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$/;
+const SCOPE = /^[a-z][a-z0-9-]{0,40}$/;
+const BINDING = /^bs-[0-9a-f]{12}$/;
 const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
 /** {kind, id} when both have a board item's shape, else null. */
 function sessionItem(v) {
   if (!v || typeof v !== "object" || typeof v.kind !== "string" || typeof v.id !== "string") return null;
   return SESSION_KIND.test(v.kind) && SESSION_ID.test(v.id) ? { kind: v.kind, id: v.id } : null;
+}
+
+/** An `app/tap` as {item, body}, or null when any part is outside its shape. */
+function tapRequest(data) {
+  const item = sessionItem(data.item);
+  if (!item || typeof data.action !== "string" || !TAP_ACTION.test(data.action)) return null;
+  const body = { action: data.action };
+  if (data.scope != null) {
+    if (typeof data.scope !== "string" || !SCOPE.test(data.scope)) return null;
+    body.scope = data.scope;
+  }
+  if (data.text != null) {
+    if (typeof data.text !== "string" || data.text.length > ASK_MAX_CHARS) return null;
+    body.text = data.text;
+  }
+  return { item, body };
 }
 
 /** What he was looking at when he asked: declared ids only, never a selector or a value. */
@@ -308,12 +354,81 @@ async function appCall(win, r) {
   }
 }
 
+/** An `app/answer`: `data` when ok (status 2xx), else `error`. */
+function answer(win, id, status, data, error) {
+  const ok = status >= 200 && status < 300;
+  post(win, ok ? { thalamus: "app/answer", id, ok, status, data }
+               : { thalamus: "app/answer", id, ok, status, error: error || ("HTTP " + status) });
+}
+
+async function appScopes(win, r) {
+  try {
+    const o = await hostApi("spawn-options");
+    answer(win, r.id, 200, { scopes: Array.isArray(o.scopes) ? o.scopes.map(String) : [] });
+  } catch (e) {
+    answer(win, r.id, e.status || 0, null, e.message || String(e));
+  }
+}
+
+const OPEN_WAIT_MS = 10000;
+
+/**
+ * Where `binding`'s session is: its id once the console knows it, waiting up to `waitMs`. The
+ * console answers only when the binding was started for `item`.
+ */
+async function sessionWhere(binding, item, waitMs) {
+  const until = Date.now() + waitMs;
+  const q = "?kind=" + encodeURIComponent(item.kind) + "&id=" + encodeURIComponent(item.id);
+  for (;;) {
+    const st = await hostApi("board/session/" + encodeURIComponent(binding) + "/where" + q);
+    if (st && typeof st.session_id === "string" && st.session_id) return st.session_id;
+    if (Date.now() >= until) return null;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+}
+
+/**
+ * A tap on an item's card, a session started for an item, or the console's window for one.
+ * Each changes something outside the frame, so each goes only from a tap (`acted`, read when
+ * the message arrived) and only under the app's `sessions` grant for the item's kind. A tap
+ * goes through the console's /do, which records it before relaying it to the source.
+ */
+async function itemMessage(win, r, acted) {
+  if (!acted) return answer(win, r.id, 403, null, "Not sent: this goes only when you tap.");
+  if (!sessionGranted(await ensureAppList(), r.entry.app, r.item.kind)) {
+    return answer(win, r.id, 403, null, "This page has no sessions grant for " + r.item.kind + ".");
+  }
+  const at = encodeURIComponent(r.item.kind) + "/" + encodeURIComponent(r.item.id);
+  try {
+    if (r.act === "tap") return answer(win, r.id, 200, await hostPost("board/items/" + at + "/do", r.body));
+    if (r.act === "session-start") {
+      const body = { item: r.item, via: "app:" + r.entry.app };
+      if (r.scope) body.scope = r.scope;
+      const st = await hostPost("board/session", body);
+      answer(win, r.id, 200, { binding: st.binding || null, state: st.state || null });
+      if (r.open && st.binding) {
+        const sid = await sessionWhere(st.binding, r.item, OPEN_WAIT_MS);
+        location.href = sid ? consoleLink(sid) : "./";
+      }
+      return;
+    }
+    const sid = await sessionWhere(r.binding, r.item, 0);
+    if (!sid) return answer(win, r.id, 409, null, "That session is not running.");
+    answer(win, r.id, 200, { session_id: sid });
+    location.href = consoleLink(sid);
+  } catch (e) {
+    answer(win, r.id, e.status || 0, null, e.message || String(e));
+  }
+}
+
 /**
  * The one message listener's body, for a page that hosts frames. The host's own acts (a call,
  * a link, a session) are handled here; the rest go to `hooks[act](win, r)` when the page
  * offers one, and are dropped when it does not.
  */
 async function hostMessage(ev, hooks) {
+  // Read before anything is awaited: the mark a tap leaves lasts a few seconds.
+  const acted = userJustActed(navigator);
   const r = routeAppMessage(apps, ev.source, ev.data);
   if (!r) return;
   const win = ev.source;
@@ -322,8 +437,11 @@ async function hostMessage(ev, hooks) {
     return post(win, { thalamus: "app/answer", id: r.id, ok: false, status: 400,
                        error: "The call is out of shape: GET or POST, a path of whole segments, a JSON object body of at most 64 KB." });
   }
+  if (r.act === "refused") return answer(win, r.id, 400, null, "The message is out of shape.");
+  if (r.act === "scopes") return appScopes(win, r);
+  if (r.act === "tap" || r.act === "session-start" || r.act === "session-open") return itemMessage(win, r, acted);
   if (r.act === "link") { window.open(r.url, "_blank", "noopener,noreferrer"); return; }
-  if (r.act.startsWith("session-")) return sessionMessage(win, r);
+  if (r.act.startsWith("session-")) return sessionMessage(win, r, acted);
   const fn = hooks && hooks[r.act];
   if (fn) return fn(win, r);
 }
@@ -374,10 +492,8 @@ function stateMsg(w) {
 
 function tellWatchers(w, msg) { for (const win of w.wins) post(win, msg); }
 
-async function sessionMessage(win, r) {
+async function sessionMessage(win, r, acted) {
   const app = r.entry.app;
-  // Read before anything is awaited: the mark a tap leaves lasts a few seconds.
-  const acted = userJustActed(navigator);
   const list = await ensureAppList();
   if (!sessionGranted(list, app, r.item.kind)) {
     if (r.act !== "session-unwatch") {
@@ -399,7 +515,8 @@ async function sessionMessage(win, r) {
     return;
   }
   if (r.act === "session-console") {
-    if (w.find && w.find.live && w.find.session_id) location.href = consoleLink(w.find.session_id);
+    // Leaving the app for the console goes from a tap, as session/open does.
+    if (acted && w.find && w.find.live && w.find.session_id) location.href = consoleLink(w.find.session_id);
     return;
   }
   // session-ask: only from a tap, never from a frame's script alone (userJustActed).

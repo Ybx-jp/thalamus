@@ -43,6 +43,13 @@ none
 - 2026-12-09T17:45:24-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b8f6846cdcb8dbf4c4a0e9f71baf16b05acf9c501effe8250b5be5e9cb47e15b
   note: The only change is the app/call case answering an out-of-shape call (call-refused); the app is still taken from the registry entry of the sending window. The assertion is unaffected.
+- 2026-12-09T18:47:00-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b8f6846cdcb8dbf4c4a0e9f71baf16b05acf9c501effe8250b5be5e9cb47e15b
+  artifact: sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  note: propagated from a moved ground
+- 2026-12-09T18:47:09-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  note: routeAppMessage gains the app/tap, app/scopes, session/start and session/open cases, each returning null unless fullPage(entry) holds and the message has an id; no existing case changed. The entry is still found by registry.get(source) before any case.
 
 ## References
 - docs/console.md · standing · cites-as-live

@@ -37,5 +37,8 @@ none
 
 ## Verdicts
 
+- 2026-12-09T18:50:23-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0327-an-app-asks-a-session-only-from-a-tap-read-on-arrival · supersedes
+  note: The tap mark is now read in hostMessage, which passes it to sessionMessage, so the check that keeps an app's own script from reaching a session no longer lies inside any ground this entry pins, and the Warrant's 'sessionMessage reads userJustActed' no longer describes the code. The successor adds hostMessage to the grounds and restates the Warrant; Assertion, Scope and Backing are unchanged.
+
 ## References
-- docs/console.md · standing · cites-as-live

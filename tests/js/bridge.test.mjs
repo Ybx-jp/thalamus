@@ -17,7 +17,7 @@ const apppage = read("apppage.js");
 const appjs = read("app.js");
 
 const BRIDGE = ["routeAppMessage", "fullPage", "callRequest", "callGate", "newCallState", "httpsUrl",
-  "sessionItem", "sessionContext"];
+  "sessionItem", "sessionContext", "tapRequest"];
 const PAGE = ["parseAppHash", "appHash"];
 const F = evaluate([extractRegion("const APP_ID", "\n\nconst apps", bridge),
   extractRegion("const SESSION_KIND", "\n\n/**", bridge),
@@ -120,6 +120,51 @@ suite("app.js — the header's app links");
   check("no title prints the id", links[2].title === "untitled");
   check("each opens the full page", links[0].href === "app.html#notes");
   check("no list is no links", F.navApps(null).length === 0 && F.navApps({}).length === 0);
+}
+
+suite("bridge — taps, sessions and scopes: a full page, from a tap, under the grant");
+{
+  const item = { kind: "kind-a", id: "i_1" };
+  const tap = (win, extra) => route(win, Object.assign({ thalamus: "app/tap", id: "t1", item, action: "approve" }, extra));
+  const t = tap(pageWin, { scope: "main", text: "yes" });
+  check("a tap routes with its item and the body the console's /do takes", t.act === "tap" && t.item.kind === "kind-a"
+    && JSON.stringify(t.body) === JSON.stringify({ action: "approve", scope: "main", text: "yes" }));
+  check("a tap's app is the registered window's", tap(pageWin, { app: "other" }).entry.app === "notes");
+  check("the board's full-screen frame may tap too", tap(fullWin).act === "tap");
+  check("a tile may not tap, start, open or ask for scopes", tap(tileWin) === null
+    && route(tileWin, { thalamus: "session/start", id: "s", item }) === null
+    && route(tileWin, { thalamus: "session/open", id: "s", item, binding: "bs-0123456789ab" }) === null
+    && route(tileWin, { thalamus: "app/scopes", id: "s" }) === null);
+  check("none goes without an id to answer by", tap(pageWin, { id: undefined }) === null
+    && route(pageWin, { thalamus: "app/scopes" }) === null && route(pageWin, { thalamus: "session/start", item }) === null);
+  const refused = (r) => r !== null && r.act === "refused";
+  check("a tap out of shape is answered, never routed", [
+    { action: "Approve" }, { action: "a/b" }, { action: "x".repeat(32) }, { item: { kind: "../k", id: "1" } },
+    { item: { kind: "k", id: "a/b" } }, { scope: "../main" }, { scope: 3 }, { text: "x".repeat(2001) }, { text: 4 },
+  ].every((e) => refused(tap(pageWin, e))));
+  check("an action may carry a reply's index", tap(pageWin, { action: "pick:12" }).act === "tap");
+  const start = route(pageWin, { thalamus: "session/start", id: "s1", item, scope: "qe", open: true });
+  check("a start routes with its scope and whether to open it", start.act === "session-start" && start.scope === "qe" && start.open);
+  check("a start without a scope takes the item's owner", route(pageWin, { thalamus: "session/start", id: "s1", item }).scope === null);
+  check("a start with a scope or item out of shape is answered",
+    refused(route(pageWin, { thalamus: "session/start", id: "s1", item, scope: "Q E" }))
+    && refused(route(pageWin, { thalamus: "session/start", id: "s1", item: { kind: "k" } })));
+  const open = (b) => route(pageWin, { thalamus: "session/open", id: "o1", item, binding: b });
+  check("an open takes a binding of the console's shape only", open("bs-0123456789ab").act === "session-open"
+    && ["bs-0123", "bs-0123456789AB", "../bs-0123456789ab", 5].every((b) => refused(open(b))));
+  check("scopes routes from a full page", route(pageWin, { thalamus: "app/scopes", id: 2 }).act === "scopes");
+  const body = (name) => extractFunction(name, bridge);
+  const host = body("hostMessage");
+  check("the listener reads the tap's mark before anything is awaited",
+    host.indexOf("userJustActed(navigator)") >= 0
+    && !/\bawait\b/.test(host.slice(0, host.indexOf("userJustActed(navigator)")))
+    && host.indexOf("userJustActed(navigator)") < host.indexOf("routeAppMessage"));
+  const im = body("itemMessage");
+  check("nothing is sent without the mark or the grant",
+    im.indexOf("if (!acted)") >= 0 && im.indexOf("if (!acted)") < im.indexOf("hostPost")
+    && im.indexOf("sessionGranted") < im.indexOf("hostPost"));
+  check("a tap goes through the console's /do, which records it", /hostPost\("board\/items\/" \+ at \+ "\/do"/.test(im));
+  check("a session starts as the app's own, never the board's", /via: "app:" \+ r\.entry\.app/.test(im));
 }
 
 suite("app.html — the page policy");
