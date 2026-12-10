@@ -1,11 +1,11 @@
 """Which console surfaces the design board specifies, and which of them `src/` serves.
 
 The console's design lives in Penpot, file *Thalamus console — living design space*
-(`f94d4a33-8a31-8063-8008-84d80d45e63d`), on three pages: the repos view (page 1,
-frames 01–59 with the index at `00a` and the redlines at `08`), *Jobs — pipelines,
-runs and git* (J1–J6, D1, handoff note N1) and *Board — widgets* (B1–B4, D2, the
-chess App widget C1–C6, handoff notes N2 and N3). Cases written from it cite a frame
-by its number, the way the board's own index does.
+(`f94d4a33-8a31-8063-8008-84d80d45e63d`); the repos view is page 1 (frames 01–59 with the
+index at `00a` and the redlines at `08`), and the jobs proxy is specified by handoff note N1.
+The jobs and board pages are not the console's: the screens live in an app the jobs source
+serves, shown full page in `app.html`. Cases written from the design cite a frame by its
+number, the way the board's own index does.
 
 Most of that is unbuilt as this is written, and the cases against it are written
 anyway: the oracle should exist before the code it judges, not be fitted to it
@@ -58,10 +58,6 @@ class Surface:
         server = _read(SERVER_PY)
         if self.key == "jobs-api":
             return '"/api/jobs/"' in server
-        if self.key == "jobs-page":
-            return _served_static("jobs.html")
-        if self.key == "board-page":
-            return _served_static("board.html")
         if self.key == "repos":
             return (bool(re.search(r'"/api/(repos|checkouts?)\b', server))
                     or _served_static("repos.html"))
@@ -74,12 +70,6 @@ class Surface:
                 return "thalamus_console/jobs_source.py exists"
             if "--jobs-source" in _read(CONSOLE_PKG / "plugin.py"):
                 return "plugin.py declares --jobs-source"
-        if self.key == "jobs-page":
-            if any("jobs" in p.name for p in STATIC_DIR.glob("*")):
-                return "a static file is named for jobs"
-        if self.key == "board-page":
-            if any("board" in p.name for p in STATIC_DIR.glob("*")):
-                return "a static file is named for the board"
         if self.key == "repos":
             text = _client_text()
             # Frame 01: the roster's entry control is the word REPOS, upper case.
@@ -95,8 +85,6 @@ class Surface:
 SURFACES = {
     "jobs-api": Surface("jobs-api", "N1 — 'The console has no jobs API'; the proxy "
                                     "/api/jobs/ -> <source>/v1/console/"),
-    "jobs-page": Surface("jobs-page", "Jobs page, J1–J6 and D1"),
-    "board-page": Surface("board-page", "Board page, B1–B4, D2, C1–C6"),
     "repos": Surface("repos", "page 1, frames 01–59; redlines at 08"),
 }
 

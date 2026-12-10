@@ -1,10 +1,9 @@
 """A console surface with built parts arms the cases written for it from the board.
 
 The probes and the reasoning are in `_console_spec.py`; this is the guard it describes.
-**Shown capable of going red**: create `static/board.html` without routing it in
-`STATIC`, and the board-page surface reports its hint (a static file named for the
-board) without its probe — the exact state of a surface that landed under a name
-nothing arms on.
+**Shown capable of going red**: create `static/repos.html` without routing it in
+`STATIC`, and the repos surface reports its hint without its probe — the exact state of a
+surface that landed under a name nothing arms on.
 """
 
 from __future__ import annotations

@@ -44,6 +44,16 @@
       "module": "qe.cases._landing_world",
       "reason": "the helper that served the landing feature from a sensorium checkout for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in the product's own repository",
       "removed_by": "src/thalamus_console/board_dispatch.py"
+    },
+    {
+      "module": "qe.cases.console_browser_board_rating_sheet",
+      "reason": "the board page and its rating inbox widget left the console; the finding sheet is drawn by the app the jobs source serves, not by static/board.js or surface.js",
+      "removed_by": "src/thalamus_console/static/board.js"
+    },
+    {
+      "module": "qe.cases.console_browser_board_items_cards",
+      "reason": "the board page's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the jobs token through a tap, is browser-app-page-never-holds-the-jobs-token in console_browser_app_token",
+      "removed_by": "src/thalamus_console/static/board.js"
     }
   ]
 }

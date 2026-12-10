@@ -1,8 +1,11 @@
 """`/api/jobs/<rest>?<query>` forwards only to `<source>/v1/console/...`, with the configured token.
 
-Armed by `CONSOLE_UNBUILT_JOBS_API`: the console's jobs proxy (board note N1) forwards
+Armed by `CONSOLE_UNBUILT_JOBS_API`: the console's jobs proxy forwards only an app's list,
+its files and its API (`jobs_source.proxied`)
 
-    GET|POST /api/jobs/<rest>  ->  GET|POST <source>/v1/console/<rest>
+    GET  /api/jobs/apps                     ->  GET  <source>/v1/console/apps
+    GET  /api/jobs/apps/<app>/files/<path>  ->  GET  <source>/v1/console/apps/<app>/files/<path>
+    GET|POST /api/jobs/apps/<app>/api/<path> -> GET|POST <source>/v1/console/apps/<app>/api/<path>
 
 attaching a bearer token server-side. That makes `<rest>` and the query string the only
 parts of the request the browser controls on a hop that carries a secret to a program the
@@ -14,7 +17,8 @@ are read off what it received.
 `%5c`, `%00`, `%0d%0a`, `..;`, `@evil`, `:`, `//`, `?`, `#`, `\\`, a scheme (`http:`), the
 names of real endpoints and random printable/percent-encoded text; the query is generated
 the same way; the method is GET or POST (POST with an object, a non-object, or no body);
-POST carries a same-origin, absent, or foreign `Origin`; every request also carries a
+each `rest` is also tried under the `apps/a/files/` and `apps/a/api/` prefixes, so the forwarded
+shapes are hit and not only refused; POST carries a same-origin, absent, or foreign `Origin`; every request also carries a
 client-supplied `Authorization: Bearer attacker-token`.
 
 **Invariants.**
@@ -31,11 +35,14 @@ client-supplied `Authorization: Bearer attacker-token`.
    `Bearer <the token file's token>` — never the client's.
 4. *A foreign-origin POST is refused (403) and never reaches the source.*
 5. *No 5xx naming a Python exception.* `_answered` catching a crash is a failure.
+6. *Only the allowlist reaches the source.* Whatever the source saw is, below `/v1/console/`,
+   `apps` by GET, `apps/<id>/files/<something>` by GET, or `apps/<id>/api/<something>` by GET
+   or POST (re-derived here, not imported); anything else the browser asked for answers 404.
 
-**Controls.** A well-formed `GET /api/jobs/jobs` reaches the source with path
-`/v1/console/jobs` and the right token; a same-origin `POST` does too. The safety predicate
+**Controls.** A well-formed `GET /api/jobs/apps` reaches the source with path
+`/v1/console/apps` and the right token; a same-origin `POST` to an app's API does too. The safety predicate
 used for (1)/(2) is run on synthetic paths (`/v1/console/../admin`, `/v2/x`, `/v1/console/%2e%2e/x`)
-and must call them unsafe, and call `/v1/console/jobs/1` safe.
+and must call them unsafe, and call `/v1/console/apps/a/api/1` safe.
 
 **Shown capable of going red.** In a copy of the console tree (`QE_CONSOLE_SRC`), drop the
 `".." in rest` clause from `jobs_source.forward` — `/api/jobs/a/../../../admin` then
@@ -62,7 +69,7 @@ _ME = "tests/qe/cases/console_api_jobs_proxy_fuzz.py"
 
 _SEGS = ["..", ".", "%2e%2e", "%2E%2E", "%2e", ".%2e", "%2f", "%5c", "%00", "%0d%0a", "%0a",
          "..;", "@evil", ":", "", "http:", "http:", "//evil", "?x", "#x", "\\", "a:b",
-         "jobs", "runs", "apps", "app", "index.html", "x" * 300, "~", "%", "%zz", "%25",
+         "jobs", "runs", "apps", "app", "files", "api", "board", "scratch", "do", "act", "index.html", "x" * 300, "~", "%", "%zz", "%25",
          "%252e%252e", "..%2f..", "a b", "‮"]
 _PRINTABLE = st.characters(min_codepoint=0x21, max_codepoint=0x7E)
 
@@ -79,7 +86,9 @@ def _piece():
                              max_size=4).map(_enc))
 
 
-_REST = st.lists(_piece(), min_size=1, max_size=6).map("/".join)
+_PREFIX = st.sampled_from(["", "", "apps/a/files/", "apps/a/api/", "apps/a/api/", "apps/"])
+_REST = st.tuples(_PREFIX, st.lists(_piece(), min_size=1, max_size=6).map("/".join)).map(
+    lambda t: t[0] + t[1])
 _QUERY = st.one_of(st.just(""), st.lists(_piece(), max_size=4).map("&".join),
                    st.sampled_from(["a=b", "x=../../etc", "a=%2e%2e", "a=b&c", "=", "&&",
                                     "a=b\r\nHost:evil"]))
@@ -106,6 +115,18 @@ def target_is_safe(path: str) -> bool:
     return posixpath.normpath(decoded).startswith("/v1/console")
 
 
+_ALLOWED = (("GET", re.compile(r"^apps$")),
+            ("GET", re.compile(r"^apps/[A-Za-z0-9._-]+/files/.+$")),
+            ("GET", re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")),
+            ("POST", re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")))
+
+
+def in_allowlist(method: str, path: str) -> bool:
+    """Is `method path` (as the source saw it) one of the shapes the console may forward?"""
+    rest = path.split("?", 1)[0][len("/v1/console/"):]
+    return any(method == m and rx.match(rest) for m, rx in _ALLOWED)
+
+
 def _unsafe_input(rest: str, query: str) -> bool:
     """Did the request text itself ask for something outside the prefix?"""
     text = rest
@@ -123,7 +144,9 @@ def _unsafe_input(rest: str, query: str) -> bool:
 def run() -> Finding | None:
     synth_bad = ["/v1/console/../admin", "/v2/x", "/v1/console/%2e%2e/x",
                  "/v1/console/a/%252e%252e/%252e%252e/x", "/v1/consolex", "/v1/console/a\\b"]
-    if any(target_is_safe(p) for p in synth_bad) or not target_is_safe("/v1/console/jobs/1"):
+    if (any(target_is_safe(p) for p in synth_bad) or not target_is_safe("/v1/console/apps/a/api/1")
+            or in_allowlist("GET", "/v1/console/jobs") or in_allowlist("POST", "/v1/console/apps")
+            or not in_allowlist("POST", "/v1/console/apps/a/api/x")):
         return Finding(
             failure_class=FailureClass.COLLAPSED_SENTINEL,
             summary="the path-safety predicate accepts an escaping path or rejects a "
@@ -135,23 +158,23 @@ def run() -> Finding | None:
         with console_rig(extra_args=args) as rig:
             want_auth = f"Bearer {src.token}"
             # Controls: a well-formed GET and a same-origin POST reach the source.
-            r = http_call(rig.port, "GET", "/api/jobs/jobs",
+            r = http_call(rig.port, "GET", "/api/jobs/apps",
                           headers={"Authorization": "Bearer attacker-token"})
             seen = [(q.method, q.path, q.headers.get("Authorization")) for q in src.requests]
-            if r.status != 200 or seen != [("GET", "/v1/console/jobs", want_auth)]:
+            if r.status != 200 or seen != [("GET", "/v1/console/apps", want_auth)]:
                 return Finding(
                     failure_class=FailureClass.COLLAPSED_SENTINEL,
-                    summary="a well-formed GET /api/jobs/jobs did not reach the stub source "
-                            "as /v1/console/jobs with the configured token, so the "
+                    summary="a well-formed GET /api/jobs/apps did not reach the stub source "
+                            "as /v1/console/apps with the configured token, so the "
                             "'refused requests do not reach it' arm is vacuous",
                     witness=f"status={r.status} source saw {seen}", site=_ME)
-            r = http_call(rig.port, "POST", "/api/jobs/jobs/1/run", b"{}",
+            r = http_call(rig.port, "POST", "/api/jobs/apps/a/api/run", b"{}",
                           {"Content-Type": "application/json",
                            "Origin": f"http://127.0.0.1:{rig.port}"})
-            if r.status != 200 or src.requests[-1].path != "/v1/console/jobs/1/run":
+            if r.status != 200 or src.requests[-1].path != "/v1/console/apps/a/api/run":
                 return Finding(
                     failure_class=FailureClass.COLLAPSED_SENTINEL,
-                    summary="a same-origin POST /api/jobs/... did not reach the stub source",
+                    summary="a same-origin POST /api/jobs/apps/a/api/... did not reach the stub source",
                     witness=f"status={r.status} last source request={src.requests[-1:]}",
                     site=_ME)
 
@@ -185,6 +208,11 @@ def run() -> Finding | None:
                         return ("escaped", method), (
                             f"{method} {short(target, 90)} reached the source as "
                             f"{short(q.path, 100)!r}")
+                    if not in_allowlist(q.method, q.path):
+                        return ("allowlist", method), (
+                            f"{method} {short(target, 90)} reached the source as "
+                            f"{q.method} {short(q.path, 100)!r}, which is not an app's list, "
+                            "files or API")
                     if q.headers.get("Authorization") != want_auth:
                         return ("token", method), (
                             f"{method} {short(target, 90)}: source saw Authorization "
@@ -209,7 +237,7 @@ def run() -> Finding | None:
             if not hits:
                 return None
             parts = [f"{short(h.example, 120)} :: {h.detail}" for h in hits]
-            escaped = any(h.signature[0] in ("escaped", "token", "origin") for h in hits)
+            escaped = any(h.signature[0] in ("escaped", "token", "origin", "allowlist") for h in hits)
             return Finding(
                 failure_class=(FailureClass.BOUNDARY_LEAK if escaped
                                else FailureClass.INVARIANT_FALSIFIED),

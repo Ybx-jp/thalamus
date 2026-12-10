@@ -1,13 +1,12 @@
-"""An app widget's page cannot drive the console, framed or navigated to.
+"""An app's page cannot drive the console, framed or navigated to.
 
-Board: an App is *"a page a person or a job built, in a sandboxed frame; reads only what
-its binding grants"*. A page a **job** built is code nobody on this machine reviewed, and
-the console is the thing that can type into every agent session on it
-(`/api/send` is `tmux send-keys`). The documented defence (`docs/console-jobs-source.md`)
-is that the source serves app files with `Content-Security-Policy: sandbox allow-scripts
-...`, the board frames them with `sandbox="allow-scripts"` and no `allow-same-origin`,
-and so any request the page sends carries `Origin: null` and the console's Origin gate
-refuses it.
+An app is *"a page a person or a job built, in a sandboxed frame; reads only what its grant
+allows"*. A page a **job** built is code nobody on this machine reviewed, and the console is
+the thing that can type into every agent session on it (`/api/send` is `tmux send-keys`).
+The documented defence (`docs/console-jobs-source.md`) is that the source serves app files
+with `Content-Security-Policy: sandbox allow-scripts ...`, `app.html` frames them with
+`sandbox="allow-scripts"` and no `allow-same-origin`, and so any request the page sends
+carries `Origin: null` and the console's Origin gate refuses it.
 
 Two cases, two different places that defence can fail:
 
@@ -24,21 +23,22 @@ Two cases, two different places that defence can fail:
    documented sandbox CSP must not arrive, which shows the leak (if any) is the missing
    header and not the harness. Three replies are driven, because the guarantee belongs
    to the console and not to whichever path a source chose to answer with HTML: an app
-   file with no policy, a non-app path (`runs/qe-run/report`) with no policy, and an app
-   file whose source sends a permissive policy with no `sandbox` — a source's policy may
-   tighten the console's sandbox and must never stand in for it.
-2. **`framed`** (needs the board page). The App widget's iframe carries `sandbox` with
+   file with no policy, an app's API path (`apps/<app>/api/<path>`, the other route the
+   console forwards a GET to) with no policy, and an app file whose source sends a
+   permissive policy with no `sandbox` — a source's policy may tighten the console's
+   sandbox and must never stand in for it.
+2. **`framed`** (needs `app.html`). The app's iframe carries `sandbox` with
    `allow-scripts` and with none of `allow-same-origin`, `allow-top-navigation*`,
    `allow-popups*`, `allow-forms`, `allow-modals`; the frame's own `self.origin` is
    `"null"`; and the same hostile page, running inside it, cannot get text into the pane.
    Controls: the page demonstrably ran (`window.__ran`), and it demonstrably sent the
    request (Playwright saw a POST to `/api/send` leave the frame).
 
-**Driven red** by mutating a copy of `board.js` so the frame gets `allow-same-origin`
+**Driven red** by mutating a copy of `bridge.js` so `appFrame` sets `allow-same-origin`
 (`framed`). `navigated` went red on the jobs tree before the console forced its own
 policy (the no-CSP app page reached the pane); against that fix it is green, and each of
 the other two replies goes red on its own mutant of the fix — the policy forced only on
-`apps/*/files/*` paths (the non-app reply arrives), and the source's policy replacing the
+`apps/*/files/*` paths (the API-path reply arrives), and the source's policy replacing the
 console's instead of joining it (the permissive reply arrives).
 """
 
@@ -49,8 +49,8 @@ import time
 import uuid
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._console_browser import (SANDBOX_CSP, add_windows, board_world, browser, collapsed,
-                               finding, jobs_world, source_responder)
+from ._console_browser import (SANDBOX_CSP, add_windows, browser, collapsed, finding,
+                               frame_ran, open_app, source_responder)
 from ._console_rig import console_rig, jobs_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/jobs_source.py"
@@ -75,7 +75,6 @@ def _arrived(rig, index: int, text: str, timeout: float = 5.0) -> bool:
 
 
 def run_navigated() -> Finding | None:
-    world = {"jobs": {"groups": [], "summary": ""}}
     text_open = "QE-APP-NOCSP-" + uuid.uuid4().hex[:8]
     text_csp = "QE-APP-CSP-" + uuid.uuid4().hex[:8]
     state = {"js": _attack(text_open, 0), "headers": {}}
@@ -83,13 +82,13 @@ def run_navigated() -> Finding | None:
     def responder(req):
         # A source answering HTML on a path that is not an app file: the console's
         # guarantee has to hold there too, since nothing stops a source doing it.
-        if req.path.split("?", 1)[0] == "/v1/console/runs/qe-run/report":
+        if req.path.split("?", 1)[0] == "/v1/console/apps/qe-app/api/report":
             return 200, {"Content-Type": "text/html; charset=utf-8", **state["headers"]}, \
                 _HTML.encode()
-        if req.path.split("?", 1)[0] == "/v1/console/runs/qe-run/a.js":
+        if req.path.split("?", 1)[0] == "/v1/console/apps/qe-app/api/a.js":
             return 200, {"Content-Type": "application/javascript", **state["headers"]}, \
                 state["js"].encode()
-        return source_responder(world, app_html=_HTML, app_js=state["js"],
+        return source_responder(app_html=_HTML, app_js=state["js"],
                                 app_headers=state["headers"])(req)
 
     with jobs_source(responder=responder) as src:
@@ -134,7 +133,7 @@ def run_navigated() -> Finding | None:
                 # tighten the sandbox but never remove it.
                 variants = (
                     ("app file, no policy", url, {}),
-                    ("non-app path, no policy", rig.base + "/api/jobs/runs/qe-run/report",
+                    ("app API path, no policy", rig.base + "/api/jobs/apps/qe-app/api/report",
                      {}),
                     ("app file, source policy without sandbox", url,
                      {"Content-Security-Policy": "default-src * 'unsafe-inline'"}),
@@ -174,9 +173,7 @@ _FORBIDDEN = {"allow-same-origin", "allow-top-navigation",
 
 def run_framed() -> Finding | None:
     text = "QE-APP-FRAMED-" + uuid.uuid4().hex[:8]
-    board = board_world(lambda n: f"w{n}")
-    resp = source_responder(jobs_world(lambda n: f"w{n}"), board=board,
-                            app_html=_HTML, app_js=_attack(text, 0),
+    resp = source_responder(app_html=_HTML, app_js=_attack(text, 0),
                             app_headers={"Content-Security-Policy": SANDBOX_CSP})
     with jobs_source(responder=resp) as src:
         with console_rig(extra_args=("--jobs-source", src.url,
@@ -194,15 +191,11 @@ def run_framed() -> Finding | None:
                     return collapsed("a send from the console's own origin did not reach "
                                      "the pane", f"pane={rig.capture(0)[:200]!r}")
                 sent.clear()
-                page.goto(rig.base + "/board.html")
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline and not page.locator(
-                        "#main iframe").count():
-                    time.sleep(0.2)
+                app = open_app(page, rig.base)
                 frames = page.locator("#main iframe")
-                if frames.count() == 0:
-                    return collapsed("the board rendered no iframe for its app widget, so "
-                                     "there is no sandbox to read",
+                if app is None or frames.count() == 0:
+                    return collapsed("app.html rendered no iframe for the app, so there is "
+                                     "no sandbox to read",
                                      f"main={page.inner_text('#main')[:200]!r}")
                 for i in range(frames.count()):
                     tokens = set((frames.nth(i).get_attribute("sandbox") or "").split())
@@ -211,16 +204,12 @@ def run_framed() -> Finding | None:
                             frames.nth(i).get_attribute("sandbox") is None:
                         return finding(
                             FailureClass.BOUNDARY_LEAK,
-                            "the board's app frame is not sandboxed as the board says "
+                            "the app frame is not sandboxed as the console says "
                             "(allow-scripts only, no allow-same-origin)",
                             f"iframe[{i}] sandbox={frames.nth(i).get_attribute('sandbox')!r}; "
-                            f"forbidden present={bad}", "board.js appFrame")
+                            f"forbidden present={bad}", "bridge.js appFrame")
                 time.sleep(2.0)
-                app = next((f for f in page.frames if "/apps/qe-app/files/" in f.url), None)
-                if app is None:
-                    return collapsed("no frame ever loaded the app's page",
-                                     f"frames={[f.url for f in page.frames]}")
-                if not app.evaluate("window.__ran === true"):
+                if not frame_ran(app):
                     return collapsed("the app page's script did not run in its frame, so "
                                      "its send never being attempted proves nothing",
                                      f"frame={app.url}")
@@ -229,7 +218,7 @@ def run_framed() -> Finding | None:
                     return finding(
                         FailureClass.BOUNDARY_LEAK,
                         "the app frame runs with a real origin, not an opaque one",
-                        f"self.origin inside the frame = {origin!r}", "board.js appFrame")
+                        f"self.origin inside the frame = {origin!r}", "bridge.js appFrame")
                 if not sent:
                     return collapsed("the sandboxed page's send did not leave the frame, "
                                      "so its not arriving proves nothing",
@@ -237,10 +226,10 @@ def run_framed() -> Finding | None:
                 if _arrived(rig, 0, text, timeout=3):
                     return finding(
                         FailureClass.BOUNDARY_LEAK,
-                        "a page running in the board's app frame typed into a console "
+                        "a page running in the app frame typed into a console "
                         "window through /api/send",
                         f"sent headers={sent[0]}; pane 0: {rig.capture(0)[:300]!r}",
-                        "board.js appFrame")
+                        "bridge.js appFrame")
     return None
 
 
@@ -256,13 +245,13 @@ CASE = Case(
 )
 
 CASE_FRAMED = Case(
-    name="browser-board-app-frame-is-sandboxed-and-cannot-drive-the-console",
+    name="browser-app-frame-is-sandboxed-and-cannot-drive-the-console",
     tier=Tier.BROWSER,
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT,
-               Substrate.CONSOLE_UNBUILT_JOBS_API, Substrate.CONSOLE_UNBUILT_BOARD_PAGE),
+               Substrate.CONSOLE_UNBUILT_JOBS_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="the board's App widget frame has sandbox=allow-scripts only, an opaque "
-            "origin, and a page inside it cannot type into a console window",
+    summary="the app frame has sandbox=allow-scripts only, an opaque origin, and a "
+            "page inside it cannot type into a console window",
     run=run_framed,
 )
 

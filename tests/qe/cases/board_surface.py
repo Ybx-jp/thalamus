@@ -46,8 +46,7 @@ WRITES = ("/api/board/session", "/api/board/session/{b}/say", "/api/board/sessio
           "/api/board/items/qe-item/g1/do", "/api/items/qe-item/g1/sessions",
           "/api/items/qe-item/g1/sessions/{b}/say", "/api/items/qe-item/g1/sessions/{b}/close")
 READS = ("/api/board/session?kind=qe-item&id=g1", "/api/board/session/{b}/feed?after=0.0",
-         "/api/board/session/{b}/where", "/api/board/items/qe-item/g1/card",
-         "/api/board/items/qe-item/g1/view/see", "/api/board/items/qe-item/g1/view/%00")
+         "/api/board/session/{b}/where")
 HOSTILE = (b"[]", b'"x"', b"null", b"{", b'{"item": 5}', b'{"item": {"kind": "../x", "id": 1}}',
            b'{"text": 1}', b'{"text": "' + b"A" * 3000 + b'"}', b'{"kind": ["decision"]}',
            b'{"scope": "../../etc"}', b'{"role": "' + b"A" * 5000 + b'"}', b'{"role": {"$gt": 1}}', b"\xff\xfe")
@@ -70,8 +69,7 @@ def routes_gate_and_survive() -> Finding | None:
     with items_rig() as r:
         rig = r.rig
         r.block("g1")
-        if rig.post("/api/board/items/qe-item/g1/do", {"action": "send"}).status == 404 and \
-                rig.get("/api/board/items/qe-item/g1/card").status == 404:
+        if rig.post("/api/board/items/qe-item/g1/do", {"action": "send"}).status == 404:
             return absent(_SITE_ROUTES, "POST /api/board/items/<kind>/<id>/do -> 404")
         if r.tap("g1").status != 200:
             return Finding(FailureClass.COLLAPSED_SENTINEL, "control: a tap from the console's own origin was "
@@ -127,7 +125,7 @@ def routes_gate_and_survive() -> Finding | None:
                                    site=_SITE_ROUTES)
         for kind_id in ("../x/y", "qe-item/..", "QE/x", "qe-item/" + "a" * 65, "qe-item/a.b", "-x/y", "qe-item/%2e%2e",
                         "qe-item/a%00b", "qe-item/a%20b"):
-            for verb, method in (("do", "POST"), ("card", "GET"), ("view/see", "GET")):
+            for verb, method in (("do", "POST"),):
                 got = rig.request(method, f"/api/board/items/{kind_id}/{verb}",
                                   b'{"action": "send"}' if method == "POST" else None,
                                   {"Content-Type": "application/json", "Origin": rig.base} if method == "POST" else {})
