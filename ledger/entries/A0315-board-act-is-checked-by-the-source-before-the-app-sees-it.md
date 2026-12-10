@@ -33,6 +33,9 @@ none
 <!-- APPEND BELOW THIS LINE ONLY -->
 
 ## Verdicts
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "actCommands" =sha256:5a37ecad4a69155839b8529d0cf8b0f5cc9e9d2365ee6caac81bb390dad4dd34
+  note: The board page is removed; the session's act events are relayed to the app by app.html through bridge.js (pollWatch hands actCommands' output to the watching frames as session/act). board_sessions._act, which this entry rests on, is unchanged. The assertion is unaffected but for the page that relays.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

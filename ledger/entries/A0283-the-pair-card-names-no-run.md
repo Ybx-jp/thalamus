@@ -36,5 +36,22 @@ none
 
 ## Verdicts
 
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "pairSide" =sha256:c3e746987c56b1ae25d466f82af69817bff2f152111f1d6d096fd5ec23ccc0d8
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "pickBody" =sha256:504925b1bad3f036f550256b01d2e7073f7daeb3ee18dc8ca7eb6f2458bd0569
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "sendNote" =sha256:8f6e60d6f1366a71bfc648827de11138626a168681b129d3a1e01f4f3c595bf1
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-10T00:20:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "STATIC" =sha256:215b9e1360b7a608e6b5bc9f226cacf941e2aae8e1bdbd020e5e2f4db3659642
+  note: board.html, jobs.html, board.js, jobs.js, surface.js and cards.js are removed, and the console serves no page of the jobs source's data (STATIC lists none). A source's screens are now an app it serves in app.html's sandboxed frame (A0328), and what that app draws is the app's.
+
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

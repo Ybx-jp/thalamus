@@ -1,19 +1,19 @@
 """
-The jobs-source OpenAPI document: well formed, internally consistent, and the pages'.
+The jobs-source OpenAPI document: well formed, internally consistent, and the console's.
 
 Interfaces: packages/thalamus-console/src/thalamus_console/jobs_source.openapi.json, the
-console's forwarder (jobs_source._REST), and the paths jobs.js, board.js, surface.js and cards.js
-call through api() and apiPost().
+console's forwarder (jobs_source._REST, jobs_source.proxied), and the paths bridge.js reaches
+under api/jobs/.
 Infrastructure: the files on disk and jsonschema, which the console never imports at run
 time. It is not declared here because `mcp`, a core dependency, already requires it;
 declaring it in the dev extra moves a pinned ledger ground (A0122) that only main can
 re-read. No server.
-Scope: the document is the only agreement between the console's pages, a jobs source
-and qe's contract cases, so this holds it to what the other two rely on — every
-example validates against its own schema (tests/js/spec-render.test.mjs renders the
-same examples through the pages), every shape is closed, every operation answers its
-errors in the one Error shape, every write that starts real work says so, and no path
-parameter admits more than the console's forwarder would forward.
+Scope: the document is the only agreement between the console, a jobs source and qe's
+contract cases, so this holds it to what the other two rely on — every example validates
+against its own schema, every shape is closed, every operation answers its errors in the
+one Error shape, every write that starts real work says so, no path parameter admits more
+than the console's forwarder would forward, and what the browser may reach through the
+proxy is exactly the spec's app operations.
 """
 
 import json
@@ -117,9 +117,7 @@ def test_every_post_has_a_closed_body():
             assert schema.get("additionalProperties") is False, path
 
 
-SIDE_EFFECTS = {"labelFinding", "runJob", "replayRun", "setAutoApply", "revertChange", "setNotifications",
-                "saveBoard", "writeApp", "pickPair", "shipCandidate", "dropCandidate", "undoCandidate",
-                "keepCandidate", "submitScratch", "mergeLanding", "tapBoardItem", "callAppApi"}
+SIDE_EFFECTS = {"submitScratch", "tapBoardItem", "callAppApi"}
 
 
 def test_every_write_that_starts_real_work_is_marked():
@@ -166,17 +164,8 @@ def test_no_path_parameter_admits_more_than_the_forwarder_forwards():
                 assert not pattern.search("a/b"), (path, p["name"])
 
 
-def test_the_tone_vocabulary_is_closed_and_runs_map_one_to_one():
-    tones = SCHEMAS["Tone"]["enum"]
-    assert tones == ["ok", "faint", "danger", "pending", "muted", "accent", "warn"]
-    # A run's status reaches the page only when it is not the normal case (N5); the stored
-    # words notable and silent never do.
-    assert SCHEMAS["RunStatus"]["x-tones"] == {"failed": "danger", "running": "pending", "found nothing": "muted",
-                                              "skipped": "faint"}
-
-
-# The page calls each jobs-source path through api("<literal>" + ...) or apiPost(...).
-CALL = re.compile(r"\bapi(?:Post)?\(\s*\"([^\"]+)\"")
+# The page reaches the source through "api/jobs/<literal>" + ...
+CALL = re.compile(r"\"api/jobs/([^\"]+)\"")
 
 
 def _templates() -> list[re.Pattern]:
@@ -187,14 +176,27 @@ def _templates() -> list[re.Pattern]:
     return out
 
 
-@pytest.mark.parametrize("page", ["jobs.js", "board.js", "surface.js", "cards.js", "bridge.js", "apppage.js"])
+@pytest.mark.parametrize("page", ["bridge.js", "app.js"])
 def test_every_path_a_page_calls_is_in_the_spec(page):
     src = (STATIC_DIR / page).read_text()
-    literals = CALL.findall(src)
     templates = _templates()
     spec_prefixes = [p.lstrip("/").split("{")[0] for p in SPEC["paths"]]
+    literals = CALL.findall(src)
+    assert literals, page
     for lit in literals:
         lit = lit.split("?")[0]
         # A literal that ends at a slash is the fixed head of a path the page completes
         # with an id; it must be the head of some operation's path.
         assert any(t.match(lit) for t in templates) or any(p.startswith(lit) for p in spec_prefixes), (page, lit)
+
+
+BROWSER_OPS = {("get", "/apps"), ("get", "/apps/{app}/files/{path}"), ("get", "/apps/{app}/api/{path}"),
+               ("post", "/apps/{app}/api/{path}")}
+
+
+def test_the_proxy_forwards_exactly_the_specs_app_operations():
+    """The browser's reach is the app list, files and API; the console's own item and scratch
+    calls go out server-side and are not forwarded for a page."""
+    for path, method, _ in OPERATIONS:
+        sample = re.sub(r"\{[^}]+\}", "x", path.lstrip("/"))
+        assert jobs_source.proxied(method.upper(), sample) == ((method, path) in BROWSER_OPS), (method, path)

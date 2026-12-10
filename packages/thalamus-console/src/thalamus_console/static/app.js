@@ -114,8 +114,8 @@ const els = {
 
 let windows = [];          // last known window list
 let activeIdx = null;      // selected window index
-// `?session=<id>`: the board's "Open in console" and "Watch the session" (contract 2). The
-// window is opened once it is in the list; a board-started session's ledger row can lag its
+// `?session=<id>`: an app's "Open in console" and "Watch the session" (contract 2). The
+// window is opened once it is in the list; an app-started session's ledger row can lag its
 // window by a few seconds, so the link waits up to DEEP_LINK_WAIT_MS before giving up.
 const DEEP_LINK_WAIT_MS = 15000;
 let deepLink = deepLinkTarget(location.search, Date.now(), DEEP_LINK_WAIT_MS);
@@ -1030,7 +1030,7 @@ async function pollRead(idx) {
 
 // The header's scale (style.css, ---- Header ----). Its reference is the widest row
 // it can ever hold at full size: the logo button with its chevron and box, "no
-// signal", board, jobs, "media 139", ＋ and ⚙. That row is measured once in an
+// signal", the source's app words, "media 139", ＋ and ⚙. That row is measured once in an
 // off-screen copy, in session view whatever view is showing, so the scale depends on
 // the device width alone and the bar never shrinks or jumps when a word appears.
 // Never above 1: a wide screen keeps the full size.
@@ -1117,9 +1117,7 @@ async function poll() {
     const data = await r.json();
     const next = data.windows || [];
     lastOk = Date.now();
-    // The board and jobs links exist only where the server has a jobs source.
-    document.getElementById("jobs-link").hidden = !data.jobs;
-    document.getElementById("board-link").hidden = !data.jobs;
+    // App words exist only where the server has a jobs source.
     if (data.jobs) showNavApps();
 
     const changed = next.length !== windows.length ||

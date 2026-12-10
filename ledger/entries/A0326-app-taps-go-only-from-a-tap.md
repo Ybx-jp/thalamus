@@ -44,5 +44,22 @@ none
 
 ## Verdicts
 
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  artifact: sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: propagated from a moved ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/board_routes.py § "handle" =sha256:4b444b057bd23e8ccca02924377092295961667e69dc67c29d94bc55cbcc2f30
+  artifact: sha256:f30b79a439b70e38692e322fe4f162802ccdca202a7afa1bf43e8502d73fdebe
+  note: propagated from a moved ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "fullPage" =sha256:b9c753ad359ce602425dec209bd9429a077658e5d6c2ecef0262d11613613a4c
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-10T00:20:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0331-app-taps-go-only-from-a-tap-under-the-grant · supersedes
+  note: the full-page clause and its fullPage ground are gone with the board's tiles; the grant, the activation, the tap's route and the binding check are unchanged.
+
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

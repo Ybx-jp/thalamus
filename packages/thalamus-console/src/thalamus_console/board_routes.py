@@ -2,7 +2,7 @@
 
 server.py's `do_GET` / `do_POST` call `handle` after the Origin gate; everything that
 needs tmux, the read view or the jobs source arrives in `Host`. A route that changes
-anything is in `SIDE_EFFECTS`, and the board page performs those only from a user gesture.
+anything is in `SIDE_EFFECTS`, and the app host sends those only from a user gesture.
 """
 
 from __future__ import annotations
@@ -31,8 +31,6 @@ _ROUTES: list[tuple[str, re.Pattern, str]] = [
     ("POST", re.compile(rf"/api/board/session/{_B}/say"), "say"),
     ("POST", re.compile(rf"/api/board/session/{_B}/tool/(point|suggest|scratch|act)"), "tool"),
     ("POST", re.compile(rf"/api/board/items/{_I}/do"), "do"),
-    ("GET", re.compile(rf"/api/board/items/{_I}/card"), "card"),
-    ("GET", re.compile(rf"/api/board/items/{_I}/view/([a-z][a-z0-9_-]{{0,30}})"), "view"),
 ]
 
 
@@ -74,10 +72,6 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
                 return 200, {"ok": True, "result": bs.tool(host, g.group(1), g.group(2), body)}
             if name == "do":
                 return 200, bi.do(host, g.group(1), g.group(2), body)
-            if name == "card":
-                return 200, bi.card(host, g.group(1), g.group(2))
-            if name == "view":
-                return 200, bi.view(host, g.group(1), g.group(2), g.group(3))
         return 404, {"error": "not found"}
     except Refused as e:
         return e.status, {"error": e.message}

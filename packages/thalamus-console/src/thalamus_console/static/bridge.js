@@ -1,6 +1,5 @@
 // The app host: how the console shows a page a jobs source serves, and the one way that page
-// reaches anything. Loaded by every page that hosts an app frame (board.html, app.html) and by
-// the pages that share its helpers (jobs.html), before their own scripts.
+// reaches anything. Loaded by app.html before its own script.
 //
 // An app's files come from the source through the console's proxy
 // (`api/jobs/apps/<app>/files/...`) into <iframe sandbox="allow-scripts">: no
@@ -14,19 +13,18 @@
 //   attaches (the source's token, server-side) and answers `app/answer {id, ok, status,
 //   data | error}`; a call out of shape is answered 400 with no request made. What the
 //   call means is the app's and the source's.
-// - `app/navigate {view}` (a full page only): the view it now shows, kept in the page's
-//   address so a reload, a deep link and the back button land on it.
+// - `app/navigate {view}`: the view it now shows, kept in the page's address so a reload, a
+//   deep link and the back button land on it.
+// - `app/close`: back to the roster.
 // - `app/link {url}`: an https link, opened in a new tab.
-// - `session/watch|unwatch|console|ask {item, ...}` (a full frame only): a Claude session
-//   for one of the app's items, under the app's `sessions` grant.
+// - `session/watch|unwatch|console|ask {item, ...}`: a Claude session for one of the app's
+//   items, under the app's `sessions` grant.
 // - `app/tap {id, item, action, scope?, text?}`, `session/start {id, item, scope?, open?}` and
-//   `session/open {id, item, binding}` (a full frame only, under the same grant): a tap on an
+//   `session/open {id, item, binding}` (under the same grant): a tap on an
 //   item's card, a session started for an item, and the console's window for one. Each goes
 //   only while this page carries a tap's activation when the message arrives (`userJustActed`),
 //   and is answered `app/answer` like a call.
-// - `app/scopes {id}` (a full frame only): the scopes a session may be started in.
-// - `app/ready`, `app/write`, `app/open`, `app/close`, `app/resize`, `app/run`: the board's
-//   widget messages, handled by the page that hosts the frame (`hostMessage`'s hooks).
+// - `app/scopes {id}`: the scopes a session may be started in.
 "use strict";
 
 const APP_ID = /^[A-Za-z0-9._-]+$/;
@@ -44,9 +42,10 @@ const CALL_REFILL_MS = 500;
 const CALL_INFLIGHT = 8;
 const HOST_TIMEOUT_MS = 15000;
 
-const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
+const apps = new Map();       // contentWindow -> {app, frame}
 const callState = new Map();  // app id -> {tokens, at, inflight}
 let appList = null;           // GET apps (lazy)
+let appListError = "";        // why GET apps failed, when it did
 
 // ---------------------------------------------------------------- the console's own API
 
@@ -81,7 +80,7 @@ async function hostPost(path, body) {
 async function ensureAppList() {
   if (appList) return appList;
   try { appList = (await hostApi("jobs/apps")).apps || []; }
-  catch (_) { appList = []; }
+  catch (e) { appList = []; appListError = (e && e.message) || "no answer"; }
   return appList;
 }
 
@@ -107,9 +106,6 @@ function httpsUrl(v) {
 }
 
 // ---------------------------------------------------------------- routing (pure)
-
-/** A frame shown as a whole page, the board's full-screen overlay or app.html's, not a tile. */
-function fullPage(entry) { return entry.mode === "full" || entry.mode === "page"; }
 
 /**
  * An `app/call` as {method, path, query, body}, or null when any part is outside its shape:
@@ -153,15 +149,7 @@ function newCallState(nowMs) { return { tokens: CALL_BURST, at: nowMs, inflight:
 /**
  * What a message from an app frame asks for, or null to drop it. The frame is found by
  * `source` — the window that posted — and by nothing in the body: an app cannot name
- * another widget, because it is never asked who it is. A tile may open itself; only
- * a full page (the board's full-screen frame or app.html's) may close, navigate, or talk
- * about a session. Any frame may call its own app's API (`app/call`).
- *
- * A tile opening itself may name a `view` (the full page's hash, so it opens on one
- * item) and ask for a `sheet`: the full page laid over the board behind a scrim, for
- * a page that draws a bottom sheet rather than a screen of its own. Either frame may
- * ask the board to go to a job run (`app/run`, the jobs page's run view) or to open an
- * https link in a new tab (`app/link`); the frame itself can navigate nowhere.
+ * another frame, because it is never asked who it is.
  */
 function routeAppMessage(registry, source, data) {
   const entry = registry.get(source);
@@ -169,26 +157,13 @@ function routeAppMessage(registry, source, data) {
   if (!data || typeof data !== "object" || typeof data.thalamus !== "string") return null;
   const id = (typeof data.id === "string" && data.id.length <= 64) || Number.isFinite(data.id) ? data.id : null;
   switch (data.thalamus) {
-    case "app/ready": return { entry, act: "data" };
-    case "app/write": return { entry, act: "write", id, row: data.row };
-    case "app/open": {
-      if (entry.mode !== "tile") return null;
-      // A view token is the full page's hash; a run id is what the jobs source's
-      // `runs/<id>` route takes. Both are matched whole, so neither can carry a path.
-      const view = typeof data.view === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(data.view) ? data.view : null;
-      return { entry, act: "open", view, sheet: data.sheet === true };
-    }
-    case "app/run":
-      return typeof data.run === "string" && /^[0-9a-f]{4,32}$/.test(data.run) ? { entry, act: "run", run: data.run } : null;
     case "app/link": {
       const url = httpsUrl(data.url);
       return url ? { entry, act: "link", url } : null;
     }
-    case "app/close": return fullPage(entry) ? { entry, act: "close" } : null;
-    case "app/navigate": {
-      if (entry.mode !== "page") return null;
+    case "app/close": return { entry, act: "close" };
+    case "app/navigate":
       return typeof data.view === "string" && APP_VIEW.test(data.view) ? { entry, act: "navigate", view: data.view } : null;
-    }
     case "app/call": {
       // A call with an id it can be answered by is always answered: one out of shape
       // gets a refusal with no request made, so an app waiting on it does not hang.
@@ -196,31 +171,24 @@ function routeAppMessage(registry, source, data) {
       const req = callRequest(data);
       return req ? Object.assign({ entry, act: "call", id }, req) : { entry, act: "call-refused", id };
     }
-    case "app/resize": {
-      const px = Number(data.height);
-      if (entry.mode !== "tile" || !Number.isFinite(px)) return null;
-      // The floor only keeps a tile from vanishing; an app's empty state may be shorter
-      // than a full one (Q3's "Nothing held back" is two lines).
-      return { entry, act: "resize", height: Math.min(640, Math.max(40, Math.round(px))) };
-    }
-    // A board item's session (the board-and-Claude contract, 4.2). Only the full page may
-    // talk about one, never a tile; the item is checked for shape here and the app's grant
-    // for its kind by the caller, and the console's source checks both again.
+    // An item's session (the board-and-Claude contract, 4.2). The item is checked for shape
+    // here and the app's grant for its kind by the caller, and the console's source checks
+    // both again.
     case "app/tap": {
-      if (!fullPage(entry) || id === null) return null;
+      if (id === null) return null;
       const tap = tapRequest(data);
       return tap ? Object.assign({ entry, act: "tap", id }, tap) : { entry, act: "refused", id };
     }
-    case "app/scopes": return fullPage(entry) && id !== null ? { entry, act: "scopes", id } : null;
+    case "app/scopes": return id !== null ? { entry, act: "scopes", id } : null;
     case "session/start": {
-      if (!fullPage(entry) || id === null) return null;
+      if (id === null) return null;
       const item = sessionItem(data.item);
       const scope = data.scope == null ? null : data.scope;
       if (!item || (scope !== null && !(typeof scope === "string" && SCOPE.test(scope)))) return { entry, act: "refused", id };
       return { entry, act: "session-start", id, item, scope, open: data.open === true };
     }
     case "session/open": {
-      if (!fullPage(entry) || id === null) return null;
+      if (id === null) return null;
       const item = sessionItem(data.item);
       const ok = item && typeof data.binding === "string" && BINDING.test(data.binding);
       return ok ? { entry, act: "session-open", id, item, binding: data.binding } : { entry, act: "refused", id };
@@ -229,7 +197,6 @@ function routeAppMessage(registry, source, data) {
     case "session/unwatch":
     case "session/console":
     case "session/ask": {
-      if (!fullPage(entry)) return null;
       const item = sessionItem(data.item);
       if (!item) return null;
       const act = "session-" + data.thalamus.slice("session/".length);
@@ -310,20 +277,20 @@ function sessionState(find, feedState, startedMs, nowMs, startWaitMs) {
 // `allow-scripts` and nothing else: no allow-same-origin (the frame would share this page's
 // origin and could call the console's API directly), no allow-popups, no
 // allow-top-navigation, no allow-forms.
-function appFrame(app, mode, view) {
-  const hash = mode === "tile" ? "#tile" : view ? "#" + view : "";
+function appFrame(app, view) {
+  const hash = view ? "#" + view : "";
   const f = document.createElement("iframe");
   f.className = "b-app-frame";
   f.setAttribute("sandbox", "allow-scripts");
   f.setAttribute("referrerpolicy", "no-referrer");
   f.src = "api/jobs/apps/" + encodeURIComponent(app) + "/files/index.html" + hash;
-  f.title = app + (mode === "tile" ? " tile" : "");
+  f.title = app;
   f.dataset.app = app;
   return f;
 }
 
-function registerFrame(frame, widgetId, app, mode) {
-  if (frame.contentWindow) apps.set(frame.contentWindow, { widgetId, app, mode, frame });
+function registerFrame(frame, app) {
+  if (frame.contentWindow) apps.set(frame.contentWindow, { app, frame });
 }
 
 // ---------------------------------------------------------------- an app's own API
@@ -446,15 +413,11 @@ async function hostMessage(ev, hooks) {
   if (fn) return fn(win, r);
 }
 
-function pruneApps() {
-  for (const [win, e] of apps) if (!e.frame.isConnected) apps.delete(win);
-}
-
 function post(win, msg) { try { win.postMessage(msg, "*"); } catch (_) { /* frame gone */ } }
 
 // ------------------------------------------- a board item's session (contract 2-4)
 //
-// An app's full page asks about the session for one of its items; the hosting page asks the
+// An app asks about the session for one of its items; the hosting page asks the
 // console, and relays what it learns back to that frame. A frame never calls the console.
 //
 // Decisions the contract leaves to the page, taken here:

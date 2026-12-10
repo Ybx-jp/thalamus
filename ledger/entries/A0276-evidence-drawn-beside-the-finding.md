@@ -43,7 +43,22 @@ none
 - 2026-11-30T14:45:00-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingSheet" =sha256:66bd9c017923a0fd376d49a89ab66ebafa1c617b5e2b526a6adc8908589d1385
   note: the sheet's section and grabber are built into variables and handed to sheetSwipe for the pull-down close; the evidence section's place between why it matters and the original text is unchanged
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "evidenceStrip" =sha256:d2b06f3ffd4ffb968532200451ed7378a7e9fece128b36b0b2660a7f69a3768f
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "sourceLink" =sha256:7f01ee3afacab89459adc0f18e13dca898c44498c5f2d3ebd09558563a1a1acb
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingSheet" =sha256:66bd9c017923a0fd376d49a89ab66ebafa1c617b5e2b526a6adc8908589d1385
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-10T00:20:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "STATIC" =sha256:215b9e1360b7a608e6b5bc9f226cacf941e2aae8e1bdbd020e5e2f4db3659642
+  note: board.html, jobs.html, board.js, jobs.js, surface.js and cards.js are removed, and the console serves no page of the jobs source's data (STATIC lists none). A source's screens are now an app it serves in app.html's sandboxed frame (A0328), and what that app draws is the app's.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
-- docs/console.md · standing · cites-as-live

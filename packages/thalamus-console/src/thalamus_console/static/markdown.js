@@ -1,5 +1,4 @@
-// Markdown to HTML, for every console page that shows text written as markdown: the
-// roster's read view (app.js) and the board's pair widget (board.js). A classic script
+// Markdown to HTML, for the roster's read view (app.js). A classic script
 // with no side effects at load, so a page includes it before the script that calls it.
 "use strict";
 

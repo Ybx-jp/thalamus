@@ -108,9 +108,9 @@ suite("sheet — the gesture");
 // wire sheetSwipe, and every page whose scripts wire it must load sheet.js first.
 suite("sheet — every grabber has the gesture behind it");
 const BAR = String.raw`[\w-]*-(?:grab|grip)`;
-const css = ["style.css", "surface.css", "board.css", "jobs.css"].map((f) => [f, read(f)]);
+const css = fs.readdirSync(STATIC).filter((f) => f.endsWith(".css")).sort().map((f) => [f, read(f)]);
 const barClasses = new Set(css.flatMap(([, src]) => [...src.matchAll(new RegExp(String.raw`\.(${BAR})\b`, "g"))].map((m) => m[1])));
-check(`the stylesheets declare the bars: ${[...barClasses].join(", ")}`, barClasses.size >= 4);
+check(`the stylesheets declare the bars: ${[...barClasses].join(", ")}`, barClasses.size > 0);
 
 const SCRIPTS = fs.readdirSync(STATIC).filter((f) => f.endsWith(".js") && f !== "sheet.js" && f !== "sw.js");
 const JS_DRAW = new RegExp(String.raw`h\("div\.(${BAR})"|className = "(${BAR})"`, "g");
@@ -123,7 +123,7 @@ for (const f of SCRIPTS) {
   const wired = (src.match(/\bsheetSwipe\(/g) || []).length;
   check(`${f}: ${drawn.length} bar(s) drawn (${drawn.join(", ")}), ${wired} wired`, wired >= drawn.length);
 }
-const PAGES = ["index.html", "board.html", "jobs.html"];
+const PAGES = fs.readdirSync(STATIC).filter((f) => f.endsWith(".html")).sort();
 for (const page of PAGES) {
   const html = read(page);
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]);

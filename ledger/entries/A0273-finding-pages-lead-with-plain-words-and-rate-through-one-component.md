@@ -61,7 +61,32 @@ none
 - 2026-12-07T22:12:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:e16aa4b18545ebba6793923ba0f954bb7aaeca35a66958944c8e9003e9b1492d
   note: the findings widget's kind is renamed items, and cardFoot gives it the inbox's "N more ›" line under that name; it still prints the source line outside edit mode and the foot's table names inside it. The assertion is unaffected.
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_spec.py § "test_the_tone_vocabulary_is_closed_and_runs_map_one_to_one" =sha256:f85f2d8f2bc48134c736b8a4b63f15a0ff7d25c561ee418d2f3f4886b6d74e79
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "findingCard" =sha256:3733db4da487fafee1c49bbcf347f8f993d4d99eeec9bd54dab6ba1da5a6a7b0
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "verdictBody" =sha256:c0c84161494192ea5b1b9845797e6197edc0f9888da6e8ea0d804978af609a6d
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/surface.js § "switchDraft" =sha256:07f74383aed1c71128edbaf1e02d106f85ed848870ec6da5e063e25983ef9ec4
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "cardFoot" =sha256:e16aa4b18545ebba6793923ba0f954bb7aaeca35a66958944c8e9003e9b1492d
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-10T00:20:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "STATIC" =sha256:215b9e1360b7a608e6b5bc9f226cacf941e2aae8e1bdbd020e5e2f4db3659642
+  note: board.html, jobs.html, board.js, jobs.js, surface.js and cards.js are removed, and the console serves no page of the jobs source's data (STATIC lists none). A source's screens are now an app it serves in app.html's sandboxed frame (A0328), and what that app draws is the app's. The status, finding and rating shapes left the jobs source contract with them (jobs_source.openapi.json).
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
-- docs/console.md · standing · cites-as-live

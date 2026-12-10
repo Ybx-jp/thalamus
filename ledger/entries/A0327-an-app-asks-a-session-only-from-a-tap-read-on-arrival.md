@@ -37,6 +37,9 @@ none
 <!-- APPEND BELOW THIS LINE ONLY -->
 
 ## Verdicts
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: The session cases no longer check fullPage, which went with the board's tiles; app.html's frame was always a full page, and the tap mark and the grant this entry rests on are checked in hostMessage and sessionMessage, unchanged. The cohort is now app.html's frames alone. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

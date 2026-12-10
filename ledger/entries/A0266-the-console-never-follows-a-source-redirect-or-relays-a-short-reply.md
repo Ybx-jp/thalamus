@@ -37,5 +37,21 @@ none
 
 ## Verdicts
 
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_source.py § "test_a_redirect_is_refused_and_the_token_goes_nowhere" =sha256:77157c06c17af998e7426f418c2d5b41c86686cc62b2bdefa2a570304fcad382
+  artifact: sha256:46673434e0acdef8615114d532878ae0aa36f58f3becd30a089e4eb9b6cd01ab
+  note: propagated from a moved ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_source.py § "test_a_truncated_reply_is_a_failure_not_a_short_answer" =sha256:c96ea59434ab543e3c668e67fab238d7c01f6d4654ea155be9bcc24d21f3ee1d
+  artifact: sha256:0fedd9e41f405ad7fd9fec081bab0a62e8cac25f1b0ca5614f2e4debfe7cbba3
+  note: propagated from a moved ground
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: tests/test_console_jobs_source.py § "test_a_redirect_is_refused_and_the_token_goes_nowhere" =sha256:46673434e0acdef8615114d532878ae0aa36f58f3becd30a089e4eb9b6cd01ab
+  note: The fake source's redirect route moved under apps/x/api/, the only kind of path the console now forwards; the 502, the redirected error and the redirect target recording nothing are unchanged. The assertion is unaffected.
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: tests/test_console_jobs_source.py § "test_a_truncated_reply_is_a_failure_not_a_short_answer" =sha256:0fedd9e41f405ad7fd9fec081bab0a62e8cac25f1b0ca5614f2e4debfe7cbba3
+  note: The fake source's short route moved under apps/x/api/; the 502 and the truncated error are unchanged. The assertion is unaffected.
+
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

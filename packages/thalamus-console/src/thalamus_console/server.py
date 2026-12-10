@@ -856,28 +856,17 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/markdown.js": ("markdown.js", "application/javascript; charset=utf-8"),
-    # The bottom-sheet drag, shared by the roster, the board and the jobs page.
+    # The bottom-sheet drag.
     "/sheet.js": ("sheet.js", "application/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
     "/work.js": ("work.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
-    # The jobs and board pages. Pages of their own rather than views inside the
-    # roster's shell: they read the jobs source, not tmux, and share nothing with the
-    # roster's poll but the tokens in style.css.
-    "/jobs.html": ("jobs.html", "text/html; charset=utf-8"),
-    "/jobs.js": ("jobs.js", "application/javascript; charset=utf-8"),
-    "/jobs.css": ("jobs.css", "text/css; charset=utf-8"),
-    "/board.html": ("board.html", "text/html; charset=utf-8"),
-    "/board.js": ("board.js", "application/javascript; charset=utf-8"),
-    "/board.css": ("board.css", "text/css; charset=utf-8"),
-    "/surface.css": ("surface.css", "text/css; charset=utf-8"),
-    "/surface.js": ("surface.js", "application/javascript; charset=utf-8"),
-    # The dispatch card and the job-branch card, shared by the board and the jobs pages.
-    "/cards.js": ("cards.js", "application/javascript; charset=utf-8"),
-    # The app host: one app full page (app.html), and the frame bridge every page that
-    # hosts an app, or shares its helpers, loads first.
+    # The app host: one app full page (app.html), and the frame bridge it loads first. A
+    # page of its own rather than a view inside the roster's shell: it reads the jobs
+    # source, not tmux, and shares nothing with the roster's poll but the tokens in
+    # style.css.
     "/app.html": ("app.html", "text/html; charset=utf-8"),
     "/apppage.js": ("apppage.js", "application/javascript; charset=utf-8"),
     "/apppage.css": ("apppage.css", "text/css; charset=utf-8"),
@@ -2859,9 +2848,11 @@ class Handler(BaseHTTPRequestHandler):
         """Forward to the jobs source (`jobs_source.forward`) and relay its reply."""
         from thalamus_console import jobs_source
 
-        reply = jobs_source.forward(self.cfg.jobs_source, self.cfg.jobs_token_file,
-                                    "POST" if body is not None else "GET",
-                                    path[len("/api/jobs/"):], query, body)
+        method, rest = "POST" if body is not None else "GET", path[len("/api/jobs/"):]
+        if not jobs_source.proxied(method, rest):
+            return self._send(404, {"error": "the console forwards only an app's list, files and API"},
+                              headers=list(jobs_source.FORCED_HEADERS))
+        reply = jobs_source.forward(self.cfg.jobs_source, self.cfg.jobs_token_file, method, rest, query, body)
         self._send(reply.status, reply.body, reply.headers.get("Content-Type", "application/json"),
                    cache=reply.headers.get("Cache-Control"),
                    headers=jobs_source.relay_headers(reply.headers))
@@ -3153,8 +3144,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "distill": distill_rows(),
                                     "tmux_socket": tmux_socket(),
                                     "grace_s": RECYCLE_GRACE_S,
-                                    # Whether the jobs and board pages have a source to
-                                    # read; the header links follow it.
+                                    # Whether there is a jobs source to list apps; the
+                                    # header's app words follow it.
                                     "jobs": bool(self.cfg.jobs_source)})
         if path == "/api/read":
             # The read view: this window's session as prose and collapsed tool
@@ -3343,7 +3334,6 @@ class Handler(BaseHTTPRequestHandler):
                                     # while after every edit — and a shell chip whose
                                     # POST would 404 is a button that does nothing.
                                     "shell": True,
-                                    "board": bool(self.cfg.jobs_source),
                                     "experts": has_experts()})
         if path.startswith("/api/jobs/"):
             return self._jobs(path, query)
@@ -3396,12 +3386,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, {"error": "body must be a JSON object"})
 
         if path.startswith("/api/jobs/"):
-            # Past the Origin gate above, like every write here: the jobs source's
-            # actions (run now, replay, revert, a label) are writes the operator's
-            # own page asked for, and nothing else's. A tap on an item card goes only
-            # through /api/board/items/.../do, which records it first.
-            if re.fullmatch(r"/api/jobs/board/items/[^/]+/[^/]+/do/?", path):
-                return self._send(404, {"error": "a tap goes to /api/board/items/<kind>/<id>/do"})
+            # Past the Origin gate above, like every write here: a write to an app's API
+            # is one the operator's own page asked for, and nothing else's. A tap on an
+            # item card is not forwarded (`jobs_source.proxied`); it goes only through
+            # /api/board/items/.../do, which records it first.
             return self._jobs(path, "", json.dumps(data).encode())
 
         if board_routes.handles(path):

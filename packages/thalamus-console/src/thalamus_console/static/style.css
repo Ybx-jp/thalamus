@@ -912,7 +912,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
 .glyph-btn::after {
   content: ""; position: absolute; inset: 0 calc(-3 * var(--hu));
 }
-/* The jobs and board links: words in the header's control slot. 44 px tall so the
+/* Word links in the header's control slot (media, the source's apps). 44 px tall so the
    word is a thumb target, not just its glyph box. */
 .navlink {
   font: 400 calc(13.12 * var(--hu, 1px)) var(--ui);
@@ -922,7 +922,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
   align-items: center;
 }
 .navlink[hidden] { display: none; }
-/* The source's header apps lay out as the header's own children, like board and jobs. */
+/* The source's header apps lay out as the header's own children. */
 .app-links { display: contents; }
 .admin {
   position: fixed;

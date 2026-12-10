@@ -50,6 +50,17 @@ none
 - 2026-12-09T18:47:09-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
   note: routeAppMessage gains the app/tap, app/scopes, session/start and session/open cases, each returning null unless fullPage(entry) holds and the message has an id; no existing case changed. The entry is still found by registry.get(source) before any case.
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appFrame" =sha256:6e72694e6ca6aa50ad2660022881da3e596912138d04b904f6206336a7b2fe77
+  artifact: sha256:6ed7974e1470290da969c4345fc357f73f42e8ff4afd231be21a746aa3e16677
+  note: propagated from a moved ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  artifact: sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: propagated from a moved ground
+- 2026-12-10T00:20:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0328-app-html-sandboxes-its-frame-and-routes-by-window · supersedes
+  note: the Assertion named the board as a host; app.html is now the only page that hosts an app frame. The sandbox and the routing by sending window are unchanged.
 
 ## References
-- docs/console.md · standing · cites-as-live

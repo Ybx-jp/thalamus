@@ -39,7 +39,6 @@ class Fake:
         self.spawned: list[tuple] = []
         self.dos: list[tuple] = []
         self.do_reply: tuple = (200, {})
-        self.view_reply: tuple = (200, {"text": ""})
         self.pin_on_spawn = True
         self.waiting = ""
         self.clock = 1_000_000.0
@@ -55,10 +54,6 @@ class Fake:
         if rest.startswith("board/items/") and rest.endswith("/do"):
             self.dos.append(("/".join(rest.split("/")[2:4]), body))
             return self.do_reply
-        if rest.startswith("board/items/") and rest.endswith("/card"):
-            return self.do_reply
-        if rest.startswith("board/items/") and "/view/" in rest:
-            return self.view_reply
         if rest.startswith("board/items/") and rest.endswith("/act"):
             self.acts.append(body)
             return self.act_reply
@@ -406,22 +401,11 @@ def test_a_refused_tap_passes_the_sources_sentence_and_status_through(env, reply
         assert e.value.message == "Not now."
 
 
-def test_a_view_is_an_https_link_or_the_tail_of_its_text(env):
-    env.view_reply = (200, {"url": "https://github.com/o/r/pull/9"})
-    assert bi.view(env.host(), "thing", ITEM, "see") == {"url": "https://github.com/o/r/pull/9"}
-    env.view_reply = (200, {"url": "http://example.com/x"})
-    with pytest.raises(Refused) as e:
-        bi.view(env.host(), "thing", ITEM, "see")
-    assert e.value.status == 502
-    env.view_reply = (200, {"text": "a" * 10 + "b" * bi.MAX_VIEW})
-    assert bi.view(env.host(), "thing", ITEM, "see") == {"text": "b" * bi.MAX_VIEW}
-
-
 def test_the_tap_routes_are_the_boards_and_the_tap_is_a_side_effect(env):
     env.do_reply = (200, CARD)
     h = env.host()
     assert board_routes.handle("POST", "/api/board/items/thing/it-1/do", "", {"action": "send"}, h) == (200, CARD)
-    assert board_routes.handle("GET", "/api/board/items/thing/it-1/card", "", {}, h) == (200, CARD)
+    assert board_routes.handle("GET", "/api/board/items/thing/it-1/card", "", {}, h)[0] == 404
     assert ("POST", "/api/board/items/<kind>/<id>/do") in board_routes.SIDE_EFFECTS
     assert board_routes.handle("POST", "/api/board/dispatch", "", {}, h)[0] == 404
 

@@ -2,9 +2,8 @@
 // the order each page names them. A top-level function declared in two of them is not an
 // error: the later one silently replaces the earlier for every caller, including the
 // earlier script's own. `media.js`'s `renderCard` once replaced a read-view renderer of
-// the same name in `app.js`, and the cards it drew came out empty with no error anywhere;
-// `board.js`'s `findingSheet` replaced `surface.js`'s on the board, and the rating inbox's
-// sheet opened empty. A top-level `const`, `let` or `class` declared twice is a load-time
+// the same name in `app.js`, and the cards it drew came out empty with no error anywhere.
+// A top-level `const`, `let` or `class` declared twice is a load-time
 // SyntaxError that keeps the later script from running at all. So on every page, every
 // name a loaded script declares at top level is declared once.
 
@@ -21,8 +20,8 @@ const PAGES = fs.readdirSync(STATIC).filter((f) => f.endsWith(".html")).sort();
 const DECL = /^(?:(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(|(?:const|let|var|class)\s+([A-Za-z_$][\w$]*))/gm;
 
 suite("globals — one declaration per name across each page's scripts");
-check("the board, jobs and console pages are all checked",
-  ["board.html", "index.html", "jobs.html"].every((p) => PAGES.includes(p)));
+check("the console and app pages are both checked",
+  ["app.html", "index.html"].every((p) => PAGES.includes(p)));
 for (const page of PAGES) {
   const html = fs.readFileSync(path.join(STATIC, page), "utf8");
   // Every script the page runs, in its order: a file by name, an inline one by position.

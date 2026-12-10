@@ -35,5 +35,13 @@ none
 
 ## Verdicts
 
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:dd0ca6a731c02bc5186b1c1ad817ee7666d4ac918d1fa1d1653a5cdd988a5ded
+  artifact: sha256:9e9bb6f0ae5868e6a5ffff2a37a3c3e4aab4bc04a72c7b88b1818f601dc4c2cb
+  note: propagated from a moved ground
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:d8f92e3494e3d87942421ae3dc98bae95becaf1662b7ff0ab331331cf0e39ccb
+  note: appFrame and registerFrame lost their mode and widget arguments, and the run hook went with the jobs page; the refusal now says which of the two happened, an unreachable source (with the reason ensureAppList recorded in appListError) or an app the source does not list, still one line through noApp with its link back; parsing the hash, refusing an app the source does not list and replacing main with the single frame are unchanged. The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live

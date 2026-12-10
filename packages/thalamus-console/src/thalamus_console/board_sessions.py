@@ -1,6 +1,6 @@
 """Board sessions — a board item and the pinned session started for it.
 
-The board page asks, the console acts, and this module is the only writer of every record
+An app asks through the console's app host (static/bridge.js), the console acts, and this module is the only writer of every record
 about those sessions. A *binding* (`bs-<12 hex>`) joins an item `{kind, id}` to a window: the
 binding rides the window's argv (`env THALAMUS_BOARD_BINDING=...`, so it survives a recycle),
 the SessionStart hook copies it into the pin-ledger row, and the newest ledger row carrying it
@@ -19,10 +19,10 @@ instructions, after the console's own header), `kickoff` (the first message type
 `tools` (which of the console's board tools it is offered) and `actions` (what `board_act`
 can ask the item's app to do). An `act` call goes to the source, which checks it and answers
 the line the model reads and, when the app should see it, an event; `feed` hands that event
-to the board page as an item of role `act`, and the page relays it to the app's frame as
+to the app host as an item of role `act`, and the host relays it to the app's frame as
 `session/act`.
 
-A session has a `role` (empty for one the operator starts from the board). The source may
+A session has a `role` (empty for one the operator starts from an app). The source may
 start, read, prompt and close an item's sessions itself (`board_items`), and names the role it
 wants: a live session is reused only for the same role, and an item has at most two live.
 

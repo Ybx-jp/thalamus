@@ -1,14 +1,14 @@
-"""Board items the source drives: the operator's taps on an item's card, and the source's own
-calls back into the console for that item's sessions.
+"""Items the source drives: the operator's taps on an item's card, and the source's own calls
+back into the console for that item's sessions.
 
-A widget of kind `items` lists rows the jobs source serves, each `{item, card}`, and every word
-a card says about its item is the source's. A tap on one of its actions is
+An app draws an item's card, and every word the card says is the source's. A tap on one of its
+actions reaches the console as `app/tap` from the app's frame (bridge.js), sent only from a
+tap's activation, and is
 
     POST /api/board/items/<kind>/<id>/do {action, scope?, text?}  ->  POST board/items/{kind}/{id}/do
 
-and the source answers the new card. `card` and `view/<action>` are read the same way. The
-console knows no kind and no action: it checks shapes, relays, and keeps one fact of its own,
-the tap record:
+and the source answers the new card. The console knows no kind and no action: it checks
+shapes, relays, and keeps one fact of its own, the tap record:
 
     taps/<kind>/<id>.json   {tapped_ms, action}     (0600, under the board directory)
 
@@ -37,11 +37,8 @@ from thalamus_console import board_sessions as bs
 from thalamus_console.board_sessions import Host, Refused
 
 DO_ACTION = re.compile(r"^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$")
-VIEW_ACTION = re.compile(r"^[a-z][a-z0-9_-]{0,30}$")
 TAP_TTL_S = 7 * 86400
 MAX_TEXT = bs.MAX_SAY
-MAX_VIEW = 200_000
-MAX_URL = 2048
 
 
 # ------------------------------------------------------------------ the tap record
@@ -96,33 +93,6 @@ def do(host: Host, kind: str, ident: str, body: dict) -> dict:
     if status != 200 or not isinstance(card, dict):
         raise _source_error(status, card, "the jobs source did not take that action")
     return card
-
-
-def card(host: Host, kind: str, ident: str) -> dict:
-    bs._item_path(kind, ident)
-    status, out = host.source("GET", f"board/items/{kind}/{ident}/card")
-    if status != 200 or not isinstance(out, dict):
-        raise _source_error(status, out, "the jobs source has no card for that item")
-    return out
-
-
-def view(host: Host, kind: str, ident: str, action: str) -> dict:
-    """What an action with `show: "text"` opens: an https link, or text (at most MAX_VIEW characters)."""
-    bs._item_path(kind, ident)
-    if not VIEW_ACTION.match(action or ""):
-        raise Refused(400, "bad action")
-    status, out = host.source("GET", f"board/items/{kind}/{ident}/view/{action}")
-    if status != 200 or not isinstance(out, dict):
-        raise _source_error(status, out, "the jobs source has nothing to show for that")
-    url = out.get("url")
-    if isinstance(url, str):
-        if len(url) > MAX_URL or not re.match(r"^https://[^\s]+$", url):
-            raise Refused(502, "the jobs source answered a link that is not https")
-        return {"url": url}
-    text = out.get("text")
-    if isinstance(text, str):
-        return {"text": text[-MAX_VIEW:]}
-    raise Refused(502, "the jobs source answered neither a link nor text")
 
 
 def where(host: Host, binding: str, kind: str = "", ident: str = "") -> dict:
