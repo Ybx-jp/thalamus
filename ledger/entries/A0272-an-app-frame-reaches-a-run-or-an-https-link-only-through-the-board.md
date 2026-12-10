@@ -58,6 +58,15 @@ none
 - 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
   note: the section's span picked up the rewritten plain comment above `const SESSION_KIND`, which replaced the per-kind table that followed routeAppMessage; the run and link routing is unchanged
+- 2026-12-09T17:33:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-09T17:33:13-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b367301df43d4f8f41334db94d5101e3653f9e1fd539f382062f29827c184b44
+  note: routeAppMessage and httpsUrl moved to bridge.js; the app/run, app/link and app/open cases are unchanged, and the board still acts on them through hostMessage's hooks. The assertion is unaffected.
+- 2026-12-09T17:45:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0323-an-app-frame-reaches-a-run-or-an-https-link-only-through-its-host · supersedes
+  note: routeAppMessage and httpsUrl moved to bridge.js and serve app.html too; the successor pins both where they are now, since a corroboration in another file leaves the ground unwatched. The run, link and open filters are unchanged.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

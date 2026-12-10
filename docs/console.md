@@ -259,7 +259,8 @@ the danger colour; a healthy link says nothing. The header is one row that never
 wraps, truncates or widens the page: on a screen narrower than its widest possible row
 (about 410 px, with `no signal`, board, jobs and a 3-digit media count) the whole bar
 is scaled down together, fonts, gaps and hit areas alike, by a factor set from the
-screen width alone, so it does not change size when a word appears.
+screen width alone, so it does not change size when a word appears. The apps a jobs
+source puts in the header (below) are measured into that row once, when they arrive.
 
 **The session marker** sits above the composer in the mirror. It carries the four
 facts the pane cannot: which session you are in, which project it is rooted in, how
@@ -849,6 +850,25 @@ never cached — a stale pane would be a lie.
 
 ---
 
+### Apps
+
+A jobs source can serve apps: pages of its own that the console shows without knowing what
+they are. Each app the source lists with `nav` is a word in the header, at most three of
+them, and opens the app full page at `app.html#<app>`. The page puts the app's frame over
+the whole screen and draws nothing of its own, so the app draws its own way back; the
+system's back returns to the roster.<!-- (A0320, cites-as-live) -->
+
+The frame is sandboxed to scripts alone, as an app widget's is on the board (below), and
+reaches the console only by message.<!-- (A0322, cites-as-live) -->
+It asks its own app's API with `app/call`: the
+console sends `GET` or `POST apps/<app>/api/<path>` to the source, attaching the token
+itself, and hands back the answer. The app is the one the frame was opened for, never one
+the message names; a path that could leave that API is dropped; writes are capped at five
+in a burst and two a second, and eight calls in flight. What a call means is the app's and
+the source's.<!-- (A0321, cites-as-live) -->
+The app reports the view it shows with `app/navigate`, and the page keeps it in the
+address, so a reload or a shared link opens on it.<!-- (A0325, cites-as-live) -->
+
 ### Jobs
 
 With `--jobs-source` set, the header carries a **jobs** link. It opens pages for
@@ -931,7 +951,7 @@ An app widget is a small page a person or a job built, such as a trainer that ru
 engine compiled to WebAssembly in the page. The board runs it in a frame sandboxed to scripts alone,
 so it has an opaque origin. The board acts on a message only when it comes from one of
 its own app frames, and it identifies the app by the frame that sent it, never by
-anything the message says.<!-- (A0264, cites-as-live) -->
+anything the message says.<!-- (A0322, cites-as-live) -->
 The app gets only the fields its grant names, and it writes back only through the
 board. The page's own policy keeps a frame from navigating to another origin.
 
@@ -940,7 +960,7 @@ about one of its items, such as an **Ask about this entry** button. The board
 starts the session, relays its replies, suggestions and scratch views to the app's page,
 and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
 itself. A question goes, and a session starts, only when you have just tapped in the
-page.<!-- (A0289, cites-as-live) -->
+page.<!-- (A0324, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
 window.
 

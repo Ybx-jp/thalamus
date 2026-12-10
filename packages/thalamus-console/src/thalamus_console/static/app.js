@@ -1065,6 +1065,45 @@ fitHeader();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeader(true));
 window.addEventListener("resize", () => fitHeader());
 
+// The apps the jobs source puts in the header: each app in its list with `nav: true`, as a
+// word linking to app.html#<id>. At most NAV_APPS_MAX, so a source cannot crowd out the
+// header; an id out of shape is skipped, and a title is printed as text, cut to 24 characters.
+const NAV_APPS_MAX = 3;
+function navApps(list) {
+  const out = [];
+  for (const a of Array.isArray(list) ? list : []) {
+    if (!a || a.nav !== true || typeof a.id !== "string") continue;
+    if (!/^[A-Za-z0-9._-]{1,80}$/.test(a.id) || a.id.indexOf("..") >= 0) continue;
+    const title = typeof a.title === "string" && a.title.trim() ? a.title.trim().slice(0, 24) : a.id;
+    out.push({ id: a.id, title, href: "app.html#" + a.id });
+    if (out.length === NAV_APPS_MAX) break;
+  }
+  return out;
+}
+
+// Asked once per page load: the list changes when the source's config does, not per poll.
+let navAppsAsked = false;
+async function showNavApps() {
+  if (navAppsAsked) return;
+  navAppsAsked = true;
+  let list = [];
+  try {
+    const r = await req("api/jobs/apps", { cache: "no-store" });
+    if (r.ok) list = (await r.json()).apps;
+  } catch (_) { /* no source, no links */ }
+  const links = navApps(list).map((a) => {
+    const el = document.createElement("a");
+    el.className = "admin-btn navlink";
+    el.href = a.href;
+    el.textContent = a.title;
+    return el;
+  });
+  const box = document.getElementById("app-links");
+  if (!box || !links.length) return;
+  box.replaceChildren(...links);
+  fitHeader(true);
+}
+
 function setConn(state) {
   els.conn.className = "conn " + state;
   els.connLabel.textContent =
@@ -1081,6 +1120,7 @@ async function poll() {
     // The board and jobs links exist only where the server has a jobs source.
     document.getElementById("jobs-link").hidden = !data.jobs;
     document.getElementById("board-link").hidden = !data.jobs;
+    if (data.jobs) showNavApps();
 
     const changed = next.length !== windows.length ||
       next.some((w, i) => !windows[i] || windows[i].index !== w.index ||

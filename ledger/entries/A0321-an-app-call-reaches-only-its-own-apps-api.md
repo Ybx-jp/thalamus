@@ -1,0 +1,42 @@
+---
+id: A0321-an-app-call-reaches-only-its-own-apps-api
+kind: claim
+stated: 2026-12-09T17:32:19-08:00
+author: architect
+grade: argued
+supersedes: none
+verbatim_sha: 477702a5c43ad3c4c22139793649ea615cfc9b788124dc0d6553893a4bd803d1
+---
+
+## Assertion
+
+A frame's app/call reaches only the source's apps/<app>/api/<path> for the app the frame was registered for, never one the message names; a path that could leave that API, a method other than GET or POST, a non-object or oversized POST body, or a call past the write bucket or the in-flight cap is answered without any request.
+
+## Scope
+
+metric: which source path an app/call message causes the host page to request, if any
+cohort: every app frame registered on board.html or app.html
+condition: the source's token is attached by the console's proxy, never by the page; the source checks the call again on its side
+
+## Grounds
+
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b367301df43d4f8f41334db94d5101e3653f9e1fd539f382062f29827c184b44
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "callRequest" =sha256:7dfefe1cb4af4db3164f5f9960b02eebbdb4362ed5b995da45495dfbed4eafad
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "callGate" =sha256:f5da762236ce2050a95a11189695fdc96c575e9c2b10b8712c13f4feacd60291
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appCall" =sha256:72cf8e88fa5d5cb30af6954b7e63658f372d663303a077cd3e8d356ac98dcabb
+
+## Warrant
+
+routeAppMessage looks the sending window up in the registry and takes the app from that entry, then accepts app/call only when callRequest returns a request, which requires GET or POST, a path matching APP_PATH (no .., no //, no leading slash), a query of the forwarder's characters, no GET body and a POST body that is a JSON object within CALL_BODY_BYTES; appCall builds the URL from the entry's app and that path only, and posts a refusal without fetching when callGate denies the call.
+
+## Backing
+
+none
+
+<!-- APPEND BELOW THIS LINE ONLY -->
+
+## Verdicts
+
+## References
+- docs/console.md · standing · cites-as-live
+- docs/console-jobs-source.md · standing · cites-as-live

@@ -68,6 +68,23 @@ none
 - 2026-12-07T13:36:18-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
   note: the section's span picked up the rewritten plain comment above `const SESSION_KIND`, which replaced the per-kind table that followed routeAppMessage; routeAppMessage itself and the frame routing are unchanged
+- 2026-12-09T17:33:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "appFrame" =sha256:3f752f9e5b05d772e9f1bac8ab923381af02e91d6f4f79789f96688206d5e932
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-09T17:33:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "routeAppMessage" =sha256:73fa8bc4f41225bf8eb88bcea84841febf6f0ffafacef9b9c4f7bf154196cddf
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-09T17:33:13-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appFrame" =sha256:6e72694e6ca6aa50ad2660022881da3e596912138d04b904f6206336a7b2fe77
+  note: appFrame moved from board.js to bridge.js, the app host board.html now loads before board.js; it builds the frame with setAttribute instead of h() and still sets sandbox to allow-scripts alone. The assertion is unaffected.
+- 2026-12-09T17:33:13-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:b367301df43d4f8f41334db94d5101e3653f9e1fd539f382062f29827c184b44
+  note: routeAppMessage moved to bridge.js; board.js's message listener hands every event to hostMessage, which calls routeAppMessage(apps, ev.source, ev.data) and still finds the app by the sending window only. New cases (app/call, app/navigate) take the app from the same registry entry. The assertion is unaffected.
+- 2026-12-09T17:45:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0322-an-app-frame-is-sandboxed-and-routed-by-its-window-on-either-host · supersedes
+  note: appFrame and routeAppMessage moved to bridge.js, where they also serve app.html's full page; a corroboration naming bridge.js is not a reading of a board.js ground, so freshness would watch neither new span. The successor pins them where they are and widens the cohort to both host pages. The sandbox and the routing are unchanged.
 
 ## References
-- docs/console.md · standing · cites-as-live

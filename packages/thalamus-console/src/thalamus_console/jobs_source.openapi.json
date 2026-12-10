@@ -4577,6 +4577,141 @@
      }
     }
    }
+  },
+  "/apps/{app}/api/{path}": {
+   "get": {
+    "operationId": "getAppApi",
+    "summary": "A read from an app's own API, for its frame",
+    "description": "The console calls this only for a frame of this app that asked with `app/call`, adding the query the frame named. What the path means is the app's.",
+    "parameters": [
+     {
+      "name": "app",
+      "in": "path",
+      "required": true,
+      "description": "An app id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+      }
+     },
+     {
+      "name": "path",
+      "in": "path",
+      "required": true,
+      "x-multi-segment": true,
+      "description": "A path below the app's API, which the app names. The console's forwarder refuses any path containing `..` or `//`, or starting with `/`, with 400 before it reaches a source.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)(?!.*//)[A-Za-z0-9._:-]+(/[A-Za-z0-9._:-]+)*$"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppAnswer"
+        },
+        "example": {
+         "rows": [
+          {
+           "id": "r1",
+           "label": "First row"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   },
+   "post": {
+    "operationId": "callAppApi",
+    "summary": "A write to an app's own API, for its frame",
+    "description": "The console calls this only for a frame of this app that asked with `app/call`, at most five in a burst and then two a second. What the call does is the app's.",
+    "parameters": [
+     {
+      "name": "app",
+      "in": "path",
+      "required": true,
+      "description": "An app id.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+      }
+     },
+     {
+      "name": "path",
+      "in": "path",
+      "required": true,
+      "x-multi-segment": true,
+      "description": "A path below the app's API, which the app names. The console's forwarder refuses any path containing `..` or `//`, or starting with `/`, with 400 before it reaches a source.",
+      "schema": {
+       "type": "string",
+       "pattern": "^(?!.*\\.\\.)(?!.*//)[A-Za-z0-9._:-]+(/[A-Za-z0-9._:-]+)*$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppCall"
+       },
+       "example": {
+        "id": "r1",
+        "label": "Renamed"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AppAnswer"
+        },
+        "example": {
+         "ok": true
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     }
+    },
+    "x-side-effect": true
+   }
   }
  },
  "components": {
@@ -8496,6 +8631,10 @@
           "read",
           "write"
          ]
+        },
+        "nav": {
+         "type": "boolean",
+         "description": "Shown as a word in the console's header, opening the app full page (app.html#<id>). Absent means not shown."
         }
        },
        "required": [
@@ -11098,6 +11237,15 @@
       }
      }
     ]
+   },
+   "AppAnswer": {
+    "description": "What an app's own API answers. Its shape is the app's own: the console relays it to the app's frame as `app/answer` and reads nothing in it.",
+    "x-app-owned": true
+   },
+   "AppCall": {
+    "type": "object",
+    "description": "What an app's frame sends its own API (`app/call`). Its shape is the app's own; the console checks only that it is a JSON object of at most 64 KB.",
+    "x-app-owned": true
    }
   },
   "responses": {
