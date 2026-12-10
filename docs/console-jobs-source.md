@@ -103,13 +103,16 @@ The page gets data and writes rows only through the board, by `postMessage`:
 | app | `{"thalamus": "app/open", "view"?, "sheet"?}` / `{"thalamus": "app/close"}` | open the app full screen / close it |
 | app | `{"thalamus": "app/run", "run"}` | go to that job run's page |
 | app | `{"thalamus": "app/link", "url"}` | open an https link in a new tab |
+| app | `{"thalamus": "app/call", "id", "method", "path", "query"?, "body"?}` | ask my own API |
+| host | `{"thalamus": "app/answer", "id", "ok", "status", "data"? , "error"?}` | the answer of `GET` or `POST apps/<app>/api/<path>` |
+| app | `{"thalamus": "app/navigate", "view"}` | I now show this view (full page only) |
 
 Only a tile opens. `view` becomes the full page's hash, so the page can open on one
 item; it is a token of letters, digits, `.`, `_` and `-`, at most 64 characters, and
 any other value is dropped. `"sheet": true` lays the full page over the board behind a
 scrim and leaves its frame transparent, for a page that draws a bottom sheet. `run` is
 a run id as `runs/<id>` takes it, and `url` must be https; either frame may send them,
-and anything else is dropped, because the frame itself can navigate nowhere.<!-- (A0272, cites-as-live) --> A tile
+and anything else is dropped, because the frame itself can navigate nowhere.<!-- (A0323, cites-as-live) --> A tile
 may put `suffix` in its tile result, which the board prints after the widget's title.
 After a write succeeds, the board sends its `data` to the app's other frames as
 `app/data` and re-evaluates every widget bound to that app. A page that draws a grabber
@@ -122,6 +125,19 @@ it routes the message by that frame, never by an id in the body. A write is capp
 4 KB and one per second per app. `GET apps/<app>/data` returns only the fields the
 app's grant names, and `POST apps/<app>/write` checks the row against the grant's
 schema. Whatever an app is not granted never reaches its frame.
+
+### An app's own API and its full page
+
+`apps/<app>/api/<path>` is the app's own: the source routes it, and the console relays
+`app/call` there for any frame of that app and reads nothing in the answer. `method` is `GET`
+or `POST`. `path` is whole segments of letters, digits, `.`, `_`, `:` and `-`, at most twelve;
+`query` takes the forwarder's characters; a `POST` body is a JSON object of at most 64 KB.
+Anything else is answered `ok: false`, status 400, with no request made.<!-- (A0321, cites-as-live) --> A source that refuses answers its usual `{"error"}`, which arrives
+as `app/answer` with `ok: false` and that sentence.
+
+An app listed with `"nav": true` is a word in the console's header and opens full page at
+`app.html#<app>[/<view>]`. Only that page's frame may send `app/navigate`; its `view` has the
+shape of `path`, and the page keeps it in its address.<!-- (A0325, cites-as-live) -->
 
 ## Items a session can be started for
 

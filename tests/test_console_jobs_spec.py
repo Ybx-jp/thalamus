@@ -119,7 +119,7 @@ def test_every_post_has_a_closed_body():
 
 SIDE_EFFECTS = {"labelFinding", "runJob", "replayRun", "setAutoApply", "revertChange", "setNotifications",
                 "saveBoard", "writeApp", "pickPair", "shipCandidate", "dropCandidate", "undoCandidate",
-                "keepCandidate", "submitScratch", "mergeLanding", "tapBoardItem"}
+                "keepCandidate", "submitScratch", "mergeLanding", "tapBoardItem", "callAppApi"}
 
 
 def test_every_write_that_starts_real_work_is_marked():
@@ -187,7 +187,7 @@ def _templates() -> list[re.Pattern]:
     return out
 
 
-@pytest.mark.parametrize("page", ["jobs.js", "board.js", "surface.js", "cards.js"])
+@pytest.mark.parametrize("page", ["jobs.js", "board.js", "surface.js", "cards.js", "bridge.js", "apppage.js"])
 def test_every_path_a_page_calls_is_in_the_spec(page):
     src = (STATIC_DIR / page).read_text()
     literals = CALL.findall(src)

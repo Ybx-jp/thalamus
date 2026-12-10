@@ -19,7 +19,6 @@ const ROW_PX = 72;          // one grid row; h2 = 160 px and h3 = 248 px, D2's t
 const GAP_PX = 16;
 const WRITE_CAP_BYTES = 4096;
 const WRITE_MIN_MS = 1000;
-const APP_ID = /^[A-Za-z0-9._-]+$/;
 const DESKTOP = window.matchMedia("(min-width: 1024px)");
 
 // The range chip's choices, sent to eval as `range`. The comps draw one value
@@ -515,109 +514,6 @@ function writeGate(lastMs, nowMs, row, cap, minMs) {
   return { ok: true, bytes };
 }
 
-/**
- * What a message from an app frame asks for, or null to drop it. The frame is found by
- * `source` — the window that posted — and by nothing in the body: an app cannot name
- * another widget, because it is never asked who it is. A tile may open itself; only
- * the full-screen frame may close.
- *
- * A tile opening itself may name a `view` (the full page's hash, so it opens on one
- * item) and ask for a `sheet`: the full page laid over the board behind a scrim, for
- * a page that draws a bottom sheet rather than a screen of its own. Either frame may
- * ask the board to go to a job run (`app/run`, the jobs page's run view) or to open an
- * https link in a new tab (`app/link`); the frame itself can navigate nowhere.
- */
-function routeAppMessage(registry, source, data) {
-  const entry = registry.get(source);
-  if (!entry) return null;
-  if (!data || typeof data !== "object" || typeof data.thalamus !== "string") return null;
-  const id = (typeof data.id === "string" && data.id.length <= 64) || Number.isFinite(data.id) ? data.id : null;
-  switch (data.thalamus) {
-    case "app/ready": return { entry, act: "data" };
-    case "app/write": return { entry, act: "write", id, row: data.row };
-    case "app/open": {
-      if (entry.mode !== "tile") return null;
-      // A view token is the full page's hash; a run id is what the jobs source's
-      // `runs/<id>` route takes. Both are matched whole, so neither can carry a path.
-      const view = typeof data.view === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(data.view) ? data.view : null;
-      return { entry, act: "open", view, sheet: data.sheet === true };
-    }
-    case "app/run":
-      return typeof data.run === "string" && /^[0-9a-f]{4,32}$/.test(data.run) ? { entry, act: "run", run: data.run } : null;
-    case "app/link": {
-      const url = httpsUrl(data.url);
-      return url ? { entry, act: "link", url } : null;
-    }
-    case "app/close": return entry.mode === "full" ? { entry, act: "close" } : null;
-    case "app/resize": {
-      const px = Number(data.height);
-      if (entry.mode !== "tile" || !Number.isFinite(px)) return null;
-      // The floor only keeps a tile from vanishing; an app's empty state may be shorter
-      // than a full one (Q3's "Nothing held back" is two lines).
-      return { entry, act: "resize", height: Math.min(640, Math.max(40, Math.round(px))) };
-    }
-    // A board item's session (the board-and-Claude contract, 4.2). Only the full page may
-    // talk about one, never a tile; the item is checked for shape here and the app's grant
-    // for its kind by the caller, and the console's source checks both again.
-    case "session/watch":
-    case "session/unwatch":
-    case "session/console":
-    case "session/ask": {
-      if (entry.mode !== "full") return null;
-      const item = sessionItem(data.item);
-      if (!item) return null;
-      const act = "session-" + data.thalamus.slice("session/".length);
-      if (act !== "session-ask") return { entry, act, item };
-      const text = typeof data.text === "string" ? data.text.trim() : "";
-      if (!text || text.length > ASK_MAX_CHARS) return null;
-      return { entry, act, item, text, context: sessionContext(data.context) };
-    }
-    default: return null;
-  }
-}
-
-// The shape of a board item's kind and id, matched whole so neither can carry a path
-// (contract 1). Which kinds exist is the jobs source's, and the console's check is the same
-// (board_sessions.KIND, ITEM_ID).
-const SESSION_KIND = /^[a-z][a-z0-9-]{0,40}$/;
-const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const ASK_MAX_CHARS = 2000;
-const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
-
-/** {kind, id} when both have a board item's shape, else null. */
-function sessionItem(v) {
-  if (!v || typeof v !== "object" || typeof v.kind !== "string" || typeof v.id !== "string") return null;
-  return SESSION_KIND.test(v.kind) && SESSION_ID.test(v.id) ? { kind: v.kind, id: v.id } : null;
-}
-
-/** What he was looking at when he asked: declared ids only, never a selector or a value. */
-function sessionContext(v) {
-  if (!v || typeof v !== "object") return null;
-  const out = {};
-  if (typeof v.view === "string" && POINT_ID.test(v.view)) out.view = v.view;
-  if (typeof v.mark === "string" && POINT_ID.test(v.mark)) out.mark = v.mark;
-  return Object.keys(out).length ? out : null;
-}
-
-/** Does `app` hold the `sessions` grant for `kind` (contract 4.7)? No grant, no session. */
-function sessionGranted(appList, app, kind) {
-  const a = (Array.isArray(appList) ? appList : []).find((x) => x && x.id === app);
-  const kinds = a && a.grant && Array.isArray(a.grant.sessions) ? a.grant.sessions : [];
-  return kinds.indexOf(kind) >= 0;
-}
-
-/**
- * The sheet's state: the feed's own `state` once there is a feed (contract, change 7), else from
- * find: "none" with no binding, "live" or "waiting" with a window, and without one "starting"
- * for a session this page started less than `startWaitMs` ago, else "ended".
- */
-function sessionState(find, feedState, startedMs, nowMs, startWaitMs) {
-  if (!find || !find.binding) return "none";
-  if (["starting", "live", "waiting", "ended"].indexOf(feedState) >= 0) return feedState;
-  if (find.live) return find.waiting ? "waiting" : "live";
-  return startedMs != null && nowMs - startedMs < startWaitMs ? "starting" : "ended";
-}
-
 // ---------------------------------------------------------------- page state
 
 const S = {
@@ -647,7 +543,6 @@ const S = {
   candLanding: new Map(), // landing id -> the job branch a not-live J5 change waits on (null: asked, did not load)
   closedOpen: new Set(), // changes widget ids whose "+ N closed ›" is open (view only, not saved)
 };
-const apps = new Map();       // contentWindow -> {widgetId, app, mode, frame}
 const lastWrite = new Map();  // app id -> ms of its last accepted write
 
 const mainEl = document.getElementById("main");
@@ -753,9 +648,7 @@ async function ensureJobs() {
 }
 
 async function ensureApps() {
-  if (S.apps) return S.apps;
-  try { S.apps = (await api("apps")).apps || []; }
-  catch (_) { S.apps = []; }
+  if (!S.apps) S.apps = await ensureAppList();
   return S.apps;
 }
 
@@ -1393,34 +1286,12 @@ function openPairSheet(widgetId, p, start) {
   closeBtn.focus({ preventScroll: true });
 }
 
-// ------------------------------------------------------------ app widget host
-
-// The tile is the app's; the host draws its title and footer around it and nothing
-// inside. `allow-scripts` and nothing else: no allow-same-origin (the frame would
-// share this page's origin and could call the console's API directly), no
-// allow-popups, no allow-top-navigation, no allow-forms.
-function appFrame(app, mode, view) {
-  const hash = mode === "tile" ? "#tile" : view ? "#" + view : "";
-  const src = "api/jobs/apps/" + encodeURIComponent(app) + "/files/index.html" + hash;
-  const f = h("iframe.b-app-frame", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", src,
-                                       title: app + (mode === "tile" ? " tile" : ""), "data-app": app });
-  return f;
-}
-
-function registerFrame(frame, widgetId, app, mode) {
-  if (frame.contentWindow) apps.set(frame.contentWindow, { widgetId, app, mode, frame });
-}
-
 function appTile(w, m) {
   if (!APP_ID.test(m.app || "")) return h("div.b-wid-err", "the source named no app");
   const f = appFrame(m.app, "tile");
   // Registered once it is in the document, which is when it gets a window.
   queueMicrotask(() => { if (f.isConnected) registerFrame(f, w.id, m.app, "tile"); });
   return f;
-}
-
-function pruneApps() {
-  for (const [win, e] of apps) if (!e.frame.isConnected) apps.delete(win);
 }
 
 let overlay = null;
@@ -1446,8 +1317,6 @@ function closeApp(fromHistory) {
 window.addEventListener("popstate", () => closeApp(true));
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay) closeApp(false); });
 
-function post(win, msg) { try { win.postMessage(msg, "*"); } catch (_) { /* frame gone */ } }
-
 async function sendData(win, app) {
   try { post(win, { thalamus: "app/data", data: await api("apps/" + encodeURIComponent(app) + "/data") }); }
   catch (e) { post(win, { thalamus: "app/data", data: null, error: e.message }); }
@@ -1464,234 +1333,36 @@ function refreshApp(app, writer, data) {
   for (const w of live()) if (w.kind === "app" && w.binding && w.binding.app === app) evalWidget(w);
 }
 
-window.addEventListener("message", async (ev) => {
-  const r = routeAppMessage(apps, ev.source, ev.data);
-  if (!r) return;
-  const win = ev.source;
+// The board's own acts on a frame's message; a call, a link and a session are the host's
+// (bridge.js hostMessage).
+async function boardWrite(win, r) {
   const app = r.entry.app;
-  if (r.act === "data") return sendData(win, app);
-  if (r.act === "open") return openApp(r.entry, r.view, r.sheet);
-  if (r.act === "run") { location.href = "jobs.html#/run/" + encodeURIComponent(r.run); return; }
-  if (r.act === "link") { window.open(r.url, "_blank", "noopener,noreferrer"); return; }
-  if (r.act === "close") return closeApp(false);
-  if (r.act === "resize") { r.entry.frame.style.height = r.height + "px"; return; }
-  if (r.act === "write") {
-    const now = Date.now();
-    const gate = writeGate(lastWrite.get(app) ?? null, now, r.row, WRITE_CAP_BYTES, WRITE_MIN_MS);
-    if (!gate.ok) return post(win, { thalamus: "app/written", id: r.id, ok: false, error: gate.error });
-    lastWrite.set(app, now);
-    try {
-      // The body is the row itself (the source's app write takes it whole and checks it
-      // against the app's write grant); the reply carries the fresh granted data.
-      const res = await apiPost("apps/" + encodeURIComponent(app) + "/write", r.row);
-      const msg = { thalamus: "app/written", id: r.id, ok: true };
-      if (res.data !== undefined) msg.data = res.data;
-      post(win, msg);
-      refreshApp(app, win, res.data);
-    } catch (e) {
-      post(win, { thalamus: "app/written", id: r.id, ok: false, error: e.message });
-    }
-    return;
-  }
-  if (r.act.startsWith("session-")) return sessionMessage(win, r);
-});
-
-// ------------------------------------------- a board item's session (contract 2-4)
-//
-// An app's full page asks about the session for one of its items; this page asks the
-// console, and relays what it learns back to that frame. A frame never calls the console.
-//
-// Decisions the contract leaves to the page, taken here:
-// - The sheet's states (none, starting, live, waiting, ended) come from find; "starting" is a
-//   session this page started in the last minute that has no window yet (sessionState).
-// - A refusal reaches the frame as `session/state` with `error`, the console's own sentence,
-//   so the sheet can say why a question did not go.
-// - A point command is relayed once per item id for the life of the page, so reopening the
-//   sheet over an old conversation does not replay what the session pointed at then.
-
-const SHEET_POLL_MS = 1500;
-const START_WAIT_MS = 60000;
-const watches = new Map();   // "<kind>:<id>" -> {item, wins, binding, cursor, items, find, started, timer, busy, error}
-const relayed = new Set();   // point item ids already sent to a frame
-
-function watchFor(item) {
-  const key = item.kind + ":" + item.id;
-  let w = watches.get(key);
-  if (!w) {
-    w = { key, item, wins: new Set(), binding: null, cursor: null, items: [], find: null, started: null, timer: 0,
-          busy: false, error: null };
-    watches.set(key, w);
-  }
-  return w;
-}
-
-function stateMsg(w) {
-  const f = w.find || {};
-  const fd = w.feed || {};
-  const msg = { thalamus: "session/state", item: w.item, state: sessionState(f, fd.state, w.started, Date.now(), START_WAIT_MS),
-                scope: fd.scope || f.scope || null, working: (fd.working != null ? fd.working : f.working) === true };
-  if (w.error) msg.error = w.error;
-  return msg;
-}
-
-function tellWatchers(w, msg) { for (const win of w.wins) post(win, msg); }
-
-async function sessionMessage(win, r) {
-  const app = r.entry.app;
-  // Read before anything is awaited: the mark a tap leaves lasts a few seconds.
-  const acted = userJustActed(navigator);
-  await ensureApps();
-  if (!sessionGranted(S.apps, app, r.item.kind)) {
-    if (r.act !== "session-unwatch") {
-      post(win, { thalamus: "session/state", item: r.item, state: "none", scope: null, working: false,
-                  error: "This page has no grant to start a session; its sessions grant is waiting for approval." });
-    }
-    return;
-  }
-  const w = watchFor(r.item);
-  if (r.act === "session-watch") {
-    w.wins.add(win);
-    post(win, { thalamus: "session/items", item: w.item, items: w.items, reset: true });
-    if (w.find) post(win, stateMsg(w));
-    return pollWatch(w);
-  }
-  if (r.act === "session-unwatch") {
-    w.wins.delete(win);
-    if (!w.wins.size) { clearTimeout(w.timer); watches.delete(w.key); }
-    return;
-  }
-  if (r.act === "session-console") {
-    if (w.find && w.find.live && w.find.session_id) location.href = consoleLink(w.find.session_id);
-    return;
-  }
-  // session-ask: only from a tap, never from a frame's script alone (userJustActed).
-  if (!acted) {
-    post(win, Object.assign(stateMsg(w), { error: "Not sent: a question goes only when you tap Send." }));
-    return;
-  }
-  w.wins.add(win);
-  w.error = null;
+  const now = Date.now();
+  const gate = writeGate(lastWrite.get(app) ?? null, now, r.row, WRITE_CAP_BYTES, WRITE_MIN_MS);
+  if (!gate.ok) return post(win, { thalamus: "app/written", id: r.id, ok: false, error: gate.error });
+  lastWrite.set(app, now);
   try {
-    if (!w.find || !w.find.live) {
-      const st = await consolePost("board/session", { item: r.item, via: "app:" + app });
-      w.binding = st.binding || w.binding;
-      w.started = Date.now();
-      tellWatchers(w, stateMsg(w));
-      await untilLive(w);
-    }
-    const body = { text: r.text };
-    if (r.context) body.context = r.context;
-    await consolePost("board/session/" + encodeURIComponent(w.binding) + "/say", body);
+    // The body is the row itself (the source's app write takes it whole and checks it
+    // against the app's write grant); the reply carries the fresh granted data.
+    const res = await apiPost("apps/" + encodeURIComponent(app) + "/write", r.row);
+    const msg = { thalamus: "app/written", id: r.id, ok: true };
+    if (res.data !== undefined) msg.data = res.data;
+    post(win, msg);
+    refreshApp(app, win, res.data);
   } catch (e) {
-    w.error = e.message || String(e);
+    post(win, { thalamus: "app/written", id: r.id, ok: false, error: e.message });
   }
-  tellWatchers(w, stateMsg(w));
-  pollWatch(w);
 }
 
-// A session that was just started has no window for a few seconds (contract 2, step 9).
-async function untilLive(w) {
-  const until = Date.now() + START_WAIT_MS;
-  while (Date.now() < until) {
-    await refreshFind(w);
-    if (w.find && w.find.live) return;
-    tellWatchers(w, stateMsg(w));
-    await new Promise((res) => setTimeout(res, 1000));
-  }
-  throw new Error("The session did not start within a minute; it may be waiting in the console.");
-}
-
-async function refreshFind(w) {
-  const f = await consoleApi("board/session?kind=" + encodeURIComponent(w.item.kind) + "&id=" + encodeURIComponent(w.item.id));
-  if (f.binding && f.binding !== w.binding) {
-    // A new session on this item: its conversation starts over.
-    w.binding = f.binding;
-    w.cursor = null;
-    w.feed = null;
-    w.items = [];
-    tellWatchers(w, { thalamus: "session/items", item: w.item, items: [], reset: true });
-  }
-  w.find = f;
-}
-
-// Single-flight, and only while some frame is watching (contract 3: every 1.5 s while a sheet
-// is open, never otherwise).
-async function pollWatch(w) {
-  clearTimeout(w.timer);
-  for (const win of w.wins) if (!apps.has(win)) w.wins.delete(win);
-  if (!w.wins.size) { watches.delete(w.key); return; }
-  if (w.busy) return;
-  w.busy = true;
-  try {
-    await refreshFind(w);
-    if (w.binding) {
-      const feed = await consoleApi("board/session/" + encodeURIComponent(w.binding) + "/feed"
-        + (w.cursor ? "?after=" + encodeURIComponent(w.cursor) : ""));
-      if (feed.cursor != null) w.cursor = String(feed.cursor);
-      w.feed = feed;
-      const fresh = Array.isArray(feed.items) ? feed.items.filter((x) => x && typeof x === "object") : [];
-      if (fresh.length) {
-        w.items = w.items.concat(fresh);
-        tellWatchers(w, { thalamus: "session/items", item: w.item, items: fresh });
-        for (const cmd of pointCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/command", item: w.item }, cmd));
-        for (const act of actCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/act", item: w.item }, act));
-      }
-    }
-  } catch (e) {
-    // A poll that failed is retried; the sheet keeps what it has. Only a refusal of his
-    // question is shown to him (sessionMessage).
-  } finally {
-    w.busy = false;
-  }
-  tellWatchers(w, stateMsg(w));
-  if (watches.get(w.key) === w && w.wins.size) w.timer = setTimeout(() => pollWatch(w), SHEET_POLL_MS);
-}
-
-/**
- * The point commands among `items` not yet relayed, each {view?, mark?} with declared-id
- * shapes only; their ids are added to `seen`. `mark: null` clears a selection.
- */
-function pointCommands(items, seen) {
-  const out = [];
-  for (const it of items) {
-    if (!it || it.role !== "point" || it.id == null || seen.has(String(it.id))) continue;
-    seen.add(String(it.id));
-    const cmd = {};
-    if (typeof it.view === "string" && POINT_ID.test(it.view)) cmd.view = it.view;
-    // `board_point(mark="-")` clears a selection (contract, change 6); so does null.
-    if (it.mark === null || it.mark === "-") cmd.mark = null;
-    else if (typeof it.mark === "string" && POINT_ID.test(it.mark)) cmd.mark = it.mark;
-    if (Object.keys(cmd).length) out.push(cmd);
-  }
-  return out;
-}
-
-
-
-const ACT_NAME = /^[a-z][a-z0-9_-]{0,30}$/;
-const ACT_MAX_BYTES = 4096;
-
-/**
- * The app actions among `items` not yet relayed, each {action, payload}. The jobs source checked
- * the payload against the item when the session asked for it, and the app it goes to is the
- * source's own, so the page checks only the envelope: an action's name, a plain object, at most
- * 4 KB. Ids are added to `seen`.
- */
-function actCommands(items, seen) {
-  const out = [];
-  for (const it of items) {
-    if (!it || it.role !== "act" || it.id == null || seen.has("a" + String(it.id))) continue;
-    seen.add("a" + String(it.id));
-    const p = it.payload;
-    if (typeof it.action !== "string" || !ACT_NAME.test(it.action)) continue;
-    if (!p || typeof p !== "object" || Array.isArray(p)) continue;
-    let size;
-    try { size = JSON.stringify(p).length; } catch (e) { continue; }
-    if (size > ACT_MAX_BYTES) continue;
-    out.push({ action: it.action, payload: p });
-  }
-  return out;
-}
+const BOARD_HOOKS = {
+  data: (win, r) => sendData(win, r.entry.app),
+  open: (win, r) => openApp(r.entry, r.view, r.sheet),
+  run: (win, r) => { location.href = "jobs.html#/run/" + encodeURIComponent(r.run); },
+  close: () => closeApp(false),
+  resize: (win, r) => { r.entry.frame.style.height = r.height + "px"; },
+  write: boardWrite,
+};
+window.addEventListener("message", (ev) => hostMessage(ev, BOARD_HOOKS));
 
 // ------------------------------------------------- items the source sends (S3; contract 5)
 //

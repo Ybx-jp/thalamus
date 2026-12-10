@@ -64,7 +64,8 @@ const answers = new Map();   // path -> what the stub source answers
 const api = async (path) => { asked.push(path); if (!answers.has(path)) throw new Error("404"); return answers.get(path); };
 const settle = () => new Promise((r) => setTimeout(r, 0));
 const F = evaluate([...["h", "appendKids"].map((n) => extractFunction(n, surface)),
-  ...NAMES.map((n) => extractFunction(n, cards))].join("\n"), NAMES, {
+  // httpsUrl is the app host's (bridge.js); the rest are the landing card's.
+  ...NAMES.map((n) => extractFunction(n, n === "httpsUrl" ? read("bridge.js") : cards))].join("\n"), NAMES, {
   document, Node, URL, BRANCHES, api,
   FEATURE_MAX: constOf("FEATURE_MAX"), WEEKDAYS: constOf("WEEKDAYS"), MONTHS: constOf("MONTHS"),
   FILES_SHOWN: constOf("FILES_SHOWN"), LANDING_ID: constOf("LANDING_ID"),

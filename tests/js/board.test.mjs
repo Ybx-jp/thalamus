@@ -19,20 +19,21 @@ const html = fs.readFileSync(path.join(STATIC, "board.html"), "utf8");
 
 const NAMES = ["overlaps", "clampBox", "placeWidget", "firstFreeSlot", "normalizeLayout", "phoneOrder", "phoneFlow",
   "cellAt", "barsModel", "lineModel", "evalModel", "cardTitle", "windowLabel", "compareLabel", "writeGate",
-  "routeAppMessage", "pairModel", "pairSide", "digestLines", "pickBody",
+  "pairModel", "pairSide", "digestLines", "pickBody",
   "candModel", "owesNotice", "tallyView", "shippedLine", "barWords", "candStatusLine",
   "isOpen", "dayWords", "changeRows", "closedWords", "noteSource", "citeGroups",
-  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "actCommands",
   "cardModel", "itemRow", "itemOrder", "cardActs"];
-// The pure parts shared with the jobs pages live in cards.js.
-const CARDS_NAMES = ["userJustActed", "consoleLink", "httpsUrl"];
+// The app host's pure parts, shared with app.html and the jobs page, live in bridge.js.
+const BRIDGE_NAMES = ["userJustActed", "consoleLink", "httpsUrl", "routeAppMessage", "fullPage", "callRequest",
+  "sessionItem", "sessionContext", "sessionGranted", "sessionState", "pointCommands", "actCommands"];
 const surface = fs.readFileSync(path.join(STATIC, "surface.js"), "utf8");
-const cards = fs.readFileSync(path.join(STATIC, "cards.js"), "utf8");
+const bridge = fs.readFileSync(path.join(STATIC, "bridge.js"), "utf8");
 const F = evaluate([extractRegion("const PAIR_WIDGET", "\n\n// ----", src),
-  extractRegion("const SESSION_KIND", "\n\n/**", src), extractRegion("const ACT_NAME", "\n\n/**", src),
+  extractRegion("const APP_ID", "\n\nconst apps", bridge),
+  extractRegion("const SESSION_KIND", "\n\n/**", bridge), extractRegion("const ACT_NAME", "\n\n/**", bridge),
   extractRegion("const ITEM_TONES", "\nconst ITEMS", src),
-  ...NAMES.map((n) => extractFunction(n, src)), ...CARDS_NAMES.map((n) => extractFunction(n, cards)),
-  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...CARDS_NAMES]);
+  ...NAMES.map((n) => extractFunction(n, src)), ...BRIDGE_NAMES.map((n) => extractFunction(n, bridge)),
+  extractFunction("findingShape", surface)].join("\n"), [...NAMES, ...BRIDGE_NAMES]);
 
 const box = (id, x, y, w, h) => ({ id, x, y, w, h });
 const at = (ws, id) => { const o = ws.find((w) => w.id === id); return [o.x, o.y, o.w, o.h].join(","); };
@@ -527,18 +528,21 @@ suite("board — an item's card (S3; contract 5.1)");
 suite("board — the sandbox and the page policy");
 {
   const code = stripComments(src);
-  check("app frames are sandboxed to allow-scripts alone", /sandbox:\s*"allow-scripts"/.test(code));
-  lacksMatch("nothing grants allow-same-origin", code, /allow-same-origin/);
+  // The frames and the routing are the host's (bridge.js); the board hands it every message.
+  const host = stripComments(bridge);
+  check("app frames are sandboxed to allow-scripts alone", /setAttribute\("sandbox", "allow-scripts"\)/.test(host));
+  lacksMatch("nothing grants allow-same-origin", code + host, /allow-same-origin/);
   // The one markup written from a string is markdown.js's, which escapes every character
   // of its input before it writes a tag of its own (tests/js/markdown.test.mjs).
   const writes = code.match(/\.(inner|outer)HTML\s*=[^;]*|insertAdjacentHTML/g) || [];
   check("nothing writes markup from a string but the markdown renderer",
     writes.length === 1 && /^\.innerHTML\s*=\s*renderMarkdown\(/.test(writes[0]), JSON.stringify(writes));
-  check("app frames send no referrer", /referrerpolicy:\s*"no-referrer"/.test(code));
+  check("app frames send no referrer", /setAttribute\("referrerpolicy", "no-referrer"\)/.test(host));
   check("the page carries the CSP with frame-src 'self'",
     /http-equiv="Content-Security-Policy"[\s\S]*?frame-src 'self'/.test(html) && /script-src 'self';/.test(html));
   check("the host answers with targetOrigin \"*\" only to a registered window",
-    /function post\(win, msg\)/.test(code) && /routeAppMessage\(apps, ev\.source, ev\.data\)/.test(code));
+    /function post\(win, msg\)/.test(host) && /routeAppMessage\(apps, ev\.source, ev\.data\)/.test(host)
+    && /addEventListener\("message", \(ev\) => hostMessage\(ev, BOARD_HOOKS\)\)/.test(code));
 }
 
 done();

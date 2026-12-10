@@ -922,6 +922,8 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
   align-items: center;
 }
 .navlink[hidden] { display: none; }
+/* The source's header apps lay out as the header's own children, like board and jobs. */
+.app-links { display: contents; }
 .admin {
   position: fixed;
   inset: 0;

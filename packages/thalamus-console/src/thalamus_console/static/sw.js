@@ -17,6 +17,9 @@ const SHELL = [
   // shell and its own error, not the browser's; each must be in the server's STATIC.
   "jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "cards.js",
   "board.html", "board.js", "board.css",
+  // The app host's shell. An app's own files are under api/ and never cached: offline,
+  // app.html shows its shell and the frame the browser's error, like the board's tiles.
+  "app.html", "apppage.js", "apppage.css", "bridge.js",
   // The faces are part of the shell, not an enhancement: `install` fails as a whole
   // if any entry 404s, so a font listed here must be one the server's STATIC
   // allowlist actually serves. 42 KB across the four.

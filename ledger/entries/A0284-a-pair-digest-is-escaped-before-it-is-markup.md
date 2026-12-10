@@ -43,6 +43,13 @@ none
 - 2026-11-30T14:45:00-08:00 · corroborated · grade: argued · author: main
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:bdbc1e07c0321843f7a63725d1170e7cff35dba5e159da2e15fc2e0d5775a60e
   note: the sheet's element is built into a variable and handed to sheetSwipe for the pull-down close; the digest still reaches the DOM only through renderMarkdown, unchanged
+- 2026-12-09T17:33:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:bdbc1e07c0321843f7a63725d1170e7cff35dba5e159da2e15fc2e0d5775a60e
+  artifact: sha256:1658b592698cc8e23c86273d1e510f242115a580d5546132defaaca8cfec1bf3
+  note: propagated from a moved ground
+- 2026-12-09T17:33:13-08:00 · corroborated · grade: argued · author: architect
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:1658b592698cc8e23c86273d1e510f242115a580d5546132defaaca8cfec1bf3
+  note: Only the app-widget-host comment header that followed openPairSheet in board.js left (to bridge.js); the function body and its renderMarkdown assignment are unchanged. The assertion is unaffected.
 
 ## References
 - docs/console-jobs-source.md · standing · cites-as-live

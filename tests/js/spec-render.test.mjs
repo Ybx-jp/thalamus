@@ -193,7 +193,7 @@ check("a number keeps its value and comparison", num.value === example("Eval").v
 }
 {
   const C = evaluate([...["candModel", "tallyView", "owesNotice"].map((n) => extractFunction(n, board)),
-    extractFunction("httpsUrl", read("cards.js"))].join("\n"),
+    extractFunction("httpsUrl", read("bridge.js"))].join("\n"),
     ["candModel", "tallyView", "owesNotice"]);
   const ex = example("Candidate");
   const c = C.candModel(ex);

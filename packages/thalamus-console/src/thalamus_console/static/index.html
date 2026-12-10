@@ -62,6 +62,9 @@
   </span>
   <!-- The board and jobs pages, shown only when the server has a jobs source to read
        (`jobs` on /api/panes). Words, not glyphs: no symbol says either. -->
+  <!-- The apps the jobs source puts in the header (`nav` in its app list), one word each,
+       opening app.html#<app>. Filled by app.js showNavApps. -->
+  <span class="app-links" id="app-links"></span>
   <a class="admin-btn navlink" id="board-link" href="board.html" hidden>board</a>
   <a class="admin-btn navlink" id="jobs-link" href="jobs.html" hidden>jobs</a>
   <!-- This session's media list. A word in the header and not a control in the key

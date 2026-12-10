@@ -157,6 +157,26 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
                                 "body": {"label": "useful"}, "auth": f"Bearer {TOKEN}"}
 
 
+def test_an_apps_own_api_is_forwarded_whole_with_the_token(console):
+    """`app/call` from a frame becomes this request from the host page (bridge.js appCall)."""
+    status, _, data = _request(console, "GET", "/api/jobs/apps/notes/api/board/items/kind-a/0a1b?scope=all")
+    assert status == 200
+    assert json.loads(data) == {"path": "/v1/console/apps/notes/api/board/items/kind-a/0a1b?scope=all"}
+    status, _, data = _request(console, "POST", "/api/jobs/apps/notes/api/rows/r1/rename", {"label": "x"},
+                               {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
+    assert status == 200
+    assert _Source.seen[-1] == {"method": "POST", "path": "/v1/console/apps/notes/api/rows/r1/rename",
+                                "body": {"label": "x"}, "auth": f"Bearer {TOKEN}"}
+
+
+def test_an_apps_own_api_is_not_reachable_from_its_frame(console):
+    """The frame has an opaque origin; only the host page's relay reaches the app's API."""
+    status, _, _ = _request(console, "POST", "/api/jobs/apps/notes/api/rows", {},
+                            {"Content-Type": "application/json", "Origin": "null"})
+    assert status == 403
+    assert not [s for s in _Source.seen if s["method"] == "POST"]
+
+
 def test_a_tap_never_goes_through_the_generic_proxy(console):
     # A tap is recorded by /api/board/items/<kind>/<id>/do before the source sees it; the jobs
     # proxy would pass it on unrecorded.
@@ -262,5 +282,6 @@ def test_the_jobs_pages_draw_a_scope_in_the_rosters_hue():
 def test_every_jobs_page_asset_is_served(tmp_path):
     from thalamus_console.server import STATIC
 
-    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "cards.js"):
+    for name in ("jobs.html", "jobs.js", "jobs.css", "surface.css", "surface.js", "cards.js",
+                 "app.html", "apppage.js", "apppage.css", "bridge.js"):
         assert f"/{name}" in STATIC and (Path(STATIC_DIR) / name).exists(), name

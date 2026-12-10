@@ -31,27 +31,6 @@ async function consolePost(path, body) {
   }));
 }
 
-/**
- * Did a person just act on this page or a frame inside it? A click or a key in a frame marks
- * every frame above it as activated (HTML's activation notification), and the mark lasts a few
- * seconds; a message a frame's script sends on its own carries none. So a question is sent,
- * and a session started, only when he has just tapped (contract 4.2).
- */
-function userJustActed(nav) {
-  return !!(nav && nav.userActivation && nav.userActivation.isActive);
-}
-
-/** The console's deep link to a session: the roster opens that window (app.js deepLinkTarget). */
-function consoleLink(sessionId) { return "./?session=" + encodeURIComponent(sessionId); }
-
-/** An https URL, or null: the only kind of link an app may ask the host to open, or a card links. */
-function httpsUrl(v) {
-  if (typeof v !== "string" || v.length > 2048) return null;
-  let u;
-  try { u = new URL(v); } catch (_) { return null; }
-  return u.protocol === "https:" ? u.href : null;
-}
-
 // ---------------------------------------------------------------- sheets
 
 /** A bottom sheet over the page: `label` names it, `body` and `foot` are its content. Returns close. */
