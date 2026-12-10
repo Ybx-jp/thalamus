@@ -97,6 +97,14 @@ none
 - 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "handle" =sha256:f30b79a439b70e38692e322fe4f162802ccdca202a7afa1bf43e8502d73fdebe
   note: board_routes.py is renamed app_routes.py and its routes are under /api/app/ where they were under /api/board/; handle's dispatch is unchanged. The assertion is unaffected.
+- 2026-12-10T14:22:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  artifact: sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  note: propagated from a moved ground
+
+- 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  note: Only a comment in routeAppMessage changed, naming docs/console-app-source.md for an item's session where it named the old contract; no case, check or return changed. The assertion is unaffected.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
+- docs/console-app-source.md · standing · cites-as-live

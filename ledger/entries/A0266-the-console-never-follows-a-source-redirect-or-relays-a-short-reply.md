@@ -52,6 +52,28 @@ none
 - 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: code: tests/test_console_jobs_source.py § "test_a_truncated_reply_is_a_failure_not_a_short_answer" =sha256:0fedd9e41f405ad7fd9fec081bab0a62e8cac25f1b0ca5614f2e4debfe7cbba3
   note: The fake source's short route moved under apps/x/api/; the 502 and the truncated error are unchanged. The assertion is unaffected.
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "_NoRedirects" =sha256:668b651dcc0322177a3accad65ead75c69b2e78e97b9ea43021d84fa7f9320a7
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "_relay" =sha256:a265b735b41e52520d7a7ea219ad5716c1830e7ca57bdd6eb98d3840d9143379
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_source.py § "test_a_redirect_is_refused_and_the_token_goes_nowhere" =sha256:46673434e0acdef8615114d532878ae0aa36f58f3becd30a089e4eb9b6cd01ab
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_source.py § "test_a_truncated_reply_is_a_failure_not_a_short_answer" =sha256:0fedd9e41f405ad7fd9fec081bab0a62e8cac25f1b0ca5614f2e4debfe7cbba3
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:26:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0335-the-console-never-follows-an-app-source-redirect-or-relays-a-short-reply · supersedes
+  note: jobs_source.py is renamed app_source.py and the two tests moved to tests/test_console_app_source.py; _NoRedirects moved byte for byte and _relay only rewords its 502 messages. The claim is restated in the new names with its grounds at the new paths, which freshness can watch.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

@@ -872,11 +872,11 @@ address, so a reload or a shared link opens on it.<!-- (A0330, cites-as-live) --
 
 The console knows nothing about that program. It forwards `/api/source/<path>` to
 `<source>/v1/console/<path>` and attaches the token itself, so the token never reaches
-the browser.<!-- (A0262, cites-as-live) -->
+the browser.<!-- (A0332, cites-as-live) -->
 It forwards only the app list, an app's files and an app's own API; any other path is
 answered 404 without reaching the source. A write is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
-sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
+sandboxed frame, cannot reach the source through the console.<!-- (A0333, cites-as-live) -->
 The paths and shapes a source answers with are in
 [console-app-source.md](console-app-source.md).
 

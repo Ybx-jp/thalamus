@@ -63,6 +63,14 @@ none
 - 2026-11-24T08:15:25-08:00 · corroborated · grade: measured · author: main
   evidence: toml: pyproject.toml § "project.optional-dependencies" =sha256:a7bcfb16ec265f088ef228c3d86b1fc1f9980df15a50f1b76ad3aed20bc1cd23
   note: the dev extra gained jsonschema>=4.0 for the jobs-source spec test; ty is still pinned at ==0.0.74 in the dev extra, so the assertion is unaffected
+- 2026-12-10T14:22:03-08:00 · contested · grade: measured · author: propagation
+  evidence: toml: pyproject.toml § "project.optional-dependencies" =sha256:a7bcfb16ec265f088ef228c3d86b1fc1f9980df15a50f1b76ad3aed20bc1cd23
+  artifact: sha256:d05137a43f820407b8a9dc5b8e94b9dd62f0f2dacc24aa66712d17c284a7330a
+  note: propagated from a moved ground
+
+- 2026-12-10T14:26:00-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: toml: pyproject.toml § "project.optional-dependencies" =sha256:d05137a43f820407b8a9dc5b8e94b9dd62f0f2dacc24aa66712d17c284a7330a
+  note: Only a comment in the dev extra changed, naming the app-source OpenAPI spec and its renamed test; ty's exact patch pin is unchanged. The assertion is unaffected.
 
 ## References
 

@@ -36,5 +36,23 @@ none
 
 ## Verdicts
 
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "FORCED_HEADERS" =sha256:e1096bcd8e8befd5c85d181ebabd9edaa6015607d70b651670a699eac72a1742
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "relay_headers" =sha256:cb594449300cdf6842453f4078d91a7cd112166ce0529861f273c4adb2f27600
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: tests/test_console_jobs_source.py § "test_every_jobs_reply_carries_the_consoles_own_sandbox_policy" =sha256:d0b41e8b6c342ff0944ddf31acbddb109f5eed2c2822e0b42e21f86601805956
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:26:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0334-the-console-sandboxes-every-app-source-reply · supersedes
+  note: jobs_source.py is renamed app_source.py and the test is renamed test_every_source_reply_carries_the_consoles_own_sandbox_policy in tests/test_console_app_source.py; FORCED_HEADERS and relay_headers moved byte for byte. The claim is restated in the new names with its grounds at the new paths, which freshness can watch.
+
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

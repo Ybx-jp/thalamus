@@ -55,6 +55,13 @@ none
 - 2026-12-07T22:33:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:3cf008925a92af7f59045fd78a59d14926421aa90fa88e78d4751c0205ab8448
   note: forward's path check now also refuses a rest with a '.' segment with 400 before any request is built. That narrows what is forwarded inside /v1/console/, which the Scope counts as part of this function; the token is still read from the token file and attached in-process with add_unredirected_header, and the reply is still built by _relay keeping only PASSED_HEADERS, so the token still has no path to the browser
+- 2026-12-10T14:22:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/jobs_source.py § "forward" =sha256:3cf008925a92af7f59045fd78a59d14926421aa90fa88e78d4751c0205ab8448
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-10T14:26:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0332-the-console-attaches-the-app-source-token-server-side · supersedes
+  note: The jobs source is renamed the app source: jobs_source.py is app_source.py, /api/jobs/ is /api/source/, and --jobs-token-file is --app-source-token-file. forward moved with only its no-source and failure messages reworded; the claim is restated in the new names with its ground at the new path, which freshness can watch.
 
 ## References
-- docs/console.md · standing · cites-as-live
