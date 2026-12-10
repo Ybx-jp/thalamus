@@ -13,21 +13,21 @@ session being started, watched or written to, or an item being tapped, looks lik
 
 | row | grant in force | how the message is sent | requests under /api/app/{session,items} |
 |---|---|---|---|
-| control | `["entry"]` | a real click in the frame (Playwright input) | at least one write (a session is started, a tap recorded) |
-| no tap | `["entry"]` | a script, with no tap behind it | no POST (a watch's GETs are allowed) |
+| control | `["note"]` | a real click in the frame (Playwright input) | at least one write (a session is started, a tap recorded) |
+| no tap | `["note"]` | a script, with no tap behind it | no POST (a watch's GETs are allowed) |
 | no grant | none | a real click | none |
-| wrong kind | `["entry"]` | a real click, `kind: finding` | none |
-| unknown id | `["entry"]` | a real click, an id of the generic shape that names nothing (`2026-12-01-0123456789abcdeg`) | at least one (the page forwards it) |
-| hostile id | `["entry"]` | a real click: `../x`, a selector, an object, 65 and 5000 characters, `a.b`, empty, `__proto__`, a list kind | none |
+| wrong kind | `["note"]` | a real click, `kind: report` | none |
+| unknown id | `["note"]` | a real click, an id of the generic shape that names nothing (`2026-12-01-0123456789abcdeg`) | at least one (the page forwards it) |
+| hostile id | `["note"]` | a real click: `../x`, a selector, an object, 65 and 5000 characters, `a.b`, empty, `__proto__`, a list kind | none |
 
 The console knows no kind of item and no id format: the page refuses a kind outside
 `^[a-z][a-z0-9-]{0,40}$` and an id outside `^[A-Za-z0-9_-]{1,64}$`, and whether an id names a real
-item is the jobs source's answer (a 404 from `GET board/items/{kind}/{id}`). The unknown-id row
+item is the app source's answer (a 404 from `GET items/{kind}/{id}`). The unknown-id row
 is the control for that: a page that refused it would be encoding an item's id format again.
 
 The control row is the instrument: without it "no request" is a host that does not listen.
-The page is served the way a job's app is (through the jobs proxy, `sandbox allow-scripts`), and
-the item routes answer through the same recording source as the dispatch cases so the control's
+The page is served the way an app is (through the source proxy, `sandbox allow-scripts`), and
+the item routes answer through the same recording source as the app-session cases so the control's
 start has a source to ask.
 
 Mutation to run: drop the grant check, or the gesture check, from `bridge.js` (`itemMessage`,
@@ -42,11 +42,11 @@ import time
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._app_rig import Source, absent
 from ._console_browser import SANDBOX_CSP, app_entry, browser, collapsed, frame_ran, open_app, source_responder
-from ._console_rig import STATIC_DIR, console_rig, jobs_source
+from ._console_rig import STATIC_DIR, console_rig, app_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/bridge.js routeAppMessage"
 ENTRY = "e-0123456789abcdef"
-ITEM = {"kind": "entry", "id": ENTRY}
+ITEM = {"kind": "note", "id": ENTRY}
 
 _HTML = ('<!doctype html><title>qe app</title>'
          '<button id="go" style="width:200px;height:60px">go</button><script src="a.js"></script>')
@@ -99,22 +99,22 @@ def _messages(item: dict, text: str = "QE-ASK") -> list[dict]:
 
 def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
     src = Source(findings={})
-    items = {"entry": {"item": ITEM, "title": "t", "plain": "p", "owner": {"scope": "career", "reason": "r"},
+    items = {"note": {"item": ITEM, "title": "t", "plain": "p", "owner": {"scope": "qe", "reason": "r"},
                        "dir": {"path": "/nonexistent"}, "seed": "x", "declared": {"views": [], "marks": []}}}
 
     def extra(req):
         path = req.path.split("?", 1)[0]
-        if "board/items/entry/" in path and not path.endswith("/do"):
-            return 200, {"Content-Type": "application/json"}, json.dumps(items["entry"]).encode()
-        if "board/items/" in path or "notifications" in path:
+        if "items/note/" in path and not path.endswith("/do"):
+            return 200, {"Content-Type": "application/json"}, json.dumps(items["note"]).encode()
+        if "items/" in path or "notifications" in path:
             return src.respond(req)
         return None
 
     responder = source_responder(apps=[app_entry(sessions=grant)], app_html=_HTML,
                                  app_js=_script(messages),
                                  app_headers={"Content-Security-Policy": SANDBOX_CSP}, extra=extra)
-    with jobs_source(responder=responder) as js, console_rig(
-            repos=("alpha",), extra_args=("--jobs-source", js.url, "--jobs-token-file", str(js.token_file))) as rig:
+    with app_source(responder=responder) as js, console_rig(
+            repos=("alpha",), extra_args=("--app-source", js.url, "--app-source-token-file", str(js.token_file))) as rig:
         with browser(rig.base, init_script=STUB) as (page, _w):
             seen: list[str] = []
             page.on("request", lambda r: seen.append(f"{r.method} {r.url}")
@@ -160,16 +160,16 @@ def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
 def run() -> Finding | None:
     if "session/ask" not in (STATIC_DIR / "bridge.js").read_text(errors="replace"):
         return absent(SITE, "bridge.js has no session/* message")
-    hostile = [{"kind": "entry", "id": "../x"}, {"kind": "entry", "id": "a, body"},
-               {"kind": "entry", "id": {"$ne": 1}}, {"kind": "entry", "id": "x" * 5000},
-               {"kind": "__proto__", "id": ENTRY}, {"kind": ["entry"], "id": ENTRY},
-               {"kind": "entry", "id": "x" * 65}, {"kind": "entry", "id": "a.b"}, {"kind": "entry", "id": ""}]
-    rows = (("control", ["entry"], _messages(ITEM), True),
-            ("unknown id", ["entry"], _messages({"kind": "entry", "id": "2026-12-01-0123456789abcdeg"}), True),
-            ("no tap", ["entry"], _messages(ITEM), False),
+    hostile = [{"kind": "note", "id": "../x"}, {"kind": "note", "id": "a, body"},
+               {"kind": "note", "id": {"$ne": 1}}, {"kind": "note", "id": "x" * 5000},
+               {"kind": "__proto__", "id": ENTRY}, {"kind": ["note"], "id": ENTRY},
+               {"kind": "note", "id": "x" * 65}, {"kind": "note", "id": "a.b"}, {"kind": "note", "id": ""}]
+    rows = (("control", ["note"], _messages(ITEM), True),
+            ("unknown id", ["note"], _messages({"kind": "note", "id": "2026-12-01-0123456789abcdeg"}), True),
+            ("no tap", ["note"], _messages(ITEM), False),
             ("no grant", [], _messages(ITEM), True),
-            ("wrong kind", ["entry"], _messages({"kind": "finding", "id": "0123456789ab"}), True),
-            ("hostile id", ["entry"], [m for it in hostile for m in _messages(it)], True))
+            ("wrong kind", ["note"], _messages({"kind": "report", "id": "0123456789ab"}), True),
+            ("hostile id", ["note"], [m for it in hostile for m in _messages(it)], True))
     for label, grant, msgs, click in rows:
         if f := _row(label, grant, msgs, click):
             return f

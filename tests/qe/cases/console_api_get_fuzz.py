@@ -25,7 +25,7 @@ five hand-written `/frame/<name>` traversal strings; this case drives the *real*
    HOME copies are also named `index.html`/`app.js`/`style.css`, and no reply body may
    contain a sentinel;
 4. a target whose path (before `?`, undecoded) is not a known route, a `STATIC` entry, or
-   under a prefix route (`/frame/`, `/api/jobs/`) answers `404` with a JSON `error`.
+   under a prefix route (`/frame/`, `/api/source/`) answers `404` with a JSON `error`.
    `/frame/<anything>` also answers 404, since the rig has no frames file.
 
 The known-route set is derived from the shipped `_route_get` and `STATIC` by AST walk,
@@ -106,7 +106,7 @@ def _query_target():
 _SEGS = ["..", ".", "%2e%2e", "%2E%2E", "%2e", "..%2f", "%2f", "%5c", "..%5c", "", "frame",
          "static", "api", "read", "app.js", "index.html", "style.css", "etc", "passwd", "%00",
          ";", "%252e%252e", "qe-sentinel-home.txt", "qe-sentinel-root.txt", "home",
-         "jobs", "sw.js", "manifest.webmanifest", "%c0%ae%c0%ae", "~", "%7e", "x.png"]
+         "queue", "sw.js", "manifest.webmanifest", "%c0%ae%c0%ae", "~", "%7e", "x.png"]
 
 
 def _path_target():
@@ -165,7 +165,7 @@ def _classify(target: str, resp: Resp, known: set[str], prefixes: set[str],
     problem = reply_shape_problem(resp)
     if problem:
         return (cls, "shape", resp.status), f"GET {short(target, 90)}: {problem}"
-    if path not in known and not any(path.startswith(p) for p in prefixes - {"/api/jobs/"}):
+    if path not in known and not any(path.startswith(p) for p in prefixes - {"/api/source/"}):
         obj = resp.obj()
         if resp.status != 404 or not (isinstance(obj, dict) and isinstance(obj.get("error"), str)):
             return ("unknown-not-404", resp.status), (

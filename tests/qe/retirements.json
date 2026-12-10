@@ -7,22 +7,22 @@
     },
     {
       "module": "qe.cases.board_dispatch",
-      "reason": "the dispatch state machine (measured fix-ready, qe's flip, merge, pushes) moved from the console into the jobs source; the console keeps item cards and the sessions API, covered by app_items_sessions and app_items_taps",
+      "reason": "the dispatch state machine moved from the console into the app source; the console keeps item cards and the sessions API, covered by app_items_sessions and app_items_taps",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.landing_console",
-      "reason": "job-branch conflict dispatch (send, waiting, one push per conflict, merge and undo) left the console and the spec; no console route or card remains to assert on",
+      "reason": "the console's conflict-dispatch screen and routes are gone; no console route or card remains to assert on",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.landing_surface",
-      "reason": "the landing prepare, accept, release and undo routes it drove left the jobs-source spec with job-branch conflict dispatch",
+      "reason": "the routes it drove left the app-source spec with the conflict-dispatch feature",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.console_browser_board_finding_cap",
-      "reason": "the finding widget and its `dispatched` list are gone; the property that a cap never hides a ranked row now holds in browser-board-items-widget-draws-every-row-in-rank-order",
+      "reason": "the board page's finding widget and its list of dispatched rows are gone; the property that a cap never hides a ranked row now holds in browser-board-items-widget-draws-every-row-in-rank-order",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
@@ -37,22 +37,22 @@
     },
     {
       "module": "qe.cases._landing_scenario",
-      "reason": "the helper that drove the job-branch timeline for landing_console; both left with job-branch conflict dispatch",
+      "reason": "the helper that drove the timeline for landing_console; both left with the conflict-dispatch feature",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases._landing_world",
-      "reason": "the helper that served the landing feature from a sensorium checkout for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in the product's own repository",
+      "reason": "the helper that served the conflict-dispatch feature from a checkout of the program behind the app source, for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in that program's own repository",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.console_browser_board_rating_sheet",
-      "reason": "the board page and its rating inbox widget left the console; the finding sheet is drawn by the app the jobs source serves, not by static/board.js or surface.js",
+      "reason": "the board page and its rating widget left the console; the item sheet is drawn by the app the source serves, not by static/board.js or surface.js",
       "removed_by": "src/thalamus_console/static/board.js"
     },
     {
       "module": "qe.cases.console_browser_board_items_cards",
-      "reason": "the board page's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the jobs token through a tap, is browser-app-page-never-holds-the-jobs-token in console_browser_app_token",
+      "reason": "the board page's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the source token through a tap, is browser-app-page-never-holds-the-source-token in console_browser_app_token",
       "removed_by": "src/thalamus_console/static/board.js"
     },
     {
@@ -79,6 +79,21 @@
       "module": "qe.cases._board_rig",
       "reason": "renamed with the console's board sessions becoming app sessions; the cases live on as qe.cases._app_rig",
       "removed_by": "src/thalamus_console/board_sessions.py"
+    },
+    {
+      "module": "qe.cases.console_api_jobs_proxy_fuzz",
+      "reason": "renamed with the console's app source protocol; the cases live on as qe.cases.console_api_source_proxy_fuzz",
+      "removed_by": "src/thalamus_console/jobs_source.py"
+    },
+    {
+      "module": "qe.cases.console_integ_jobs_proxy",
+      "reason": "renamed with the console's app source protocol; the cases live on as qe.cases.console_integ_source_proxy",
+      "removed_by": "src/thalamus_console/jobs_source.py"
+    },
+    {
+      "module": "qe.cases.console_integ_jobs_app_sandbox",
+      "reason": "renamed with the console's app source protocol; the cases live on as qe.cases.console_integ_source_app_sandbox",
+      "removed_by": "src/thalamus_console/jobs_source.py"
     }
   ]
 }

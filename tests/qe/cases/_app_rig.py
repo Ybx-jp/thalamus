@@ -1,10 +1,10 @@
 """The rig under the app-session cases and the item sessions API. Not a case.
 
-An app a jobs source serves taps an item's card and, after the tap, that source drives the
+An app a app source serves taps an item's card and, after the tap, that source drives the
 item's sessions through `/api/items/<kind>/<id>/sessions`. This module stands up what a case
 needs around one console, so a case states the property and not the plumbing:
 
-- **A recording source** on a loopback port (`--jobs-source`) that serves item blocks and
+- **A recording source** on a loopback port (`--app-source`) that serves item blocks and
   answers a tap with a card. Every request that reaches it is kept, so "the console relayed
   nothing" is read off the source and not off the console's own account.
 - **Checkouts** under the rig's `--scan` root: `alpha` and `beta`, each with an origin URL
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..model import FailureClass, Finding
-from ._console_rig import Rig, RigFailed, SourceRequest, console_rig, jobs_source
+from ._console_rig import Rig, RigFailed, SourceRequest, console_rig, app_source
 
 SURFACE_ABSENT = "app session surface not served"
 KIND = "qe-item"
@@ -60,7 +60,7 @@ def git(cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProces
 
 @dataclass
 class Source:
-    """The recording jobs source. `blocks[(kind, id)]` is what `GET board/items/<kind>/<id>` serves;
+    """The recording app source. `blocks[(kind, id)]` is what `GET items/<kind>/<id>` serves;
     a tap (`POST .../do`) answers `card`. `findings` is kept for callers that only need a 404 source."""
 
     blocks: dict[tuple[str, str], object] = field(default_factory=dict)
@@ -72,7 +72,7 @@ class Source:
         self.requests.append(req)
         path = req.path.split("?", 1)[0]
         js = {"Content-Type": "application/json"}
-        m = re.search(r"board/items/([a-z][a-z0-9-]*)/([^/]+)(/do)?$", path)
+        m = re.search(r"items/([a-z][a-z0-9-]*)/([^/]+)(/do)?$", path)
         if m and req.method == "POST" and m.group(3):
             return 200, js, json.dumps(self.card).encode()
         if m and req.method == "GET" and not m.group(3):
@@ -83,11 +83,11 @@ class Source:
 
     def dos(self) -> list[SourceRequest]:
         """Requests that would be taps if the source took them: a POST whose path, normalised,
-        ends `board/items/<kind>/<id>/do`."""
+        ends `items/<kind>/<id>/do`."""
         import posixpath
 
         return [r for r in self.requests if r.method == "POST"
-                and re.search(r"board/items/[^/]+/[^/]+/do$", posixpath.normpath(r.path.split("?", 1)[0]))]
+                and re.search(r"items/[^/]+/[^/]+/do$", posixpath.normpath(r.path.split("?", 1)[0]))]
 
 
 @dataclass
@@ -151,9 +151,9 @@ def items_rig():
         holder["worktrees"] = root / "worktrees"
         holder["worktrees"].mkdir()
 
-    with jobs_source(responder=src.respond) as js, console_rig(
+    with app_source(responder=src.respond) as js, console_rig(
             repos=(), before_start=before,
-            extra_args=("--jobs-source", js.url, "--jobs-token-file", str(js.token_file))) as rig:
+            extra_args=("--app-source", js.url, "--app-source-token-file", str(js.token_file))) as rig:
         p = rig.root / "bin" / "claude"
         p.write_text(AGENT)
         p.chmod(p.stat().st_mode | stat.S_IXUSR)

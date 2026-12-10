@@ -2,8 +2,8 @@
 
 The console's design lives in Penpot, file *Thalamus console — living design space*
 (`f94d4a33-8a31-8063-8008-84d80d45e63d`); the repos view is page 1 (frames 01–59 with the
-index at `00a` and the redlines at `08`), and the jobs proxy is specified by handoff note N1.
-The jobs and board pages are not the console's: the screens live in an app the jobs source
+index at `00a` and the redlines at `08`), and the source proxy is specified by handoff note N1.
+The console has no screens of its own for an app's data: they live in an app the app source
 serves, shown full page in `app.html`. Cases written from the design cite a frame by its
 number, the way the board's own index does.
 
@@ -56,8 +56,8 @@ class Surface:
 
     def served(self) -> bool:
         server = _read(SERVER_PY)
-        if self.key == "jobs-api":
-            return '"/api/jobs/"' in server
+        if self.key == "app-source-api":
+            return '"/api/source/"' in server
         if self.key == "repos":
             return (bool(re.search(r'"/api/(repos|checkouts?)\b', server))
                     or _served_static("repos.html"))
@@ -65,11 +65,11 @@ class Surface:
 
     def hint(self) -> str:
         """Evidence that some of this surface exists, or "" for none."""
-        if self.key == "jobs-api":
-            if (CONSOLE_PKG / "jobs_source.py").exists():
-                return "thalamus_console/jobs_source.py exists"
-            if "--jobs-source" in _read(CONSOLE_PKG / "plugin.py"):
-                return "plugin.py declares --jobs-source"
+        if self.key == "app-source-api":
+            if (CONSOLE_PKG / "app_source.py").exists():
+                return "thalamus_console/app_source.py exists"
+            if "--app-source" in _read(CONSOLE_PKG / "plugin.py"):
+                return "plugin.py declares --app-source"
         if self.key == "repos":
             text = _client_text()
             # Frame 01: the roster's entry control is the word REPOS, upper case.
@@ -83,8 +83,8 @@ class Surface:
 
 
 SURFACES = {
-    "jobs-api": Surface("jobs-api", "N1 — 'The console has no jobs API'; the proxy "
-                                    "/api/jobs/ -> <source>/v1/console/"),
+    "app-source-api": Surface("app-source-api", "N1 — the console has no app source API; the proxy "
+                                    "/api/source/ -> <source>/v1/console/"),
     "repos": Surface("repos", "page 1, frames 01–59; redlines at 08"),
 }
 

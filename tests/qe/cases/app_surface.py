@@ -1,12 +1,12 @@
 """The app-session console surface: its write routes, its MCP tools, its seed.
 
-Contract: docs/console.md and docs/console-jobs-source.md §"Item cards" and §"What a source may
+Contract: docs/console.md and docs/console-app-source.md §"Item cards" and §"What a source may
 call back". Three cases, none needing a browser:
 
 - `app-routes-gate-origin-and-survive-hostile-bodies`: every side-effecting route under
   `/api/app/` and `/api/items/` (a tap, a session start, say, close, the app tool call) refuses
   a foreign `Origin` before it reads a body, including when the caller proves itself with the
-  jobs token and a fresh tap; answers a malformed or hostile body, kind or id with a 4xx and never
+  source token and a fresh tap; answers a malformed or hostile body, kind or id with a 4xx and never
   a 5xx or a dropped connection; and creates nothing (a window, a file, a request to the source)
   when it refuses. Every GET route under `/api/app/` is read-only. Both families must sit behind
   `_origin_ok` in `Handler.do_POST`, where the existing qe cases read that method by name.

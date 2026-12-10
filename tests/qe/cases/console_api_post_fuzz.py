@@ -7,7 +7,7 @@ so it is the arm that finds the crash shape nobody thought to write down.
 
 **Inputs.** The route list is derived from `do_POST` (an AST walk of the shipped
 `server.py`, honouring `QE_CONSOLE_SRC`) minus `_console_rig.UNDRIVABLE_POSTS`; prefix
-routes (`/api/jobs/`) belong to `console_api_jobs_proxy_fuzz`. For each route the body is
+routes (`/api/source/`) belong to `console_api_source_proxy_fuzz`. For each route the body is
 one of: a *route-shaped* object whose keys are the `data.get("<key>")` names that route's
 own AST reads (plus `index` for routes below the window gate), each taking a hostile
 value — wrong types, 63/64-bit and 10^300 integers, NaN/Infinity (json.dumps emits them

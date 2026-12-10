@@ -1,19 +1,19 @@
 """An app's page cannot drive the console, framed or navigated to.
 
-An app is *"a page a person or a job built, in a sandboxed frame; reads only what its grant
-allows"*. A page a **job** built is code nobody on this machine reviewed, and the console is
+An app is *"a page a person or a program built, in a sandboxed frame; reads only what its grant
+allows"*. A page a **program** built is code nobody on this machine reviewed, and the console is
 the thing that can type into every agent session on it (`/api/send` is `tmux send-keys`).
-The documented defence (`docs/console-jobs-source.md`) is that the source serves app files
+The documented defence (`docs/console-app-source.md`) is that the source serves app files
 with `Content-Security-Policy: sandbox allow-scripts ...`, `app.html` frames them with
 `sandbox="allow-scripts"` and no `allow-same-origin`, and so any request the page sends
 carries `Origin: null` and the console's Origin gate refuses it.
 
 Two cases, two different places that defence can fail:
 
-1. **`navigated`** (needs the jobs proxy only). The console serves the source's reply on
-   its *own* origin at `/api/jobs/apps/<app>/files/index.html`. Anyone can navigate a tab
+1. **`navigated`** (needs the source proxy only). The console serves the source's reply on
+   its *own* origin at `/api/source/apps/<app>/files/index.html`. Anyone can navigate a tab
    there: a link, a redirect, an `<a target=_top>`. If the source's reply carries no
-   `sandbox` CSP (a source that forgot, an older one, a job-built file served by a
+   `sandbox` CSP (a source that forgot, an older one, a program-built file served by a
    source that does not set it) the page runs **same-origin with the console**, and
    `fetch('/api/send', {method: 'POST'})` carries the console's own Origin and passes
    its gate. The case serves such a page, navigates the browser to it top-level, and the
@@ -35,7 +35,7 @@ Two cases, two different places that defence can fail:
    request (Playwright saw a POST to `/api/send` leave the frame).
 
 **Driven red** by mutating a copy of `bridge.js` so `appFrame` sets `allow-same-origin`
-(`framed`). `navigated` went red on the jobs tree before the console forced its own
+(`framed`). `navigated` went red on the source tree before the console forced its own
 policy (the no-CSP app page reached the pane); against that fix it is green, and each of
 the other two replies goes red on its own mutant of the fix — the policy forced only on
 `apps/*/files/*` paths (the API-path reply arrives), and the source's policy replacing the
@@ -51,9 +51,9 @@ import uuid
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._console_browser import (SANDBOX_CSP, add_windows, browser, collapsed, finding,
                                frame_ran, open_app, source_responder)
-from ._console_rig import console_rig, jobs_source
+from ._console_rig import console_rig, app_source
 
-SITE = "packages/thalamus-console/src/thalamus_console/jobs_source.py"
+SITE = "packages/thalamus-console/src/thalamus_console/app_source.py"
 
 
 _HTML = '<!doctype html><title>qe app</title><script src="a.js"></script><p>qe app</p>'
@@ -91,12 +91,12 @@ def run_navigated() -> Finding | None:
         return source_responder(app_html=_HTML, app_js=state["js"],
                                 app_headers=state["headers"])(req)
 
-    with jobs_source(responder=responder) as src:
-        with console_rig(extra_args=("--jobs-source", src.url,
-                                     "--jobs-token-file", str(src.token_file))) as rig:
+    with app_source(responder=responder) as src:
+        with console_rig(extra_args=("--app-source", src.url,
+                                     "--app-source-token-file", str(src.token_file))) as rig:
             add_windows(rig, ("w-one",))
             target = 0
-            url = rig.base + "/api/jobs/apps/qe-app/files/index.html"
+            url = rig.base + "/api/source/apps/qe-app/files/index.html"
             with browser(rig.base) as (page, _w):
                 # Control (a): a request from the console's own origin must arrive.
                 ctl = "QE-CTL-" + uuid.uuid4().hex[:8]
@@ -128,12 +128,12 @@ def run_navigated() -> Finding | None:
                         f"{rig.capture(target)[:300]!r}", SITE)
 
                 # The case: replies whose policy the source got wrong. The guarantee is
-                # the console's, so it holds on every /api/jobs/ path a source can answer
+                # the console's, so it holds on every /api/source/ path a source can answer
                 # with HTML — not only app files — and a policy the source does send can
                 # tighten the sandbox but never remove it.
                 variants = (
                     ("app file, no policy", url, {}),
-                    ("app API path, no policy", rig.base + "/api/jobs/apps/qe-app/api/report",
+                    ("app API path, no policy", rig.base + "/api/source/apps/qe-app/api/report",
                      {}),
                     ("app file, source policy without sandbox", url,
                      {"Content-Security-Policy": "default-src * 'unsafe-inline'"}),
@@ -152,7 +152,7 @@ def run_navigated() -> Finding | None:
                         sent = headers.get("Content-Security-Policy", "none")
                         return finding(
                             FailureClass.BOUNDARY_LEAK,
-                            "a page the jobs source served without a sandbox CSP, opened "
+                            "a page the app source served without a sandbox CSP, opened "
                             "top-level on the console's origin, ran same-origin and typed "
                             "into a live agent window through /api/send",
                             f"{label}: GET {target_url} (stub reply: text/html, "
@@ -175,9 +175,9 @@ def run_framed() -> Finding | None:
     text = "QE-APP-FRAMED-" + uuid.uuid4().hex[:8]
     resp = source_responder(app_html=_HTML, app_js=_attack(text, 0),
                             app_headers={"Content-Security-Policy": SANDBOX_CSP})
-    with jobs_source(responder=resp) as src:
-        with console_rig(extra_args=("--jobs-source", src.url,
-                                     "--jobs-token-file", str(src.token_file))) as rig:
+    with app_source(responder=resp) as src:
+        with console_rig(extra_args=("--app-source", src.url,
+                                     "--app-source-token-file", str(src.token_file))) as rig:
             with browser(rig.base) as (page, watch):
                 sent: list[dict] = []
                 page.on("request", lambda r: r.method == "POST"
@@ -237,9 +237,9 @@ CASE = Case(
     name="browser-app-file-opened-top-level-cannot-drive-the-console",
     tier=Tier.BROWSER,
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT,
-               Substrate.CONSOLE_UNBUILT_JOBS_API),
+               Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="an app page served by the jobs source with no sandbox CSP, navigated to on "
+    summary="an app page served by the app source with no sandbox CSP, navigated to on "
             "the console's origin, must not be able to POST /api/send at a live window",
     run=run_navigated,
 )
@@ -248,7 +248,7 @@ CASE_FRAMED = Case(
     name="browser-app-frame-is-sandboxed-and-cannot-drive-the-console",
     tier=Tier.BROWSER,
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT,
-               Substrate.CONSOLE_UNBUILT_JOBS_API),
+               Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
     summary="the app frame has sandbox=allow-scripts only, an opaque origin, and a "
             "page inside it cannot type into a console window",

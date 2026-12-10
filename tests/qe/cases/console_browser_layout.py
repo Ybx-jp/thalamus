@@ -3,9 +3,9 @@
 Every case here drives the shipped page in Chromium at 360, 390 and 412 px (the common
 Android widths) on a `console_rig`. Two of the facts the page renders are rewritten in the
 browser (`page.route`) over the rig's real responses: what `/api/panes` says about each
-window (`blocked`, `jobs`) and what `/api/read` and `/api/media` return for a window.
+window (`blocked`, `apps`) and what `/api/read` and `/api/media` return for a window.
 Everything else is the shipped page and server. The lengths are the ones the operator's
-own console already carries — expert names such as `career-evidence` and
+own console already carries — expert names such as `ops-evidence` and
 `eval-methodology`, a three-digit media count, Penpot links that differ only in their
 query — so a case that passes says the layout holds at those lengths, not at a
 fixture's.
@@ -14,10 +14,10 @@ The properties, one case each:
 
 1. **The page is never wider than the screen.** At each width, over roster, an opened
    row in term and read view, the media sheet and the admin and spawn sheets, with
-   board, jobs and `media 999` all in the header and a short viewport standing in for
+   app entries and `media 999` all in the header and a short viewport standing in for
    the keyboard (the page declares `interactive-widget=resizes-content`, so on Android
    the keyboard shrinks the layout viewport): `documentElement.scrollWidth <= width`.
-   This is the shipped header defect, where board, jobs and media made the header
+   This is the shipped header defect, where app entries and media made the header
    466 px on a 412 px screen and the phone panned and zoomed the whole page. *Control*:
    a 600 px element pushed into the header must be named.
 2. **The held keys are on screen without scrolling.** The key row scrolls sideways
@@ -31,7 +31,7 @@ The properties, one case each:
 3. **Distinct names stay distinct after truncation.** Two elements of the same kind
    whose full texts differ must not show the same visible text. The visible text of an
    ellipsized element is measured, not estimated: the longest prefix whose rendered
-   width, plus the ellipsis, fits its box. Driven on the roster with three `career-*`
+   width, plus the ellipsis, fits its box. Driven on the roster with three `ops-*`
    windows marked `needs you` and on the media sheet with two Penpot links that differ
    after the 100th character. *Denominator*: at 1280 px the roster names are distinct.
    A name must also still read as one string: at 1280 px, where every rig name fits,
@@ -60,13 +60,13 @@ from ._console_browser import add_windows, browser, collapsed, finding, wait_cou
 from ._console_rig import console_rig
 
 WIDTHS = (360, 390, 412)
-NAMES = ("career-evidence", "career-presence", "career-market", "eval-methodology")
-BLOCKED = {"career-evidence", "career-presence", "career-market"}
+NAMES = ("ops-evidence", "ops-presence", "ops-market", "eval-methodology")
+BLOCKED = {"ops-evidence", "ops-presence", "ops-market"}
 PENPOT = ("https://penpot.example.com/#/workspace?team-id=00000000-0000-4000-8000-"
           "000000000001&file-id=00000000-0000-4000-8000-000000000002&page-id=")
 LINKS = (PENPOT + "aaaa", PENPOT + "bbbb")
 
-_PROSE = ("The header holds board, jobs and media at once, and a long path such as "
+_PROSE = ("The header holds app entries and media at once, and a long path such as "
           "~/code/thalamus/packages/thalamus-console/src/thalamus_console/static/"
           "style.css sits in the prose without a break.")
 
@@ -91,7 +91,7 @@ def _install(page) -> None:
     def panes(route) -> None:
         resp = route.fetch()
         data = resp.json()
-        data["jobs"] = True
+        data["apps"] = True
         for w in data.get("windows", []):
             if w.get("name") in BLOCKED:
                 w.update(observed=True, blocked=True, blocked_since=1795960000)
@@ -477,7 +477,7 @@ def _case(name: str, summary: str, run, issue: int = 0, fixed: bool = False) -> 
 CASES = (
     _case("browser-console-page-never-wider-than-the-screen",
           "at 360/390/412 px, with and without the keyboard, over roster, term, read, media, "
-          "admin and spawn, with board, jobs and media 999 in the header: the page is no "
+          "admin and spawn, with app entries and media 999 in the header: the page is no "
           "wider than the screen", _never_wider),
     _case("browser-console-view-controls-on-screen-at-phone-widths",
           "at 360/390/412 px the key row's read/term toggle, tab and ⏎ are on screen at rest, "

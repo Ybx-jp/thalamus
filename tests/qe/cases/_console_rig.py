@@ -246,8 +246,8 @@ class SourceRequest:
 
 
 @dataclass
-class JobsSource:
-    """A stand-in for the program that runs the operator's jobs (board note N1).
+class AppSource:
+    """A stand-in for a program that serves apps (handoff note N1).
 
     It records every request it receives and answers from `responder`, which maps a
     `SourceRequest` to `(status, headers, body)`. The default answers 200 with a JSON
@@ -272,16 +272,16 @@ def _echo(req: SourceRequest) -> tuple[int, dict[str, str], bytes]:
 
 
 @contextlib.contextmanager
-def jobs_source(root: Path | None = None, responder=None) -> Iterator[JobsSource]:
-    """Serve a recording jobs source on a free loopback port for the block's length."""
+def app_source(root: Path | None = None, responder=None) -> Iterator[AppSource]:
+    """Serve a recording app source on a free loopback port for the block's length."""
     import http.server
     import threading
 
-    root = root or Path(tempfile.mkdtemp(prefix="qe-jobs-source-"))
+    root = root or Path(tempfile.mkdtemp(prefix="qe-app-source-"))
     token = "qe-token-" + uuid.uuid4().hex
-    token_file = root / "jobs-token"
+    token_file = root / "app-token"
     token_file.write_text(token + "\n")
-    src = JobsSource(port=0, token=token, token_file=token_file,
+    src = AppSource(port=0, token=token, token_file=token_file,
                      responder=responder or _echo)
 
     class H(http.server.BaseHTTPRequestHandler):

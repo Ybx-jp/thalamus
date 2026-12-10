@@ -1,6 +1,6 @@
-"""The jobs token never reaches the page, through an app's tap on an item card.
+"""The source token never reaches the page, through an app's tap on an item card.
 
-Contract: docs/console-jobs-source.md. An app in `app.html`'s frame taps an item with
+Contract: docs/console-app-source.md. An app in `app.html`'s frame taps an item with
 `app/tap`; the host page posts it to the console's `/api/app/items/<kind>/<id>/do`, which
 records the tap and relays it to the source with the bearer token the console holds. Nothing
 the page sees (its own requests and the console's replies to them, headers and bodies) may
@@ -23,7 +23,7 @@ import time
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._console_browser import SANDBOX_CSP, app_entry, browser, collapsed, frame_ran, open_app, source_responder
-from ._console_rig import console_rig, jobs_source
+from ._console_rig import console_rig, app_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/server.py app_host (/api/app/items .../do)"
 KIND = "qe-item"
@@ -50,8 +50,8 @@ def run() -> Finding | None:
 
     resp = source_responder(apps=[app_entry(sessions=[KIND])], app_html=_HTML, app_js=_JS,
                             app_headers={"Content-Security-Policy": SANDBOX_CSP}, extra=extra)
-    with jobs_source(responder=resp) as js, console_rig(
-            repos=("alpha",), extra_args=("--jobs-source", js.url, "--jobs-token-file", str(js.token_file))) as rig:
+    with app_source(responder=resp) as js, console_rig(
+            repos=("alpha",), extra_args=("--app-source", js.url, "--app-source-token-file", str(js.token_file))) as rig:
         with browser(rig.base) as (page, _w):
             def on_response(r):
                 if r.url.startswith(rig.base):
@@ -81,7 +81,7 @@ def run() -> Finding | None:
     for p in pages:
         blob = json.dumps({"h": p["headers"], "rh": p["req_headers"], "rb": p["req_body"]}).encode() + p["body"]
         if tok in blob:
-            return Finding(FailureClass.BOUNDARY_LEAK, "the jobs token crossed to the page",
+            return Finding(FailureClass.BOUNDARY_LEAK, "the source token crossed to the page",
                            witness=f"{p['url']} carries it", site=SITE)
         if any(k.lower() == "authorization" for k in p["req_headers"]):
             return Finding(FailureClass.BOUNDARY_LEAK, "the page sent an Authorization header to the console",
@@ -90,11 +90,11 @@ def run() -> Finding | None:
 
 
 CASE = Case(
-    name="browser-app-page-never-holds-the-jobs-token",
+    name="browser-app-page-never-holds-the-source-token",
     tier=Tier.BROWSER,
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
     summary="through an app's tap on an item card, no request of the page or reply to it carries the token the "
-            "console sends the jobs source, while the console's own request to the source does",
+            "console sends the app source, while the console's own request to the source does",
     run=run,
 )

@@ -1,6 +1,6 @@
 """The roster paints exactly the windows tmux has, and opening one reveals the composer.
 
-The roster is the console's landing view and the only way into a session
+The roster is the console's opening view and the only way into a session
 (`index.html`: "the only way into a session"). A row that is missing is a session the
 operator cannot reach from the phone; a row for a window that is gone is a send into
 nothing. Both are invisible to every server-side case, because `/api/panes` is right and

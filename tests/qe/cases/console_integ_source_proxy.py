@@ -1,11 +1,11 @@
-"""The console's window onto the jobs source must keep its token, its origin gate and its
+"""The console's window onto the app source must keep its token, its origin gate and its
 failure modes honest.
 
 The apps the console shows (`app.html`) read a program that is not the console. The console is
-configured with one source URL and a bearer token (`--jobs-source`, `--jobs-token-file`), forwards
-`GET apps`, `GET apps/<app>/files/<path>` and `GET|POST apps/<app>/api/<path>` under `/api/jobs/`
+configured with one source URL and a bearer token (`--app-source`, `--app-source-token-file`), forwards
+`GET apps`, `GET apps/<app>/files/<path>` and `GET|POST apps/<app>/api/<path>` under `/api/source/`
 to `<source>/v1/console/<rest>` with the token attached server-side, and relays the reply
-(`jobs_source.proxied`). Five things have to hold of that relay and none of them is a property of
+(`app_source.proxied`). Five things have to hold of that relay and none of them is a property of
 any one function:
 
 1. *The token never reaches the browser, and never reaches anything but the source.* Not in
@@ -30,7 +30,7 @@ any one function:
    reaches the source.
 
 Real `thalamus console` subprocess (`_console_rig`) against a recording stub source
-(`_console_rig.jobs_source`). The case is armed by `Substrate.CONSOLE_UNBUILT_JOBS_API` and
+(`_console_rig.app_source`). The case is armed by `Substrate.CONSOLE_UNBUILT_APP_SOURCE_API` and
 skips on a tree without the route.
 
 **Controls.** A same-origin request must reach the stub with the token before any absence
@@ -40,14 +40,14 @@ arrive as `/v1/console/<path>` before the hostile paths are judged by the stub's
 absence means anything; the console's own 404/502 bodies are scanned for the token the same
 way the relayed ones are.
 
-**Shown capable of going red and green** (2026-11-24, against the in-flight jobs tree
+**Shown capable of going red and green** (2026-11-24, against the in-flight source tree
 via `QE_CONSOLE_SRC`). Red as it stands: the redirect check reports the token arriving at a
 second origin, and the failure case reports a truncated reply relayed as `200`. Green: a copy
 whose `forward` opens the URL through `build_opener(<handler whose redirect_request returns
 None>)` passes the proxy case in full — token, headers, hostile paths, origin gate. Red again
 for the gate: replacing `if not self._origin_ok():` with `if False:` in `do_POST` makes the
 cross-site POST reach the stub (`source received [('POST', '/v1/console/apps/a/api/run')]`).
-Red for the allowlist: making `jobs_source.proxied` return True reports the first refused path
+Red for the allowlist: making `app_source.proxied` return True reports the first refused path
 reaching the source.
 """
 
@@ -60,11 +60,11 @@ import threading
 import urllib.parse
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._console_rig import console_rig, dead_port, jobs_source
+from ._console_rig import console_rig, dead_port, app_source
 
-_SITE = "packages/thalamus-console/src/thalamus_console/jobs_source.py::forward"
-_SERVER = "packages/thalamus-console/src/thalamus_console/server.py::Handler._jobs"
-_SELF = "tests/qe/cases/console_integ_jobs_proxy.py"
+_SITE = "packages/thalamus-console/src/thalamus_console/app_source.py::forward"
+_SERVER = "packages/thalamus-console/src/thalamus_console/server.py::Handler._source"
+_SELF = "tests/qe/cases/console_integ_source_proxy.py"
 _EVIL = "https://evil.example"
 
 
@@ -123,13 +123,13 @@ def _reply(status=200, headers=None, body=b"{}"):
 
 
 def run() -> Finding | None:
-    with jobs_source() as src, console_rig(
-            extra_args=("--jobs-source", src.url, "--jobs-token-file", str(src.token_file))
+    with app_source() as src, console_rig(
+            extra_args=("--app-source", src.url, "--app-source-token-file", str(src.token_file))
     ) as rig:
         own = {"Origin": rig.base, "Content-Type": "application/json"}
 
         # ---- control: the probe sees what arrives at the source ----
-        status, headers, body = _raw(rig, "GET", "/api/jobs/apps?limit=3",
+        status, headers, body = _raw(rig, "GET", "/api/source/apps?limit=3",
                                      {"Authorization": "Bearer attacker",
                                       "Cookie": "session=victim"})
         got = [r for r in src.requests if r.path.startswith("/v1/console/")]
@@ -156,18 +156,18 @@ def run() -> Finding | None:
         }
         for name, resp in shapes.items():
             src.responder = lambda req, resp=resp: resp
-            status, headers, body = _raw(rig, "GET", "/api/jobs/apps")
+            status, headers, body = _raw(rig, "GET", "/api/source/apps")
             leak = _scan(src.token, status, headers, body)
             if leak or status != resp[0]:
                 return _f("the token is in a reply to the browser, or an upstream status "
                           "was rewritten", f"{name}: relayed {status} (want {resp[0]}); "
                           f"{leak}", _SERVER)
         # the token must not follow a redirect to another origin
-        with jobs_source() as elsewhere:
+        with app_source() as elsewhere:
             target = f"{elsewhere.url}/collect"
             src.responder = lambda req: (302, {"Location": target}, b"")
-            _raw(rig, "GET", "/api/jobs/apps")
-            _raw(rig, "POST", "/api/jobs/apps/a/api/run", own, b"{}")
+            _raw(rig, "GET", "/api/source/apps")
+            _raw(rig, "POST", "/api/source/apps/a/api/run", own, b"{}")
             stolen = [r for r in elsewhere.requests
                       if src.token in json.dumps(dict(r.headers))]
             reached = bool(elsewhere.requests)
@@ -186,7 +186,7 @@ def run() -> Finding | None:
             "Set-Cookie": "sid=1; Path=/", "Set-Cookie2": "x=1", "WWW-Authenticate": "Basic",
             "Location": "https://evil.example", "Server": "stub-source/9",
             "X-Powered-By": "stub", "Cache-Control": "max-age=60"}, b'{"ok":1}')
-        status, headers, body = _raw(rig, "GET", "/api/jobs/apps")
+        status, headers, body = _raw(rig, "GET", "/api/source/apps")
         if "max-age=60" not in " ".join(_hdr(headers, "Cache-Control")) or status != 200:
             return _f("fixture: allowlisted headers were not relayed, so the absence of "
                       "others means nothing", f"{status} {headers}", _SERVER,
@@ -206,13 +206,13 @@ def run() -> Finding | None:
                    "x%00y", "x/./../../v2/other")
         for rest in hostile:
             for prefix in ("", "apps/a/files/", "apps/a/api/"):
-                _raw(rig, "GET", "/api/jobs/" + prefix + rest)
-                _raw(rig, "POST", "/api/jobs/" + prefix + rest, own, b"{}")
-        status, _h, _b = _raw(rig, "GET", "/api/jobs/apps/a/api/j1/runs/r1:log")  # legal
+                _raw(rig, "GET", "/api/source/" + prefix + rest)
+                _raw(rig, "POST", "/api/source/" + prefix + rest, own, b"{}")
+        status, _h, _b = _raw(rig, "GET", "/api/source/apps/a/api/q1/reports/r1:log")  # legal
         outside = [r.path for r in src.requests
                    if not r.path.startswith("/v1/console/") or ".." in
                    urllib.parse.unquote(r.path)]
-        legal = [r.path for r in src.requests if r.path == "/v1/console/apps/a/api/j1/runs/r1:log"]
+        legal = [r.path for r in src.requests if r.path == "/v1/console/apps/a/api/q1/reports/r1:log"]
         if not legal:
             return _f("fixture: a legal path with a colon did not arrive as sent",
                       f"{[r.path for r in src.requests]}", _SITE,
@@ -223,7 +223,7 @@ def run() -> Finding | None:
 
         # ---- 2: the origin gate on writes ----
         src.requests.clear()
-        status, _h, _b = _raw(rig, "POST", "/api/jobs/apps/a/api/run", own, b'{"a":1}')
+        status, _h, _b = _raw(rig, "POST", "/api/source/apps/a/api/run", own, b'{"a":1}')
         landed = [r for r in src.requests if r.method == "POST"]
         if (status != 200 or len(landed) != 1 or json.loads(landed[0].body or b'null') != {"a": 1}
                 or landed[0].headers.get("Authorization") != f"Bearer {src.token}"):
@@ -240,11 +240,11 @@ def run() -> Finding | None:
                 ("a lookalike origin", {"Origin": rig.base.replace("127.0.0.1", "127.0.0.1.evil.example"),
                                         "Content-Type": "text/plain"})):
             src.requests.clear()
-            status, _h, body = _raw(rig, "POST", "/api/jobs/apps/a/api/run", headers, b"{}")
+            status, _h, body = _raw(rig, "POST", "/api/source/apps/a/api/run", headers, b"{}")
             if status != 403 or [r for r in src.requests if r.method == "POST"]:
-                return _f("a write the console's own page did not make reached the jobs "
+                return _f("a write the console's own page did not make reached the source "
                           "source, carrying the console's token",
-                          f"{label}: POST /api/jobs/apps/a/api/run -> {status} "
+                          f"{label}: POST /api/source/apps/a/api/run -> {status} "
                           f"{body[:80]!r}; source received "
                           f"{[(r.method, r.path) for r in src.requests]}", _SERVER)
 
@@ -253,7 +253,7 @@ def run() -> Finding | None:
         src.requests.clear()
         for method, path in (("GET", "apps"), ("GET", "apps/a/files/index.html"),
                              ("GET", "apps/a/api/x"), ("POST", "apps/a/api/x")):
-            status, _h, _b = _raw(rig, method, "/api/jobs/" + path,
+            status, _h, _b = _raw(rig, method, "/api/source/" + path,
                                   own if method == "POST" else None,
                                   b"{}" if method == "POST" else None)
             if status != 200 or src.requests[-1].path != "/v1/console/" + path:
@@ -261,22 +261,22 @@ def run() -> Finding | None:
                           f"{method} {path} -> {status}; source saw {[r.path for r in src.requests]}",
                           _SITE, FailureClass.COLLAPSED_SENTINEL)
         src.requests.clear()
-        refused = (("GET", "jobs"), ("GET", "runs"), ("GET", "board"), ("GET", "apps/a"),
+        refused = (("GET", "queue"), ("GET", "reports"), ("GET", "index"), ("GET", "apps/a"),
                    ("GET", "apps/a/scratch"), ("GET", "apps/a/files"), ("GET", "apps/a/api"),
-                   ("GET", "board/items/k/i"), ("GET", "board/items/k/i/act"),
+                   ("GET", "items/k/i"), ("GET", "items/k/i/act"),
                    ("POST", "apps"), ("POST", "apps/a/files/index.html"),
-                   ("POST", "apps/a/scratch"), ("POST", "board/eval"),
-                   ("POST", "board/items/k/i/do"), ("POST", "board/items/k/i/act"),
-                   ("POST", "jobs/j1/run"), ("GET", "apps/"), ("GET", "apps/a/files/"),
+                   ("POST", "apps/a/scratch"), ("POST", "reports/eval"),
+                   ("POST", "items/k/i/do"), ("POST", "items/k/i/act"),
+                   ("POST", "queue/q1/run"), ("GET", "apps/"), ("GET", "apps/a/files/"),
                    ("POST", "apps/a/api/"), ("GET", "Apps"), ("GET", "apps/a/API/x"))
         for method, path in refused:
-            status, headers, body = _raw(rig, method, "/api/jobs/" + path,
+            status, headers, body = _raw(rig, method, "/api/source/" + path,
                                          own if method == "POST" else None,
                                          b"{}" if method == "POST" else None)
             ok, csps = _sandboxed(headers)
             if status != 404 or not ok or src.requests:
                 return _f("the console forwarded, or answered without its sandbox, a path outside "
-                          "an app's list, files and API", f"{method} /api/jobs/{path} -> {status} "
+                          "an app's list, files and API", f"{method} /api/source/{path} -> {status} "
                           f"{body[:100]!r}; sandbox on the reply={ok} ({csps}); source saw "
                           f"{[(r.method, r.path) for r in src.requests]}", _SERVER)
 
@@ -301,40 +301,40 @@ def run_failures() -> Finding | None:
         return _f(summary, witness, _SITE, FailureClass.INVARIANT_FALSIFIED)
 
     with console_rig() as rig:
-        for method, path in (("GET", "/api/jobs/apps"), ("POST", "/api/jobs/apps/a/api/run"),
-                             ("GET", "/api/jobs/")):
+        for method, path in (("GET", "/api/source/apps"), ("POST", "/api/source/apps/a/api/run"),
+                             ("GET", "/api/source/")):
             status, _h, body = _raw(rig, method, path, {"Content-Type": "application/json"},
                                     b"{}" if method == "POST" else None)
             if status != 404:
-                return inv("a console with no jobs source did not answer 404 for the jobs "
+                return inv("a console with no app source did not answer 404 for the source "
                            "API", f"{method} {path}: {status} {body[:120]!r}")
-    with jobs_source() as live, console_rig(extra_args=(
-            "--jobs-source", live.url, "--jobs-token-file", str(live.token_file))) as rig:
+    with app_source() as live, console_rig(extra_args=(
+            "--app-source", live.url, "--app-source-token-file", str(live.token_file))) as rig:
         # control: this console, with a source that answers, is not what 502s below
-        if _raw(rig, "GET", "/api/jobs/apps")[0] != 200:
+        if _raw(rig, "GET", "/api/source/apps")[0] != 200:
             return _f("fixture: a live source did not read as 200", "", _SELF,
                       FailureClass.COLLAPSED_SENTINEL)
-    with console_rig(extra_args=("--jobs-source", f"http://127.0.0.1:{dead_port()}")) as rig:
-        for method, path in (("GET", "/api/jobs/apps"), ("POST", "/api/jobs/apps/a/api/run")):
+    with console_rig(extra_args=("--app-source", f"http://127.0.0.1:{dead_port()}")) as rig:
+        for method, path in (("GET", "/api/source/apps"), ("POST", "/api/source/apps/a/api/run")):
             status, _h, body = _raw(rig, method, path,
                                     {"Origin": rig.base, "Content-Type": "application/json"},
                                     b"{}" if method == "POST" else None)
             if status != 502 or b"error" not in body:
-                return inv("a dead jobs source did not read as one", f"{method} {path}: "
+                return inv("a dead app source did not read as one", f"{method} {path}: "
                            f"{status} {body[:120]!r} (want 502 with an error body)")
     srv = _Truncating(("127.0.0.1", 0), _Cut)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        with console_rig(extra_args=("--jobs-source",
+        with console_rig(extra_args=("--app-source",
                                      f"http://127.0.0.1:{srv.server_address[1]}")) as rig:
-            status, _h, body = _raw(rig, "GET", "/api/jobs/apps")
+            status, _h, body = _raw(rig, "GET", "/api/source/apps")
             if status < 500:
                 return inv("a source that declared 500 bytes and hung up after 7 was "
                            "relayed as a success — `resp.read(MAX_BODY)` returns what "
                            "arrived instead of raising IncompleteRead, so the browser "
                            "gets a truncated list under a 200",
                            f"source: HTTP/1.1 200, Content-Length: 500, body "
-                           f"'[{{\"id\":' then close; console: GET /api/jobs/apps -> "
+                           f"'[{{\"id\":' then close; console: GET /api/source/apps -> "
                            f"{status} {body[:120]!r}")
     finally:
         srv.shutdown()
@@ -343,11 +343,11 @@ def run_failures() -> Finding | None:
 
 
 CASE = Case(
-    name="console-jobs-proxy-keeps-the-token-and-the-origin-gate",
+    name="console-source-proxy-keeps-the-token-and-the-origin-gate",
     tier=Tier.FAST,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_JOBS_API),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="the jobs relay forwards the token to the source only (not to a redirect "
+    summary="the source relay forwards the token to the source only (not to a redirect "
             "target, not into any reply), refuses cross-origin and null-origin writes "
             "before the source sees them, and drops non-allowlisted headers and "
             "escaping paths",
@@ -355,9 +355,9 @@ CASE = Case(
 )
 
 FAILURES = Case(
-    name="console-jobs-proxy-reports-a-missing-dead-or-truncating-source-as-failure",
+    name="console-source-proxy-reports-a-missing-dead-or-truncating-source-as-failure",
     tier=Tier.FAST,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_JOBS_API),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.INVARIANT_FALSIFIED, FailureClass.COLLAPSED_SENTINEL),
     summary="no source is a 404, a source that does not answer is a 502, and a source "
             "that cuts its reply short is never relayed as a 200",
