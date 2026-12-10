@@ -217,7 +217,7 @@ def tools_only_in_an_app_session() -> Finding | None:
     if any(n.startswith("app_") for n in plain):
         return Finding(FailureClass.BOUNDARY_LEAK,
                        "a session not started from an app is offered app_* tools",
-                       witness=f"tools={[n for n in plain if n.startswith("app_")]}",
+                       witness=f"tools={[n for n in plain if n.startswith('app_')]}",
                        site="src/thalamus/harness/mcp_server.py")
     if not want <= set(app):
         return Finding(FailureClass.UNENFORCED_SIGNAL,
