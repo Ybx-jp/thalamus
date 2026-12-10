@@ -1065,7 +1065,7 @@ fitHeader();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitHeader(true));
 window.addEventListener("resize", () => fitHeader());
 
-// The apps the jobs source puts in the header: each app in its list with `nav: true`, as a
+// The apps the app source puts in the header: each app in its list with `nav: true`, as a
 // word linking to app.html#<id>. At most NAV_APPS_MAX, so a source cannot crowd out the
 // header; an id out of shape is skipped, and a title is printed as text, cut to 24 characters.
 const NAV_APPS_MAX = 3;
@@ -1088,7 +1088,7 @@ async function showNavApps() {
   navAppsAsked = true;
   let list = [];
   try {
-    const r = await req("api/jobs/apps", { cache: "no-store" });
+    const r = await req("api/source/apps", { cache: "no-store" });
     if (r.ok) list = (await r.json()).apps;
   } catch (_) { /* no source, no links */ }
   const links = navApps(list).map((a) => {
@@ -1117,8 +1117,8 @@ async function poll() {
     const data = await r.json();
     const next = data.windows || [];
     lastOk = Date.now();
-    // App words exist only where the server has a jobs source.
-    if (data.jobs) showNavApps();
+    // App words exist only where the server has an app source.
+    if (data.apps) showNavApps();
 
     const changed = next.length !== windows.length ||
       next.some((w, i) => !windows[i] || windows[i].index !== w.index ||

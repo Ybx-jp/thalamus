@@ -1,9 +1,9 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "Thalamus console jobs source",
+  "title": "Thalamus console app source",
   "version": "1.0.0",
-  "description": "The paths a jobs source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/jobs/<path>, which the console forwards to <source>/v1/console/<path> with the bearer token attached; the console itself calls the item operations for a tap and for an item's sessions. The rules are in docs/console-jobs-source.md."
+  "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v1/console/<path> with the bearer token attached; the console itself calls the item operations for a tap and for an item's sessions. The rules are in docs/console-app-source.md."
  },
  "servers": [
   {
@@ -169,10 +169,10 @@
     }
    }
   },
-  "/board/items/{kind}/{id}": {
+  "/items/{kind}/{id}": {
    "get": {
-    "operationId": "getBoardItem",
-    "summary": "The facts, owner and seed of one item the board can start a session for",
+    "operationId": "getItem",
+    "summary": "The facts, owner and seed of one item a session can be started for",
     "parameters": [
      {
       "name": "kind",
@@ -196,10 +196,10 @@
       "name": "via",
       "in": "query",
       "required": false,
-      "description": "`board`, or `app:<id>` when an app's page asked. An app without the kind in its `sessions` grant is answered 409.",
+      "description": "`source` when the source starts the session itself, or `app:<id>` when an app's page asked. An app without the kind in its `sessions` grant is answered 409.",
       "schema": {
        "type": "string",
-       "pattern": "^(board|app:[a-z0-9][a-z0-9-]{0,40})$"
+       "pattern": "^(source|app:[a-z0-9][a-z0-9-]{0,40})$"
       }
      },
      {
@@ -219,7 +219,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/BoardItem"
+         "$ref": "#/components/schemas/Item"
         },
         "example": {
          "item": {
@@ -239,7 +239,7 @@
          },
          "seed": "Issue #7 ...",
          "brief": "You are in a git worktree on a branch made for this issue. Never push and never merge.",
-         "kickoff": "Begin the board item in your context.",
+         "kickoff": "Begin the item in your context.",
          "tools": [
           "act"
          ],
@@ -272,9 +272,9 @@
     "x-side-effect": false
    }
   },
-  "/board/items/{kind}/{id}/act": {
+  "/items/{kind}/{id}/act": {
    "post": {
-    "operationId": "actOnBoardItem",
+    "operationId": "actOnItem",
     "summary": "Check one app_act call against the item and answer what the session reads",
     "x-side-effect": false,
     "description": "A session started for the item asked its app to do one of the item's `actions`. The source checks `args` against the item and answers `result`, the line the model reads, and `event` when the app should see it: the console appends it to the session's channel and the app host relays it to the app's frame as `session/act` {action, payload: event}. A 400 carries the sentence the model reads as the refusal, and nothing is appended.",
@@ -362,7 +362,7 @@
          ]
         },
         "example": {
-         "result": "Shown on his board.",
+         "result": "Shown in the app.",
          "event": {
           "marks": [
            "d4"
@@ -390,12 +390,12 @@
     }
    }
   },
-  "/board/items/{kind}/{id}/do": {
+  "/items/{kind}/{id}/do": {
    "post": {
-    "operationId": "tapBoardItem",
+    "operationId": "tapItem",
     "x-side-effect": true,
     "summary": "One tap on an item's card; answers the new card",
-    "description": "The operator tapped one of the card's actions. The console records the tap and relays it; the source answers the card as it stands now, at once, and does slow work later. A 400 carries the sentence the card prints under itself. After a tap the source may drive the item's sessions through the console for 7 days (docs/console-jobs-source.md).",
+    "description": "The operator tapped one of the card's actions. The console records the tap and relays it; the source answers the card as it stands now, at once, and does slow work later. A 400 carries the sentence the card prints under itself. After a tap the source may drive the item's sessions through the console for 7 days (docs/console-app-source.md).",
     "parameters": [
      {
       "name": "kind",
@@ -459,7 +459,7 @@
          "tone": "busy",
          "rank": 1,
          "moving": true,
-         "eyebrow": "qe · notes-repo · bug",
+         "eyebrow": "notes-repo · bug",
          "title": "Two tool calls with the same id: the second silently replaces the first",
          "plain": "When a session holds two tool calls with one id, only the second is kept.",
          "detail": null,
@@ -792,7 +792,7 @@
     "description": "Every error, from the source or from the console's proxy.",
     "examples": [
      {
-      "error": "no job weekly-digestx"
+      "error": "no such app"
      }
     ]
    },
@@ -884,10 +884,10 @@
      }
     ]
    },
-   "BoardItem": {
+   "Item": {
     "type": "object",
     "additionalProperties": false,
-    "description": "One item the board can start a Claude session for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list.",
+    "description": "One item a Claude session can be started for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list.",
     "properties": {
      "item": {
       "type": "object",
@@ -975,7 +975,7 @@
         "act"
        ]
       },
-      "description": "Which of the console's board tools the session is offered. Absent: none. `act` is added when `actions` is not empty."
+      "description": "Which of the console's app tools the session is offered. Absent: none. `act` is added when `actions` is not empty."
      },
      "actions": {
       "type": "array",
@@ -998,7 +998,7 @@
         "about"
        ]
       },
-      "description": "What `app_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST board/items/{kind}/{id}/act`)."
+      "description": "What `app_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST items/{kind}/{id}/act`)."
      },
      "declared": {
       "type": "object",
@@ -1104,7 +1104,7 @@
     }
    },
    "NotFound": {
-    "description": "No such job, run, commit, change, app, file, pair or candidate.",
+    "description": "No such app, file or item.",
     "content": {
      "application/json": {
       "schema": {
@@ -1137,7 +1137,7 @@
        "$ref": "#/components/schemas/Error"
       },
       "example": {
-       "error": "jobs source reply truncated: 7 of 500 bytes"
+       "error": "app source reply truncated: 7 of 500 bytes"
       }
      }
     }

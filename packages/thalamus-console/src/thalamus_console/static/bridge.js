@@ -1,8 +1,8 @@
-// The app host: how the console shows a page a jobs source serves, and the one way that page
+// The app host: how the console shows a page an app source serves, and the one way that page
 // reaches anything. Loaded by app.html before its own script.
 //
 // An app's files come from the source through the console's proxy
-// (`api/jobs/apps/<app>/files/...`) into <iframe sandbox="allow-scripts">: no
+// (`api/source/apps/<app>/files/...`) into <iframe sandbox="allow-scripts">: no
 // allow-same-origin, so the frame runs in an opaque origin and can call nothing of the
 // console's. It reaches the console only by postMessage, and the host identifies a message
 // by the window that posted it (`registry`), never by anything the message says about itself.
@@ -29,7 +29,7 @@
 
 const APP_ID = /^[A-Za-z0-9._-]+$/;
 // A path below the app's API, whole segments only: what the console's forwarder forwards
-// (jobs_source._REST) with no `..`, no `//` and no leading slash.
+// (app_source._REST) with no `..`, no `//` and no leading slash.
 const APP_PATH = /^(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._:-]{1,80}(\/[A-Za-z0-9._:-]{1,80}){0,11}$/;
 const APP_QUERY = /^[A-Za-z0-9._:=&-]{0,512}$/;
 // A view is the full page's hash after the app id: the same characters as a path.
@@ -171,7 +171,7 @@ function routeAppMessage(registry, source, data) {
       const req = callRequest(data);
       return req ? Object.assign({ entry, act: "call", id }, req) : { entry, act: "call-refused", id };
     }
-    // An item's session (the board-and-Claude contract, 4.2). The item is checked for shape
+    // An item's session (docs/console-app-source.md). The item is checked for shape
     // here and the app's grant for its kind by the caller, and the console's source checks
     // both again.
     case "app/tap": {
@@ -210,7 +210,7 @@ function routeAppMessage(registry, source, data) {
 }
 
 // The shape of an item's kind and id, matched whole so neither can carry a path
-// (contract 1). Which kinds exist is the jobs source's, and the console's check is the same
+// (contract 1). Which kinds exist is the app source's, and the console's check is the same
 // (app_sessions.KIND, ITEM_ID).
 const SESSION_KIND = /^[a-z][a-z0-9-]{0,40}$/;
 const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -283,7 +283,7 @@ function appFrame(app, view) {
   f.className = "b-app-frame";
   f.setAttribute("sandbox", "allow-scripts");
   f.setAttribute("referrerpolicy", "no-referrer");
-  f.src = "api/jobs/apps/" + encodeURIComponent(app) + "/files/index.html" + hash;
+  f.src = "api/source/apps/" + encodeURIComponent(app) + "/files/index.html" + hash;
   f.title = app;
   f.dataset.app = app;
   return f;
@@ -303,7 +303,7 @@ async function appCall(win, r) {
   const gate = callGate(st, now, r.method);
   if (!gate.ok) return post(win, { thalamus: "app/answer", id: r.id, ok: false, status: 429, error: gate.error });
   st.inflight += 1;
-  const url = "api/jobs/apps/" + encodeURIComponent(app) + "/api/" + r.path + (r.query ? "?" + r.query : "");
+  const url = "api/source/apps/" + encodeURIComponent(app) + "/api/" + r.path + (r.query ? "?" + r.query : "");
   const opts = r.method === "POST"
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(r.body) } : {};
   try {
@@ -590,7 +590,7 @@ const ACT_NAME = /^[a-z][a-z0-9_-]{0,30}$/;
 const ACT_MAX_BYTES = 4096;
 
 /**
- * The app actions among `items` not yet relayed, each {action, payload}. The jobs source checked
+ * The app actions among `items` not yet relayed, each {action, payload}. The app source checked
  * the payload against the item when the session asked for it, and the app it goes to is the
  * source's own, so the page checks only the envelope: an action's name, a plain object, at most
  * 4 KB. Ids are added to `seen`.

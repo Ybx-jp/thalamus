@@ -1,7 +1,7 @@
 """The `/api/app/*` routes, as a pure function of (method, path, query, body, host).
 
 server.py's `do_GET` / `do_POST` call `handle` after the Origin gate; everything that
-needs tmux, the read view or the jobs source arrives in `Host`. A route that changes
+needs tmux, the read view or the app source arrives in `Host`. A route that changes
 anything is in `SIDE_EFFECTS`, and the app host sends those only from a user gesture.
 """
 
@@ -57,7 +57,7 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
                 return 200, bs.find(host, one("kind"), one("id"))
             if name == "start":
                 kind, ident = _item(body)
-                via = body.get("via") or "board"
+                via = body.get("via") or "source"
                 if not isinstance(via, str):
                     raise Refused(400, "bad via")
                 scope = body.get("scope")

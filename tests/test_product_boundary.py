@@ -4,8 +4,8 @@ Thalamus is the public framework; a product built on it is a client, never a par
 Interfaces: the text of every tracked file this repository ships or documents.
 Infrastructure: `git ls-files`; no network.
 Scope: the console and the core name no product built on them and none of the operator's own
-jobs, apps or item kinds. A product reaches the console through the jobs-source contract
-(`jobs_source.openapi.json`) and the console's generic app tools, and supplies its own words, kinds
+jobs, apps or item kinds. A product reaches the console through the app-source contract
+(`app_source.openapi.json`) and the console's generic app tools, and supplies its own words, kinds
 and checks through them, so nothing here needs its name. An import gate cannot see this: the
 leak it guards against is a concept rebuilt in the console's own code, not an import.
 Tests are outside the scan (their fixtures are data) and so is `ledger/`, whose entries are a
@@ -36,7 +36,7 @@ def _shipped() -> list[Path]:
 def test_the_scan_reaches_the_console_and_the_core():
     files = {p.relative_to(ROOT).as_posix() for p in _shipped()}
     assert "packages/thalamus-console/src/thalamus_console/app_sessions.py" in files
-    assert "packages/thalamus-console/src/thalamus_console/jobs_source.openapi.json" in files
+    assert "packages/thalamus-console/src/thalamus_console/app_source.openapi.json" in files
     assert "src/thalamus/harness/app_tools.py" in files
     assert "docs/console.md" in files
 
