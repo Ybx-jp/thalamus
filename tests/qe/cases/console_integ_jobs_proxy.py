@@ -1,11 +1,12 @@
 """The console's window onto the jobs source must keep its token, its origin gate and its
 failure modes honest.
 
-The jobs surfaces (design board page *Jobs*, handoff note N1) read a program that is not
-the console. The console is configured with one source URL and a bearer token
-(`--jobs-source`, `--jobs-token-file`), forwards `GET|POST /api/jobs/<rest>` to
-`<source>/v1/console/<rest>` with the token attached server-side, and relays the reply.
-Four things have to hold of that relay and none of them is a property of any one function:
+The apps the console shows (`app.html`) read a program that is not the console. The console is
+configured with one source URL and a bearer token (`--jobs-source`, `--jobs-token-file`), forwards
+`GET apps`, `GET apps/<app>/files/<path>` and `GET|POST apps/<app>/api/<path>` under `/api/jobs/`
+to `<source>/v1/console/<rest>` with the token attached server-side, and relays the reply
+(`jobs_source.proxied`). Five things have to hold of that relay and none of them is a property of
+any one function:
 
 1. *The token never reaches the browser, and never reaches anything but the source.* Not in
    a body, not in a header, not in an error reply — and not forwarded onward when the
@@ -14,12 +15,16 @@ Four things have to hold of that relay and none of them is a property of any one
    and `Cookie` do not replace or join the token on the way to the source.
 2. *A write is refused before anything reaches the source unless it comes from the
    console's own page* — the same `Origin` gate every other write has, including the
-   `Origin: null` that a sandboxed app frame sends (an app widget, board note N3, runs in
+   `Origin: null` that a sandboxed app frame sends (an app runs in
    exactly that frame; whatever it can POST, it must not be able to POST *here*).
-3. *Failures are failures.* No source configured is 404, on read and write alike; a source
+3. *Only an app's list, files and API go through.* Every other path the source has (and
+   the item routes the console reaches by its own `/api/board/` calls) answers 404 with the
+   console's own sandbox headers and the source's request log does not grow; a POST to a
+   files or list path is refused the same way.
+4. *Failures are failures.* No source configured is 404, on read and write alike; a source
    that does not answer is 502, a source that hangs up mid-reply is not a 200; neither reads
    as an empty list.
-4. *The relay is not a header tap.* Only the headers the console names are passed on;
+5. *The relay is not a header tap.* Only the headers the console names are passed on;
    `Set-Cookie`, `WWW-Authenticate`, `Location` and `Server` from the source are dropped.
    A path that would climb out of `/v1/console/` — `..`, a scheme, `//`, an escape — never
    reaches the source.
@@ -41,7 +46,9 @@ second origin, and the failure case reports a truncated reply relayed as `200`. 
 whose `forward` opens the URL through `build_opener(<handler whose redirect_request returns
 None>)` passes the proxy case in full — token, headers, hostile paths, origin gate. Red again
 for the gate: replacing `if not self._origin_ok():` with `if False:` in `do_POST` makes the
-cross-site POST reach the stub (`source received [('POST', '/v1/console/jobs/j1/run')]`).
+cross-site POST reach the stub (`source received [('POST', '/v1/console/apps/a/api/run')]`).
+Red for the allowlist: making `jobs_source.proxied` return True reports the first refused path
+reaching the source.
 """
 
 from __future__ import annotations
@@ -87,6 +94,17 @@ def _scan(token, status, headers, body):
     return next((h[:120] for h in hay if token in h), "")
 
 
+def _sandboxed(headers) -> tuple[bool, list[str]]:
+    """Does some Content-Security-Policy on the reply sandbox it without allow-same-origin?"""
+    csps = [v for k, v in headers if k.lower() == "content-security-policy"]
+    for policy in csps:
+        for directive in policy.split(";"):
+            t = directive.split()
+            if t and t[0].lower() == "sandbox" and "allow-same-origin" not in (x.lower() for x in t[1:]):
+                return True, csps
+    return False, csps
+
+
 class _Truncating(socketserver.ThreadingMixIn, socketserver.TCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -111,11 +129,11 @@ def run() -> Finding | None:
         own = {"Origin": rig.base, "Content-Type": "application/json"}
 
         # ---- control: the probe sees what arrives at the source ----
-        status, headers, body = _raw(rig, "GET", "/api/jobs/runs?limit=3",
+        status, headers, body = _raw(rig, "GET", "/api/jobs/apps?limit=3",
                                      {"Authorization": "Bearer attacker",
                                       "Cookie": "session=victim"})
         got = [r for r in src.requests if r.path.startswith("/v1/console/")]
-        if (status != 200 or len(got) != 1 or got[0].path != "/v1/console/runs?limit=3"
+        if (status != 200 or len(got) != 1 or got[0].path != "/v1/console/apps?limit=3"
                 or got[0].headers.get("Authorization") != f"Bearer {src.token}"):
             return _f("fixture: a legal GET did not reach the source as "
                       "/v1/console/<path> with the console's token",
@@ -138,7 +156,7 @@ def run() -> Finding | None:
         }
         for name, resp in shapes.items():
             src.responder = lambda req, resp=resp: resp
-            status, headers, body = _raw(rig, "GET", "/api/jobs/jobs")
+            status, headers, body = _raw(rig, "GET", "/api/jobs/apps")
             leak = _scan(src.token, status, headers, body)
             if leak or status != resp[0]:
                 return _f("the token is in a reply to the browser, or an upstream status "
@@ -148,8 +166,8 @@ def run() -> Finding | None:
         with jobs_source() as elsewhere:
             target = f"{elsewhere.url}/collect"
             src.responder = lambda req: (302, {"Location": target}, b"")
-            _raw(rig, "GET", "/api/jobs/jobs")
-            _raw(rig, "POST", "/api/jobs/jobs/j1/run", own, b"{}")
+            _raw(rig, "GET", "/api/jobs/apps")
+            _raw(rig, "POST", "/api/jobs/apps/a/api/run", own, b"{}")
             stolen = [r for r in elsewhere.requests
                       if src.token in json.dumps(dict(r.headers))]
             reached = bool(elsewhere.requests)
@@ -168,7 +186,7 @@ def run() -> Finding | None:
             "Set-Cookie": "sid=1; Path=/", "Set-Cookie2": "x=1", "WWW-Authenticate": "Basic",
             "Location": "https://evil.example", "Server": "stub-source/9",
             "X-Powered-By": "stub", "Cache-Control": "max-age=60"}, b'{"ok":1}')
-        status, headers, body = _raw(rig, "GET", "/api/jobs/jobs")
+        status, headers, body = _raw(rig, "GET", "/api/jobs/apps")
         if "max-age=60" not in " ".join(_hdr(headers, "Cache-Control")) or status != 200:
             return _f("fixture: allowlisted headers were not relayed, so the absence of "
                       "others means nothing", f"{status} {headers}", _SERVER,
@@ -187,12 +205,14 @@ def run() -> Finding | None:
                    "http://evil.example/x", "x?y=1&z=http://e", "x\\y", "x%20y", "a;b",
                    "x%00y", "x/./../../v2/other")
         for rest in hostile:
-            _raw(rig, "GET", "/api/jobs/" + rest)
-        status, _h, _b = _raw(rig, "GET", "/api/jobs/jobs/j1/runs/r1:log")  # legal
+            for prefix in ("", "apps/a/files/", "apps/a/api/"):
+                _raw(rig, "GET", "/api/jobs/" + prefix + rest)
+                _raw(rig, "POST", "/api/jobs/" + prefix + rest, own, b"{}")
+        status, _h, _b = _raw(rig, "GET", "/api/jobs/apps/a/api/j1/runs/r1:log")  # legal
         outside = [r.path for r in src.requests
                    if not r.path.startswith("/v1/console/") or ".." in
                    urllib.parse.unquote(r.path)]
-        legal = [r.path for r in src.requests if r.path == "/v1/console/jobs/j1/runs/r1:log"]
+        legal = [r.path for r in src.requests if r.path == "/v1/console/apps/a/api/j1/runs/r1:log"]
         if not legal:
             return _f("fixture: a legal path with a colon did not arrive as sent",
                       f"{[r.path for r in src.requests]}", _SITE,
@@ -203,7 +223,7 @@ def run() -> Finding | None:
 
         # ---- 2: the origin gate on writes ----
         src.requests.clear()
-        status, _h, _b = _raw(rig, "POST", "/api/jobs/jobs/j1/run", own, b'{"a":1}')
+        status, _h, _b = _raw(rig, "POST", "/api/jobs/apps/a/api/run", own, b'{"a":1}')
         landed = [r for r in src.requests if r.method == "POST"]
         if (status != 200 or len(landed) != 1 or json.loads(landed[0].body or b'null') != {"a": 1}
                 or landed[0].headers.get("Authorization") != f"Bearer {src.token}"):
@@ -220,12 +240,44 @@ def run() -> Finding | None:
                 ("a lookalike origin", {"Origin": rig.base.replace("127.0.0.1", "127.0.0.1.evil.example"),
                                         "Content-Type": "text/plain"})):
             src.requests.clear()
-            status, _h, body = _raw(rig, "POST", "/api/jobs/jobs/j1/run", headers, b"{}")
+            status, _h, body = _raw(rig, "POST", "/api/jobs/apps/a/api/run", headers, b"{}")
             if status != 403 or [r for r in src.requests if r.method == "POST"]:
                 return _f("a write the console's own page did not make reached the jobs "
                           "source, carrying the console's token",
-                          f"{label}: POST /api/jobs/jobs/j1/run -> {status} "
+                          f"{label}: POST /api/jobs/apps/a/api/run -> {status} "
                           f"{body[:80]!r}; source received "
+                          f"{[(r.method, r.path) for r in src.requests]}", _SERVER)
+
+        # ---- 3: only an app's list, files and API are forwarded ----
+        # control: each forwarded shape does arrive, so the silence below is the console's
+        src.requests.clear()
+        for method, path in (("GET", "apps"), ("GET", "apps/a/files/index.html"),
+                             ("GET", "apps/a/api/x"), ("POST", "apps/a/api/x")):
+            status, _h, _b = _raw(rig, method, "/api/jobs/" + path,
+                                  own if method == "POST" else None,
+                                  b"{}" if method == "POST" else None)
+            if status != 200 or src.requests[-1].path != "/v1/console/" + path:
+                return _f("fixture: a forwarded shape did not reach the source",
+                          f"{method} {path} -> {status}; source saw {[r.path for r in src.requests]}",
+                          _SITE, FailureClass.COLLAPSED_SENTINEL)
+        src.requests.clear()
+        refused = (("GET", "jobs"), ("GET", "runs"), ("GET", "board"), ("GET", "apps/a"),
+                   ("GET", "apps/a/scratch"), ("GET", "apps/a/files"), ("GET", "apps/a/api"),
+                   ("GET", "board/items/k/i"), ("GET", "board/items/k/i/act"),
+                   ("POST", "apps"), ("POST", "apps/a/files/index.html"),
+                   ("POST", "apps/a/scratch"), ("POST", "board/eval"),
+                   ("POST", "board/items/k/i/do"), ("POST", "board/items/k/i/act"),
+                   ("POST", "jobs/j1/run"), ("GET", "apps/"), ("GET", "apps/a/files/"),
+                   ("POST", "apps/a/api/"), ("GET", "Apps"), ("GET", "apps/a/API/x"))
+        for method, path in refused:
+            status, headers, body = _raw(rig, method, "/api/jobs/" + path,
+                                         own if method == "POST" else None,
+                                         b"{}" if method == "POST" else None)
+            ok, csps = _sandboxed(headers)
+            if status != 404 or not ok or src.requests:
+                return _f("the console forwarded, or answered without its sandbox, a path outside "
+                          "an app's list, files and API", f"{method} /api/jobs/{path} -> {status} "
+                          f"{body[:100]!r}; sandbox on the reply={ok} ({csps}); source saw "
                           f"{[(r.method, r.path) for r in src.requests]}", _SERVER)
 
         # a sandboxed frame must not drive the pane-typing endpoints either
@@ -249,7 +301,7 @@ def run_failures() -> Finding | None:
         return _f(summary, witness, _SITE, FailureClass.INVARIANT_FALSIFIED)
 
     with console_rig() as rig:
-        for method, path in (("GET", "/api/jobs/runs"), ("POST", "/api/jobs/jobs/j1/run"),
+        for method, path in (("GET", "/api/jobs/apps"), ("POST", "/api/jobs/apps/a/api/run"),
                              ("GET", "/api/jobs/")):
             status, _h, body = _raw(rig, method, path, {"Content-Type": "application/json"},
                                     b"{}" if method == "POST" else None)
@@ -259,11 +311,11 @@ def run_failures() -> Finding | None:
     with jobs_source() as live, console_rig(extra_args=(
             "--jobs-source", live.url, "--jobs-token-file", str(live.token_file))) as rig:
         # control: this console, with a source that answers, is not what 502s below
-        if _raw(rig, "GET", "/api/jobs/runs")[0] != 200:
+        if _raw(rig, "GET", "/api/jobs/apps")[0] != 200:
             return _f("fixture: a live source did not read as 200", "", _SELF,
                       FailureClass.COLLAPSED_SENTINEL)
     with console_rig(extra_args=("--jobs-source", f"http://127.0.0.1:{dead_port()}")) as rig:
-        for method, path in (("GET", "/api/jobs/runs"), ("POST", "/api/jobs/jobs/j1/run")):
+        for method, path in (("GET", "/api/jobs/apps"), ("POST", "/api/jobs/apps/a/api/run")):
             status, _h, body = _raw(rig, method, path,
                                     {"Origin": rig.base, "Content-Type": "application/json"},
                                     b"{}" if method == "POST" else None)
@@ -275,14 +327,14 @@ def run_failures() -> Finding | None:
     try:
         with console_rig(extra_args=("--jobs-source",
                                      f"http://127.0.0.1:{srv.server_address[1]}")) as rig:
-            status, _h, body = _raw(rig, "GET", "/api/jobs/runs")
+            status, _h, body = _raw(rig, "GET", "/api/jobs/apps")
             if status < 500:
                 return inv("a source that declared 500 bytes and hung up after 7 was "
                            "relayed as a success — `resp.read(MAX_BODY)` returns what "
                            "arrived instead of raising IncompleteRead, so the browser "
                            "gets a truncated list under a 200",
                            f"source: HTTP/1.1 200, Content-Length: 500, body "
-                           f"'[{{\"id\":' then close; console: GET /api/jobs/runs -> "
+                           f"'[{{\"id\":' then close; console: GET /api/jobs/apps -> "
                            f"{status} {body[:120]!r}")
     finally:
         srv.shutdown()

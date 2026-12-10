@@ -15,8 +15,7 @@ needs the same four things this module keeps in one place:
 
 **Locating things.** Shipped surfaces are located by the ids and classes the existing
 DOM walker (`.github/workflows/contrast-dom-driver.mjs`) already depends on (`.srow`,
-`#msg`, `#send`, `#spawn-btn`). Surfaces still on the board are located by accessible
-role and the board's own words, never by a guessed class.
+`#msg`, `#send`, `#spawn-btn`). A source-served app is located by its frame's URL.
 """
 
 from __future__ import annotations
@@ -151,17 +150,16 @@ def add_windows(rig, names: tuple[str, ...]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# A stub jobs source that answers the shapes the jobs and board pages read.
+# A stub jobs source that serves apps.
 #
-# The shapes are fixtures read off `static/jobs.js` and `static/board.js` of the tree
-# that builds those pages; what they are *judged* against is the board's own rules
-# (every status arrives as a word and a tone and the client prints the word; moves and
-# every other source string render as text, never as HTML). Every display string is
-# supplied by a callable `S(n)` so a case chooses what the source says: an XSS payload
-# for the markup property, a plain word for the emptiness property.
+# The console shows one app full page (`app.html#<app>`): it asks the source for the app
+# list (`GET apps`), puts `apps/<app>/files/index.html` in a sandboxed frame and relays the
+# frame's messages. A case chooses what the source says: an app list (ids, titles, grants),
+# the page and script an app serves, and the headers they come with.
 # ---------------------------------------------------------------------------
 
 PREFIX = "/v1/console/"
+APP = "qe-app"
 
 
 def payload(n: int) -> str:
@@ -179,146 +177,80 @@ def payload(n: int) -> str:
     )[n % 7]
 
 
-def jobs_world(S) -> dict:
-    """Responses for every screen of the jobs page, each display string from `S(n)`."""
-    c = iter(range(10_000))
-
-    def s() -> str:
-        return S(next(c))
-
-    def st(tone: str = "ok") -> dict:
-        return {"word": s(), "tone": tone}
-
-    def diff() -> dict:
-        return {"path": s(), "added": 1, "removed": 1,
-                "lines": [{"op": "+", "text": s()}, {"op": "-", "text": s()},
-                          {"op": " ", "text": s()}]}
-
-    run = {"id": "r1", "label": s(), "version": s(), "status": st()}
-    return {
-        "jobs": {"banner": {"change": "abc123", "title": s(), "line": s()}, "summary": s(),
-                 "groups": [{"name": s(), "note": s(), "jobs": [
-                     {"id": "j1", "name": s(), "line": s(), "status": st(), "runnable": True}]}]},
-        "jobs/j1": {"id": "j1", "name": s(), "scope": s(),
-                    "header": {"line": s(), "sub": s()}, "run": run, "runs": [run],
-                    "drift": {"title": s(), "line": s()}, "replay_note": s(),
-                    "actions": {"run_now": True, "replay": True}, "auto_apply": True,
-                    "stages": [{"name": s(), "status": st(), "reached": True, "changed": True,
-                                "lines": [s()], "mono": [s()], "out": s(),
-                                "progress": {"used": 3, "cap": 10, "segments": [{"n": 3}]}}]},
-        "jobs/j1/history": {"columns": [s()], "more": True, "items": [
-            {"type": "commit", "sha": s(), "subject": s(), "line": s(), "head": True,
-             "change": "abc123"},
-            {"type": "empty", "text": s()},
-            {"type": "replays", "title": s(), "line": s(), "rows": [s()], "note": s(),
-             "grid": [[{"word": s(), "tone": "ok"}]]},
-            {"id": "r1", "title": s(), "line": s(), "cells": [{"tone": "ok", "text": s()}]}]},
-        "changes/abc123": {"sha": s(), "title": s(), "line": s(), "job": "j1",
-                           "auto_apply": True, "revert": {"available": False, "reason": s()},
-                           "gate": {"status": st(), "line": s(), "note": s(),
-                                    "rows": [{"label": s(), "before": s(), "after": s()}],
-                                    "checks": [{"label": s(), "passed": True}]},
-                           "diff": [diff()]},
-        "runs/r1": {"id": "r1", "title": s(), "job": s(), "status": st(), "line": s(),
-                    "tiles": [{"label": s(), "value": s(), "sub": s()}], "events": 3,
-                    "findings": {"heading": s(), "more": 2, "items": [
-                        {"id": "f1", "title": s(), "kind": s(), "label": None},
-                        {"id": "f2", "title": s(),
-                         "rejected": {"word": s(), "line": s()}}]}},
-        "runs/r1/events": {"more": False, "events": [
-            {"seq": 1, "type": s(), "subtype": s(), "text": s()}]},
-        "repo": {"name": s(), "status": st(), "line": s(), "summary": s(), "jobs": 2,
-                 "commits": [{"sha": s(), "subject": s(), "line": s(), "tag": s()}]},
-        "commits/abc123": {"sha": s(), "subject": s(), "line": s(), "tag": s(), "body": s(),
-                           "change": "abc123", "files": [diff()],
-                           "runs": [{"id": "r1", "label": s(), "status": st()}]},
-        "graph": {"columns": [s()], "edges": [], "note": [{"col": 0, "row": 0, "text": s()}],
-                  "nodes": [{"id": "n1", "col": 0, "row": 0, "title": s(), "line": s(),
-                             "status": st(), "job": "j1", "scope": s(),
-                             "stages": [{"name": s(), "text": s()}]}],
-                  "lane": {"repo": s(), "commits": [{"sha": "c1x", "time": s(), "tag": s()}],
-                           "jobs": [{"name": s(), "marks": [
-                               {"sha": "c1x", "tone": "ok", "text": s()}]}]}},
-    }
-
-
-BOARD_KINDS = ("number", "series", "table", "tail", "inbox", "control", "note", "app")
-
 SANDBOX_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'self' "
                "'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self'; "
                "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'")
 
 
-def board_world(S) -> dict:
-    """Board screen responses: the widgets, and the eval answer by widget kind."""
-    c = iter(range(20_000, 30_000))
-
-    def s() -> str:
-        return S(next(c))
-
-    widgets = [{"id": f"w-{k}", "kind": k, "title": s(), "binding": {}, "show_when": "always",
-                "x": i % 4, "y": (i // 4) * 3, "w": 1, "h": 3}
-               for i, k in enumerate(BOARD_KINDS)]
-    evals = {
-        "number": {"title": s(), "value": s(), "compare": s(), "foot": s(), "run": "r1",
-                   "bars": [{"label": s(), "value": 3, "text": s()}]},
-        "series": {"title": s(), "foot": s(), "ticks": [{"value": 1, "text": s()}],
-                   "line": [{"label": s(), "value": 1, "text": s()},
-                            {"label": s(), "value": 2, "text": s()}]},
-        "table": {"title": s(), "columns": [s(), s()], "rows": [[s(), s()]],
-                  "total": [s(), s()], "runs": ["r1"], "foot": s()},
-        "tail": {"title": s(), "rows": [{"time": s(), "source": s(), "kind": s()}]},
-        "inbox": {"title": s(), "items": [{"id": "f1", "title": s(), "kind": s(),
-                                           "label": None}]},
-        "control": {"title": s(), "items": [
-            {"type": "mute", "scope": "main", "label": s(), "line": s(), "on": True},
-            {"type": "run", "job": "j1", "label": s()}]},
-        "note": {"title": s(), "text": s(), "line": s(), "tone": s()},
-        "app": {"title": s(), "app": "qe-app"},
-    }
-    return {"widgets": widgets, "evals": evals}
+def app_entry(app: str = APP, *, title: str = "qe", sessions: list[str] | None = None,
+              **extra) -> dict:
+    """One row of the source's app list; `sessions` is the grant's list of item kinds."""
+    grant: dict = {"read": [], "write": []}
+    if sessions:
+        grant["sessions"] = sessions
+    return {"id": app, "title": title, "grant": grant, **extra}
 
 
-def source_responder(world: dict, *, board: dict | None = None, app_html: str = "",
-                     app_headers: dict | None = None, app_js: str = ""):
-    """A `JobsSource` responder serving `world` (jobs screens) and optionally a board.
+def source_responder(*, apps: list[dict] | None = None, app_html: str = "",
+                     app_headers: dict | None = None, app_js: str = "", extra=None):
+    """A `JobsSource` responder for the three things the console forwards.
 
-    An app's files are `apps/<app>/files/<path>`: `*.js` answers `app_js`, anything else
-    `app_html`, both with `app_headers` (an app's script must be a file, not inline,
-    under the documented `script-src 'self'` policy).
+    `GET apps` answers the list (one plain app, `APP`, unless `apps` says otherwise); an
+    app's files are `apps/<app>/files/<path>`: `*.js` answers `app_js`, anything else
+    `app_html`, both with `app_headers` (an app's script must be a file, not inline, under
+    the documented `script-src 'self'` policy). `extra(req)` is asked first and answers
+    anything else (an app's API, an item route) or returns None.
     """
     import json as _json
     from urllib.parse import urlsplit as _split
 
     def respond(req):
+        if extra is not None:
+            got = extra(req)
+            if got is not None:
+                return got
         path = _split(req.path).path
         rest = path[len(PREFIX):] if path.startswith(PREFIX) else path
         jh = {"Content-Type": "application/json"}
-
-        def ok(obj):
-            return 200, jh, _json.dumps(obj).encode()
-
+        if rest == "apps" and req.method == "GET":
+            return 200, jh, _json.dumps({"apps": apps if apps is not None
+                                         else [app_entry()]}).encode()
         if rest.startswith("apps/") and "/files/" in rest and rest.endswith(".js"):
             return 200, {"Content-Type": "application/javascript", **(app_headers or {})}, \
                 app_js.encode()
         if rest.startswith("apps/") and "/files/" in rest:
             return 200, {"Content-Type": "text/html; charset=utf-8", **(app_headers or {})}, \
                 app_html.encode()
-        if board is not None:
-            if rest == "board" and req.method == "GET":
-                return ok({"widgets": board["widgets"], "version": "v1"})
-            if rest == "board/eval":
-                kind = (_json.loads(req.body or b"{}").get("widget") or {}).get("kind")
-                return ok(board["evals"].get(kind, {}))
-            if rest == "board/sources":
-                return ok({"sources": [], "suggestions": []})
-            if rest == "apps":
-                return ok({"apps": []})
-        if rest in world:
-            return ok(world[rest])
         return 404, jh, _json.dumps({"error": "no such thing: " + rest}).encode()
 
     return respond
+
+
+def open_app(page, base: str, app: str = APP, *, timeout: float = 10.0):
+    """Open `app.html#<app>` and return the app's frame, or None when none loaded."""
+    page.goto(base + "/app.html#" + app)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        f = next((f for f in page.frames if f"/apps/{app}/files/" in f.url), None)
+        if f is not None:
+            with contextlib.suppress(Exception):
+                f.wait_for_load_state("load", timeout=5000)
+            return f
+        page.wait_for_timeout(200)  # not time.sleep: the sync API sees new frames only while it runs
+    return None
+
+
+def frame_ran(frame, timeout: float = 5.0) -> bool:
+    """Has the app's script set `window.__ran` (polled: the frame's script runs after it loads)?"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if frame.evaluate("window.__ran === true"):
+                return True
+        except Exception:  # noqa: BLE001 - the frame is between documents
+            pass
+        time.sleep(0.2)
+    return False
 
 
 # Installed before any page script. Records what a string must never cause: running a

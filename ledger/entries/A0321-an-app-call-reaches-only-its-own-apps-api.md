@@ -51,6 +51,13 @@ none
 - 2026-12-09T18:47:09-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
   note: routeAppMessage gains the app/tap, app/scopes, session/start and session/open cases, each returning null unless fullPage(entry) holds and the message has an id; no existing case changed. The app/call case and callRequest are unchanged.
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  artifact: sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: propagated from a moved ground
+- 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: The board's widget messages (app/ready, app/write, app/open, app/run, app/resize) and every fullPage gate are removed; the registry lookup by sending window and the app/call case are unchanged. board.html is gone, so the cohort is now app.html's frames alone. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

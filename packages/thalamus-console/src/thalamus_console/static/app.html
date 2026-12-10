@@ -8,9 +8,26 @@
      with app/navigate and the page keeps it in the hash (apppage.js). -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e1116">
-<!-- frame-src 'self' for the reason board.html gives: a frame keeps its window across a
-     navigation, and the host routes by window, so a frame must not be able to hand that
-     window to a document of another origin. -->
+<!-- frame-src 'self': a frame keeps its window across a navigation, and the host routes by
+     window (bridge.js), so a frame must not be able to hand that window to a document of
+     another origin. MEASURED 2026-11-23 on the board page's app tiles, which routed by
+     window as this page does (Chromium build 1248 under playwright; a probe app whose script
+     runs `location.href = "http://localhost:<source port>/elsewhere.html"` 300 ms after
+     load, and elsewhere.html's script posts a message to its parent; the control is the same
+     page with only this policy removed, by a route intercept):
+       with the policy    Chromium logs "Framing 'http://localhost:<port>/' violates
+                          ... frame-src 'self'. The request has been blocked.", the
+                          frame ends on chrome-error://chromewebdata/, and nothing of
+                          the other origin ran in that frame;
+       without it         the frame ends on http://localhost:<port>/elsewhere.html, the
+                          other origin's message arrived with event.source === the
+                          registered window, and the host acted on it.
+     What it does not stop, measured the same way: a frame navigating itself to another path
+     on this origin. A probe that went to ../../<app>/files/index.html loaded it, stayed
+     sandboxed (self.origin === "null" inside), and was answered as the PROBE, because the
+     host routes by window and not by what the window has loaded. An app can therefore run
+     another app's page inside its own grant; it cannot reach another app's grant, nor
+     anything off this origin. -->
 <meta http-equiv="Content-Security-Policy"
   content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'">
 <link rel="manifest" href="manifest.webmanifest">

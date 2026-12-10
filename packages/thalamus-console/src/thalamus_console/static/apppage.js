@@ -35,15 +35,17 @@ async function bootAppPage() {
   if (!at) return noApp("This address names no app.");
   const list = await ensureAppList();
   const meta = list.find((a) => a && a.id === at.app);
-  if (!meta) return noApp(`The jobs source lists no app named ${at.app}, or could not be reached.`);
+  if (!meta) {
+    return noApp(appListError ? `The jobs source could not be reached (${appListError}).`
+      : `The jobs source lists no app named ${at.app}.`);
+  }
   if (typeof meta.title === "string" && meta.title) document.title = meta.title + " · Thalamus Console";
-  const frame = appFrame(at.app, "page", at.view);
+  const frame = appFrame(at.app, at.view);
   document.getElementById("main").replaceChildren(frame);
-  registerFrame(frame, null, at.app, "page");
+  registerFrame(frame, at.app);
   window.addEventListener("message", (ev) => hostMessage(ev, {
     close: () => { location.href = "./"; },
     navigate: (win, r) => { history.replaceState(null, "", appHash(at.app, r.view)); },
-    run: (win, r) => { location.href = "jobs.html#/run/" + encodeURIComponent(r.run); },
   }));
   // replaceState fires no hashchange, so this is only an address he changed himself.
   window.addEventListener("hashchange", () => location.reload());

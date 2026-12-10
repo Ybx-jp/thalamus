@@ -188,9 +188,9 @@ docstrings say which mutation to repeat.
 ## The board's item cards and the sessions API
 
 `cases/board_surface.py`, `board_items_taps.py`, `board_items_sessions.py`,
-`console_browser_board_items_cards.py` and `console_browser_board_session_grant.py` are the oracle
-for the console's side of the design in which a jobs source composes item cards and, after the
-operator's tap, drives that item's sessions through `/api/items/<kind>/<id>/sessions`. The
+`console_browser_app_token.py` and `console_browser_board_session_grant.py` are the oracle
+for the console's side of the design in which a jobs source's app taps item cards and, after the
+operator's tap, the source drives that item's sessions through `/api/items/<kind>/<id>/sessions`. The
 workflow a source runs on top of that (dispatch, measurement, merge, pushes) is not the console's
 and has no case here.
 

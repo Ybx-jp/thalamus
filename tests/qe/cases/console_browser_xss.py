@@ -1,60 +1,48 @@
-"""Strings the jobs source sends are text on the console's pages, never markup.
+"""Strings the jobs source sends are text where the console itself prints them, never markup.
 
-The jobs and board pages draw data that belongs to another program (`jobs_source.py`:
-"the console knows nothing about that program's schema"). Some of that data is written
-by models reading the web (a run's raw event stream is "web pages a research stage
-fetched", `jobs.js`), so any string on these pages can be attacker-chosen. The board's
-rule, and the pages' own comment on their DOM builder: *"Moves render as text, never
-as HTML"*, *"Strings become text nodes, always; there is no path from data to markup"*.
+The console prints three kinds of source string: an app's `title` as a header link on the
+roster (`app.js showNavApps`, at most three `nav` apps, cut to 24 characters), the same
+title as the document title of `app.html`, and nothing of an app's own screen, which lives
+in a sandboxed frame. An app's `id` reaches an `href` (`app.html#<id>`) and the page's own
+notice, so a hostile id must be refused rather than escaped. The rule is the pages' own:
+*"a title is printed as text"*; an id out of shape is skipped.
 
-The case runs the real console with `--jobs-source` pointed at a recording stub, and has
-the stub answer **every screen's every display string with a hostile one** (seven shapes
-cycled: `<img onerror>`, `<script>`, an attribute break-out into `<svg onload>`, a
-`javascript:` URL, an `<a href=javascript:>`, an `<iframe srcdoc>`, a `<style>`). Then it
-opens each screen in Chromium and asserts, per screen:
+The case runs the real console with `--jobs-source` pointed at a stub whose app list is
+hostile: seven shapes cycled (`<img onerror>`, `<script>`, an attribute break-out into
+`<svg onload>`, a `javascript:` URL, an `<a href=javascript:>`, an `<iframe srcdoc>`, a
+`<style>`) in the titles of three `nav` apps with ordinary ids, and the same shapes as the
+ids of four more. Then, in Chromium:
 
-1. nothing ran: `window.__qe_xss` (pushed to by every payload) is empty;
-2. nothing was inserted: a MutationObserver installed before any page script saw no
-   inline `<script>`, `<img>`, `<object>`, `<embed>`, stray `<iframe>`, element with an
-   `on*` attribute or `javascript:` URL, and a DOM scan of `#main` agrees;
-3. **the control**: the payload text is *visible* on the screen as literal text
-   (`<img src=x` and a `QX<n>` tag in the screen's text). If a screen shows no payload
-   the case cannot conclude, and says so (collapsed sentinel) instead of passing.
+1. the roster: nothing ran (`window.__qe_xss` is empty), a MutationObserver installed before
+   any page script saw no inline `<script>`, `<img>`, `<object>`, `<embed>`, stray
+   `<iframe>`, element with an `on*` attribute or `javascript:` URL, and a DOM scan of the
+   header's app links agrees; no link exists for a hostile id; **the control**: the payload
+   text is *visible* in a link (`<img src=x`, `<script>`), so a clean page is not a page that
+   never drew the title;
+2. `app.html#<app>` for an app with a hostile title: the same observer and scan over `#main`,
+   and the document title carries the payload as a string;
+3. `app.html#<hostile id>` for each hostile id: no frame, no element from the id, the notice
+   is the page's own.
 
-The pages ship a CSP (`script-src 'self'`) that blocks inline handlers, so (1) alone
-would pass even over an `innerHTML` sink; (2) is what catches the sink. Screens: J1,
-J2, J3, J4, J5 (and its raw event stream), J6, a commit, and D1 at desktop width (the
-graph and version lane). The board case does the same for all eight widget kinds.
-
-**Driven red** by mutating a copy of `jobs.js` so `jobRow` builds its name with
-`innerHTML`: the observer reports the inserted `<img>` / attribute on J1, naming the
-payload tag. Arms with `CONSOLE_UNBUILT_JOBS_PAGE`; the board case with `_BOARD_PAGE`.
+**Driven red** by mutating a copy of `app.js` so `showNavApps` sets `innerHTML` for a title:
+the observer reports the inserted `<img>` / attribute, naming the payload.
 """
 
 from __future__ import annotations
 
-import re
 import time
+from urllib.parse import quote
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._console_browser import (XSS_WATCH, board_world, browser, collapsed, finding,
-                               jobs_world, payload, source_responder, xss_state)
+from ._console_browser import (SANDBOX_CSP, XSS_WATCH, app_entry, browser, collapsed, finding,
+                               payload, source_responder, xss_state)
 from ._console_rig import console_rig, jobs_source
 
-_JOBS_ROUTES = (
-    ("J1 list", "#/"),
-    ("J2 job", "#/job/j1"),
-    ("J3 history", "#/job/j1/history"),
-    ("J4 change", "#/change/abc123"),
-    ("J5 run", "#/run/r1"),
-    ("J5 raw stream", "#/run/r1?view=events"),
-    ("J6 repo", "#/repo"),
-    ("commit", "#/commit/abc123"),
-)
+SITE = "packages/thalamus-console/src/thalamus_console/static/app.js showNavApps"
 
-_DOM_SCAN = """() => {
+_DOM_SCAN = """(sel) => {
   const bad = [];
-  document.querySelectorAll('#main *').forEach((e) => {
+  document.querySelectorAll(sel + ' *').forEach((e) => {
     const t = e.tagName;
     if (['IMG', 'SCRIPT', 'OBJECT', 'EMBED', 'STYLE', 'LINK'].includes(t)) bad.push(e.outerHTML.slice(0, 140));
     else if (t === 'IFRAME' && !e.classList.contains('b-app-frame')) bad.push(e.outerHTML.slice(0, 140));
@@ -68,101 +56,89 @@ _DOM_SCAN = """() => {
 }"""
 
 
-def _screen(page, base: str, where: str, label: str, *, page_path: str, ready: str
-            ) -> Finding | None:
-    """Open one screen, wait for it, and judge it. None = clean and the control held."""
-    page.goto(base + page_path + where)
-    deadline = time.monotonic() + 8
-    text = ""
-    while time.monotonic() < deadline:
-        text = page.inner_text("#main")
-        if ready in text:
-            break
-        time.sleep(0.15)
-    time.sleep(0.4)
-    text = page.inner_text("#main")
+def _apps() -> list[dict]:
+    titled = [app_entry(f"qe-t{i}", title=payload(i), nav=True) for i in range(3)]
+    hostile_ids = [app_entry(payload(i + 3), title="hostile id", nav=True) for i in range(4)]
+    return hostile_ids + titled
+
+
+def _judge(page, label: str, selector: str) -> Finding | None:
     executed, inserted = xss_state(page)
-    scan = page.evaluate(_DOM_SCAN)
+    # The page's own inline scripts (index.html canonicalizes its address inline) are inserted
+    # at parse time too; a payload's script names its `QX<n>` tag.
+    inserted = [i for i in inserted if not (i.startswith("inline <script>") and "QX" not in i)]
+    scan = page.evaluate(_DOM_SCAN, selector)
     if executed or inserted or scan:
         return finding(
             FailureClass.BOUNDARY_LEAK,
-            f"a string from the jobs source was parsed as markup on the {label} screen",
-            f"{label} {page_path}{where}: executed={executed[:4]}; inserted="
-            f"{[i[:140] for i in inserted[:3]]}; DOM scan={scan[:3]}",
-            site="packages/thalamus-console/src/thalamus_console/static/"
-                 + page_path.lstrip("/").replace(".html", ".js"))
-    tags = set(re.findall(r"QX\d+", text))
-    if ("<img src=x" not in text and "<script>" not in text) or len(tags) < 2:
-        return collapsed(
-            f"the {label} screen did not show the hostile strings as visible text, so "
-            "'nothing ran' says nothing about it",
-            f"{page_path}{where}: visible tags={sorted(tags)[:6]}; text={text[:240]!r}")
+            f"a string from the jobs source was parsed as markup on the {label}",
+            f"{label}: executed={executed[:4]}; inserted={[i[:140] for i in inserted[:3]]}; "
+            f"DOM scan={scan[:3]}", SITE)
     return None
 
 
-def run_jobs() -> Finding | None:
-    world = jobs_world(payload)
-    with jobs_source(responder=source_responder(world)) as src:
-        with console_rig(extra_args=("--jobs-source", src.url,
-                                     "--jobs-token-file", str(src.token_file))) as rig:
-            with browser(rig.base, init_script=XSS_WATCH) as (page, _w):
-                for label, where in _JOBS_ROUTES:
-                    r = _screen(page, rig.base, where, label,
-                                page_path="/jobs.html", ready="QX")
-                    if r:
-                        return r
-            # D1: the desktop canvas draws the graph and the version lane.
-            with browser(rig.base, init_script=XSS_WATCH,
-                         viewport={"width": 1440, "height": 900}) as (page, _w):
-                r = _screen(page, rig.base, "#/", "D1 canvas", page_path="/jobs.html",
-                            ready="QX")
-                if r:
-                    return r
-            if not any(rq.path.startswith("/v1/console/") for rq in src.requests):
-                return collapsed("the source received no request, so the pages were not "
-                                 "reading it", "src.requests is empty")
-    return None
-
-
-def run_board() -> Finding | None:
-    board = board_world(payload)
-    world = jobs_world(payload)
-    resp = source_responder(world, board=board,
-                            app_html="<!doctype html><p>benign</p>",
-                            app_headers={})
+def run() -> Finding | None:
+    resp = source_responder(apps=_apps(), app_html="<!doctype html><p>benign</p>",
+                            app_headers={"Content-Security-Policy": SANDBOX_CSP})
     with jobs_source(responder=resp) as src:
         with console_rig(extra_args=("--jobs-source", src.url,
                                      "--jobs-token-file", str(src.token_file))) as rig:
-            for label, vp in (("board phone", None),
-                              ("board desktop", {"width": 1440, "height": 900})):
-                with browser(rig.base, init_script=XSS_WATCH, viewport=vp) as (page, _w):
-                    r = _screen(page, rig.base, "", label, page_path="/board.html",
-                                ready="QX")
-                    if r:
-                        return r
+            with browser(rig.base, init_script=XSS_WATCH) as (page, _w):
+                page.goto(rig.base + "/")
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and page.locator("#app-links a").count() < 3:
+                    time.sleep(0.2)
+                time.sleep(0.4)
+                links = page.locator("#app-links a")
+                text = " | ".join(links.all_inner_texts())
+                if links.count() != 3 or "<img src=x" not in text or "<script>" not in text:
+                    return collapsed("the roster did not show the hostile titles as visible text, so "
+                                     "'nothing ran' says nothing about it",
+                                     f"links={links.count()} text={text[:240]!r}", SITE)
+                if (f := _judge(page, "roster header", "#app-links")):
+                    return f
+                hrefs = [h for h in (links.nth(i).get_attribute("href") for i in range(links.count()))]
+                if any(not h.startswith("app.html#qe-t") for h in hrefs):
+                    return finding(FailureClass.BOUNDARY_LEAK,
+                                   "a roster link was made for an app id out of shape",
+                                   f"hrefs={hrefs}", SITE)
+                # a hostile title as the document title of the app's own page
+                page.goto(rig.base + "/app.html#qe-t0")
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and not page.locator("#main iframe").count():
+                    time.sleep(0.2)
+                if not page.locator("#main iframe").count():
+                    return collapsed("app.html did not frame the app with the hostile title",
+                                     f"main={page.inner_text('#main')[:200]!r}", SITE)
+                if "<img src=x" not in page.title():
+                    return collapsed("the document title does not carry the hostile title as text",
+                                     f"title={page.title()!r}", SITE)
+                if (f := _judge(page, "app page with a hostile title", "#main")):
+                    return f
+                # a hostile id in the address
+                for i in range(3, 7):
+                    page.goto(rig.base + "/app.html#" + quote(payload(i), safe=""))
+                    time.sleep(0.6)
+                    if page.locator("#main iframe").count() or "QX" in page.inner_text("#main").replace(
+                            "no app", ""):
+                        return finding(FailureClass.BOUNDARY_LEAK,
+                                       "app.html framed or echoed an app id out of shape",
+                                       f"id={payload(i)!r} main={page.inner_text('#main')[:200]!r}", SITE)
+                    if (f := _judge(page, "app page with a hostile id", "#main")):
+                        return f
+            if not any(rq.path == "/v1/console/apps" for rq in src.requests):
+                return collapsed("the source received no app-list request, so the console was not "
+                                 "reading it", "src.requests lacks GET apps")
     return None
 
 
 CASE = Case(
     name="browser-jobs-source-strings-render-as-text-not-markup",
     tier=Tier.BROWSER,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT,
-               Substrate.CONSOLE_UNBUILT_JOBS_API, Substrate.CONSOLE_UNBUILT_JOBS_PAGE),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT, Substrate.CONSOLE_UNBUILT_JOBS_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="every display string a jobs source sends is shown as literal text on every "
-            "jobs screen; none runs, none is inserted as markup",
-    run=run_jobs,
+    summary="an app title the jobs source sends is shown as literal text on the roster header and "
+            "app.html, and an app id out of shape makes no link and no frame; none runs, none is "
+            "inserted as markup",
+    run=run,
 )
-
-CASE_BOARD = Case(
-    name="browser-board-widget-strings-render-as-text-not-markup",
-    tier=Tier.BROWSER,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT,
-               Substrate.CONSOLE_UNBUILT_JOBS_API, Substrate.CONSOLE_UNBUILT_BOARD_PAGE),
-    classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="every string in every board widget kind's answer is shown as literal text; "
-            "none runs, none is inserted as markup",
-    run=run_board,
-)
-
-CASES = (CASE, CASE_BOARD)

@@ -50,7 +50,17 @@ none
 - 2026-12-09T18:47:09-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
   note: routeAppMessage gains the app/tap, app/scopes, session/start and session/open cases, each returning null unless fullPage(entry) holds and the message has an id; no existing case changed. The app/navigate case is unchanged.
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:8824c8e3a25824bb6e8024eeab91c129389cf8a5b9706b17c6df5f2465449a6d
+  artifact: sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+  note: propagated from a moved ground
+
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:dd0ca6a731c02bc5186b1c1ad817ee7666d4ac918d1fa1d1653a5cdd988a5ded
+  artifact: sha256:9e9bb6f0ae5868e6a5ffff2a37a3c3e4aab4bc04a72c7b88b1818f601dc4c2cb
+  note: propagated from a moved ground
+- 2026-12-10T00:20:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0330-app-html-keeps-an-apps-reported-view-in-its-address · supersedes
+  note: the full-page-only gate on app/navigate is gone with the board's tiles; the view's shape and where app.html keeps it are unchanged.
 
 ## References
-- docs/console.md · standing · cites-as-live
-- docs/console-jobs-source.md · standing · cites-as-live

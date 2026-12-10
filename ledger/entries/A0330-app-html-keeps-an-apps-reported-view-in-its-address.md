@@ -1,0 +1,43 @@
+---
+id: A0330-app-html-keeps-an-apps-reported-view-in-its-address
+kind: claim
+stated: 2026-12-10T00:11:17-08:00
+author: cl-master
+grade: argued
+supersedes: A0325-an-app-reports-its-view-only-from-the-full-page
+verbatim_change: the board's tile and full-screen frames are removed, so the full-page-only gate on app/navigate went with them; the view's shape and where app.html keeps it are unchanged
+verbatim_sha: 34180015c53658c631acc920c2c042a87a74a6f3369f0e8888373535c7bb1102
+---
+
+## Assertion
+
+An app frame's app/navigate with a view of the app path's shape is kept in app.html's address hash after the app id, so a reload or a shared address opens the app on that view; an app/navigate whose view has any other shape is dropped.
+
+## Scope
+
+metric: which views an app frame can report and where a reported view goes
+cohort: every app frame app.html renders
+condition: the page replaces its history entry rather than adding one, so back leaves the app
+
+## Grounds
+
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:49e3c69bc25d8b5982445027c3d1233220310533a4942565fdb63d8ead45f503
+- js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:d8f92e3494e3d87942421ae3dc98bae95becaf1662b7ff0ab331331cf0e39ccb
+- js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "parseAppHash" =sha256:a466d7de3173f311ccbb54ef18a7447789705d0c3e7ecab04fbd2365b7ebc0b2
+- js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "appHash" =sha256:7beb352d46a78f02b164f6fb728f5fe8bd4bd301301202611835786bb5a3d496
+
+## Warrant
+
+routeAppMessage answers app/navigate only when the view matches APP_VIEW; bootAppPage's navigate hook writes appHash(app, view) with history.replaceState, and on load parseAppHash reads the same shape back and bootAppPage passes the view to appFrame, which puts it in the frame's own hash.
+
+## Backing
+
+none
+
+<!-- APPEND BELOW THIS LINE ONLY -->
+
+## Verdicts
+
+## References
+- docs/console.md · standing · cites-as-live
+- docs/console-jobs-source.md · standing · cites-as-live

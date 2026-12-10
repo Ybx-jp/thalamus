@@ -50,6 +50,12 @@ none
 - 2026-12-09T17:33:13-08:00 · corroborated · grade: argued · author: architect
   evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:1658b592698cc8e23c86273d1e510f242115a580d5546132defaaca8cfec1bf3
   note: Only the app-widget-host comment header that followed openPairSheet in board.js left (to bridge.js); the function body and its renderMarkdown assignment are unchanged. The assertion is unaffected.
+- 2026-12-10T00:11:01-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/board.js § "openPairSheet" =sha256:1658b592698cc8e23c86273d1e510f242115a580d5546132defaaca8cfec1bf3
+  artifact: absent
+  note: propagated from a withdrawn ground
+- 2026-12-10T00:20:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "STATIC" =sha256:215b9e1360b7a608e6b5bc9f226cacf941e2aae8e1bdbd020e5e2f4db3659642
+  note: board.html, jobs.html, board.js, jobs.js, surface.js and cards.js are removed, and the console serves no page of the jobs source's data (STATIC lists none). A source's screens are now an app it serves in app.html's sandboxed frame (A0328), and what that app draws is the app's. The read view's Markdown renderer (markdown.js) is unchanged, but no board writes a pair digest through it.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live

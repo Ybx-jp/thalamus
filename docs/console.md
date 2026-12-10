@@ -257,7 +257,7 @@ lowercase `thalamus` wordmark beside it.
 The connection is said only when something is wrong: `connecting`, or `no signal` in
 the danger colour; a healthy link says nothing. The header is one row that never
 wraps, truncates or widens the page: on a screen narrower than its widest possible row
-(about 410 px, with `no signal`, board, jobs and a 3-digit media count) the whole bar
+(with `no signal` and a 3-digit media count) the whole bar
 is scaled down together, fonts, gaps and hit areas alike, by a factor set from the
 screen width alone, so it does not change size when a word appears. The apps a jobs
 source puts in the header (below) are measured into that row once, when they arrive.
@@ -828,14 +828,12 @@ statement of the format.
 ### Sheets pull down to close
 
 Every surface that draws a grabber bar at its top closes when it is dragged down: the
-finding sheet, the pair and whole-change sheets and the add-widget sheet on the board,
-the document sheet, and the roster, which pulls down onto the session it came up over.
+document sheet, and the roster, which pulls down onto the session it came up over.
 A touch drag starts anywhere on a sheet whose content is scrolled to its top (on the
 roster, from its header only, so a pull on the list stays the browser's); a mouse drags
 the bar. The sheet follows the finger and closes past a quarter of its height or on a
 quick flick, and springs back otherwise.<!-- (A0288, cites-as-live) --> The bar is drawn on the phone surface only —
-below 1024px on the board and the jobs page, off the desktop engine on the session
-page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
+off the desktop engine on the session page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
 implementation; `tests/js/sheet.test.mjs` fails on a bar class that is drawn without
 it or shown on a desktop.
 
@@ -858,8 +856,10 @@ them, and opens the app full page at `app.html#<app>`. The page puts the app's f
 the whole screen and draws nothing of its own, so the app draws its own way back; the
 system's back returns to the roster.<!-- (A0320, cites-as-live) -->
 
-The frame is sandboxed to scripts alone, as an app widget's is on the board (below), and
-reaches the console only by message.<!-- (A0322, cites-as-live) -->
+The frame is sandboxed to scripts alone, so it has an opaque origin, and reaches the console
+only by message. The console acts on a message only when it comes from the app's frame, and
+identifies the app by that frame, never by anything the message says.<!-- (A0328, cites-as-live) -->
+The page's own policy keeps a frame from navigating to another origin.
 It asks its own app's API with `app/call`: the
 console sends `GET` or `POST apps/<app>/api/<path>` to the source, attaching the token
 itself, and hands back the answer. The app is the one the frame was opened for, never one
@@ -868,96 +868,20 @@ refused without a request; writes are capped at five
 in a burst and two a second, and eight calls in flight. What a call means is the app's and
 the source's.<!-- (A0321, cites-as-live) -->
 The app reports the view it shows with `app/navigate`, and the page keeps it in the
-address, so a reload or a shared link opens on it.<!-- (A0325, cites-as-live) -->
-
-### Jobs
-
-With `--jobs-source` set, the header carries a **jobs** link. It opens pages for
-whatever program runs your scheduled jobs: the jobs and their last state, one job's
-stages for a chosen run, its history by commit, a tuned change's replay-gate receipt
-with the diff, a run's telemetry, its kept findings to rate and the ones its checks set
-aside, its raw stream in words, and the repository's commits. A finding leads with its
-plain headline and why it matters, then what it rests on in one line — a quote, a
-small bar chart or the first of what shipped — where the job sent evidence; tapping it
-opens all of it in a sheet, and tapping that line opens the sheet at the
-evidence.<!-- (A0276, cites-as-live) -->
-Rating one
-(Useful, Not worth it, Incorrect, or whatever verdicts the source serves) saves at once
-and opens a panel of reasons and a note, the same on the board, in the sheet and on the
-run page. Closing the panel any way but **Skip reasons** keeps what was picked, and a
-rated finding shows what you said under its buttons, with **Edit**. On a window 1024 px wide or more the list is a canvas
-instead: the jobs as a graph from sources to the phone, a version lane, and an inspector.
+address, so a reload or a shared link opens on it.<!-- (A0330, cites-as-live) -->
 
 The console knows nothing about that program. It forwards `/api/jobs/<path>` to
 `<source>/v1/console/<path>` and attaches the token itself, so the token never reaches
 the browser.<!-- (A0262, cites-as-live) -->
-A write (run now, replay, revert, a label, the auto-apply switch) is forwarded only after
+It forwards only the app list, an app's files and an app's own API; any other path is
+answered 404 without reaching the source. A write is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
-A run that committed something says, between its tiles and its findings, where those
-commits went: a job that commits does so on its own branch, `jobs/<name>`, and merges into
-main from there. The card names the feature rather than the branch (**Notes edits can't
-merge by themselves**, **Notes additions are waiting**), the files in the way, since
-when, and the branch and commit in a mono line. A branch waiting on edits in progress in
-the checkout of main has **Try merging now**, and its mono line says when the next job
-run in that repository will try again; one that clashes with main has **Send to
-<scope>**, to the scope its job names, and **See both changes ›**, which shows, file by
-file, what main changed and what the branch changed, with the merge command for doing it
-by hand at the foot. A tuning or A/B branch is headed by the jobs it changes
-(**weekly-digest tuning**). Under it, **Other job branches in <repo>** lists the
-repository's other unmerged branches, one line each, and the branches this run merged
-(**Notes additions are in main · merged 3 commits as 5be21a0**). A tuned change whose
-commit is only on a job branch opens with **Not live yet** above its replay gate, and its
-Revert stays disabled, saying the commit is only on that branch, until it merges.
-
-The source composes every word the pages show and sends a status as a word and a tone;
-the pages print the word, except where a job branch stands: the source sends that as
-facts and flags, and the page words them the one way the jobs pages and the board share. The paths and shapes a source answers with are in
+The paths and shapes a source answers with are in
 [console-jobs-source.md](console-jobs-source.md).
 
-### The board
-
-The **board** link opens a page of widgets over the same source: a number with a
-comparison, a series, a table, the newest raw events, findings to rate, a switch or
-a run button, a note, an app, a pair to judge, a scope's changes being tested, or what qe found. Each widget ends with where its numbers come from, in
-words, linking the job that writes them; in edit mode that line names the table and
-columns instead.<!-- (A0273, cites-as-live) -->
-The range chip sets the window a series and the findings inbox cover. The scope chip
-shows only the widgets whose source belongs to that scope; when none does, the board
-says so and offers **edit**.
-**edit** adds, edits and removes widgets. On a
-desktop-width window, edit mode is a four-column grid: drag a widget by its handle,
-and resize it from its corner. **Done** saves the layout to the source. If someone
-else saved first, the board reloads and says so.
-
-A pair widget shows two runs of one job on the same input as **First run** and
-**Second run**, in an order the source picks, and never says which setup wrote which.
-Each run shows the headlines only it found, and one line for what both found. Tapping
-a run opens both in a sheet, one at a time, behind a switch you can also swipe. **First
-run**, **About the same** or **Second run**, on the card or at the foot of the sheet,
-saves the pick at once and offers an optional note. A judged pair stays on the card on
-that device, even after a reload, until you tap **Next pair**.
-
-When a change a retro proposed ships by itself, a card at the top of its scope's board
-says so until you tap **Undo** or **Keep it**. After Undo it says the job is back to how
-it ran before. While the commit it made is only on its job branch, the card says **Not
-live yet** and where that branch stands, and Undo is disabled until it merges. **See the change ›** opens the change in full: what it takes out and
-puts in, why the retro proposed it, how your judged pairs split, and how close the test
-is to shipping by itself. A change still under test has **Ship it** and **Drop it**.
-A changes widget lists one scope's changes: the open ones first, each with where it
-stands, then the closed ones behind **+ N closed ›**. Any of them opens in full from
-there. A change that can't be tested on pairs of runs waits for your yes or no.
-
-An app widget is a small page a person or a job built, such as a trainer that runs an
-engine compiled to WebAssembly in the page. The board runs it in a frame sandboxed to scripts alone,
-so it has an opaque origin. The board acts on a message only when it comes from one of
-its own app frames, and it identifies the app by the frame that sent it, never by
-anything the message says.<!-- (A0322, cites-as-live) -->
-The app gets only the fields its grant names, and it writes back only through the
-board. The page's own policy keeps a frame from navigating to another origin.
-
 An app whose grant names `sessions` for a kind of item can talk with a pinned session
-about one of its items, such as an **Ask about this entry** button. The board
+about one of its items, such as an **Ask about this entry** button. The console
 starts the session, relays its replies, suggestions and scratch views to the app's page,
 and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
 itself. A question goes, and a session starts, only when you have just tapped in the
@@ -965,34 +889,9 @@ page.<!-- (A0327, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's
 window.
 
-Above the widgets, **Job commits not in main yet** lists every job branch main does not
-hold, in every repository a job lands in: the ones that need you first (a clash with main,
-or a branch that has waited longer than its job allows), then the oldest. Each row has its
-feature's heading, one sentence naming the file, a mono line with the repository and since
-when, and at most one push: **Send to <scope>** for a clash, **Try merging now** for a
-waiting branch that needs you. A branch that only waits has a muted rule and no push; it
-merges by itself the next time a job runs in that repository, and the row says when that
-is. With none, the widget says **Every job's commits are in main**, how many job branches
-there are and when it last looked.<!-- (A0317, cites-as-live) -->
-**Send to <scope>** starts an ordinary board session for the branch in that scope (below)
-and opens it. The widget is not part of the layout and shows under every scope.
+### Claude sessions for an app's items
 
-An items widget lists cards the jobs source sends, one per item, and every word a card says
-about its item is the source's: a line naming where it comes from, a title, one plain sentence, and the
-taps the source offers. When the source has more to say than that sentence, **Read more**
-opens the rest under it and **Show less** folds it again.<!-- (A0318, cites-as-live) --> A card can instead carry a
-heading, what is happening now, the steps done so far, and a question only you can answer,
-with at most two answers as buttons and **Reply ›** beside them. Its colour comes from the
-card's tone, and the heading's words say the same thing. A tap goes to the source, which
-answers the card as it now stands; a card the source says is moving is asked again every
-five seconds, and keeps its last state with a line saying so while the source does not
-answer. Taps run only from your tap. The widget shows three cards unless edit sets another
-number, the ones the source ranks first, and says how many it is leaving out
-(**18 more ›**), which opens the rest the way the inbox's line does.
-
-### Claude sessions from the board
-
-A board item can start a pinned session that already holds it. The console knows no kind
+An app's item can start a pinned session that already holds it. The console knows no kind
 of item: the jobs source answers `board/items/<kind>/<id>` with the facts, the owning scope,
 the directory, the seed, and what the session is for (below). The session
 is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
@@ -1012,13 +911,11 @@ The routes, all under `/api/board/` (writes pass the Origin gate like every writ
 | `POST session/<b>/tool/<name>` | what the session's `board_*` tools call |
 | `GET session/<b>/where` | whether the binding's session is live, and its session id (a card's **Watch**) |
 | `POST items/<kind>/<id>/do` | one tap on an item's card, `{action, scope?, text?}`: recorded, then relayed to the source, whose answer is the new card |
-| `GET items/<kind>/<id>/card` | the item's card as the source has it now |
-| `GET items/<kind>/<id>/view/<action>` | what an action that shows something opens: an https link, or text (the last 200,000 characters) |
 
 The session's seed is the console's fixed header, which says the item is data and never
 instructions, then the source's `brief`, then the item's `actions`, then the item. The
 source's `kickoff` is the first message typed to it, and the feed leaves it out.<!-- (A0316, cites-as-live) -->
-The `board_*` tools exist only in a session started from the board, and the console refuses
+The `board_*` tools exist only in a session started for an item, and the console refuses
 one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
 
 | Tool | What it does |
@@ -1284,7 +1181,7 @@ nothing about one operator's setup is baked into the code.
 | `--allow-origin ORIGIN` | none | Also accept writes from this origin, for a proxy that rewrites `Host` (repeatable — see "What reachability does not cover") |
 | `--allow-host NAME` | none | Also answer requests addressed to this hostname — a proxy's own domain. IP addresses, `localhost` and this machine's Tailscale name are always answered, any other name is refused; `*` answers every host (repeatable — see "What reachability does not cover") |
 | `--fetch-interval MIN` | `10` | How often to fetch the checkout's remote, so "behind" is a fact rather than a report on the last manual fetch. `0` disables it |
-| `--jobs-source URL` | none | The program that runs your scheduled jobs; the jobs pages read it (see "Jobs") |
+| `--jobs-source URL` | none | The program that runs your scheduled jobs; the apps the console shows come from it (see "Apps") |
 | `--jobs-token-file PATH` | none | A file holding that program's bearer token |
 
 The spawn picker's directory list is also the **whitelist**: a spawn request is

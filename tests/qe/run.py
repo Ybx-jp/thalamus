@@ -178,8 +178,7 @@ CASE_MODULES = (
     "qe.cases.board_items_sessions",
     "qe.cases.board_items_taps",
     "qe.cases.console_browser_board_session_grant",
-    "qe.cases.console_browser_board_rating_sheet",
-    "qe.cases.console_browser_board_items_cards",
+    "qe.cases.console_browser_app_token",
 )
 
 

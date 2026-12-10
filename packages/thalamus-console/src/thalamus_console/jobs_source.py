@@ -1,9 +1,9 @@
 """The jobs source — the console's one window onto a system that runs scheduled jobs.
 
-The jobs, board and app-widget screens render data that belongs to another program:
-whatever runs the operator's scheduled jobs, keeps their run records, and holds the
-tables a board reads. The console knows nothing about that program's schema. It is
-configured with one source URL and a bearer token, and forwards
+The source serves apps: pages the console shows in a sandboxed frame (app.html), each
+drawing data that belongs to the source. The console knows nothing about that data's
+schema. It is configured with one source URL and a bearer token, and forwards an app's
+list, its files and its own API (`proxied`)
 
     GET  /api/jobs/<rest>  ->  GET  <source>/v1/console/<rest>
     POST /api/jobs/<rest>  ->  POST <source>/v1/console/<rest>
@@ -11,11 +11,8 @@ configured with one source URL and a bearer token, and forwards
 with the token attached server-side, so the token never reaches the browser and the
 page stays same-origin. A POST is forwarded only after the console's own Origin gate
 has passed it (`Handler.do_POST`), which is the same gate every other write here goes
-through; whatever preflight the source applies to the job it starts is the source's.
-
-The source reduces and the console renders: every status arrives as a word and a tone,
-composed on the far side, and the client prints the word. The wire shapes are
-documented in docs/console-jobs-source.md.
+through. The console's own calls for an item's sessions go through `forward` too
+(`server.board_host`). The wire shapes are documented in docs/console-jobs-source.md.
 
 Stdlib only, like the bridge: urllib, not requests.
 """
@@ -34,8 +31,20 @@ from pathlib import Path
 _REST = re.compile(r"^[A-Za-z0-9._:/-]+$")
 # The query string, by the same rule plus `=` and `&`.
 _QUERY = re.compile(r"^[A-Za-z0-9._:=&-]*$")
+# What the browser may reach through /api/jobs/: the app list, an app's files, and its own API.
+_APP_FILES = re.compile(r"^apps/[A-Za-z0-9._-]+/files/.+$")
+_APP_API = re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")
 
-# Headers carried back from the source. An app widget's files arrive with their own
+
+def proxied(method: str, rest: str) -> bool:
+    """Whether the browser's `method /api/jobs/<rest>` is forwarded: `apps` and an app's files
+    (GET), and an app's own API (GET or POST). Everything else of the source's is the source's
+    own business, and an item tap goes through the console's /do, which records it first."""
+    if method == "GET" and (rest == "apps" or _APP_FILES.match(rest)):
+        return True
+    return method in ("GET", "POST") and bool(_APP_API.match(rest))
+
+# Headers carried back from the source. An app's files arrive with their own
 # Content-Security-Policy and Access-Control-Allow-Origin, which is what lets the
 # console serve them into a sandboxed frame without knowing what they are.
 PASSED_HEADERS = ("Content-Type", "Content-Security-Policy", "Access-Control-Allow-Origin",

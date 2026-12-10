@@ -1,6 +1,6 @@
 """The rig under the board's item cases and the sessions API. Not a case.
 
-The console draws cards a jobs source composes and, after a tap, lets that source drive the
+An app a jobs source serves taps an item's card and, after the tap, that source drives the
 item's sessions through `/api/items/<kind>/<id>/sessions`. This module stands up what a case
 needs around one console, so a case states the property and not the plumbing:
 

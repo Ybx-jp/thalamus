@@ -5,7 +5,7 @@
 // shows on a phone-sized view only; where it is hidden (each page's desktop rule)
 // the gesture is off as well, so the affordance and the behaviour cannot disagree.
 //
-// Loaded before the scripts that use it, by index.html, board.html and jobs.html.
+// Loaded before the scripts that use it, by index.html.
 //
 // Choices made here (frontend, 2026-11-30 — the comps draw the bar and say nothing
 // about how it behaves; these follow the platform sheets the bar is borrowed from):

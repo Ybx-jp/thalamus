@@ -64,8 +64,6 @@ class Substrate(str, Enum):
     # goes red when a surface looks built while its probe still says it is not — the
     # failure this would otherwise be, a skip that outlives its reason.
     CONSOLE_UNBUILT_JOBS_API = "console-unbuilt:jobs-api"
-    CONSOLE_UNBUILT_JOBS_PAGE = "console-unbuilt:jobs-page"
-    CONSOLE_UNBUILT_BOARD_PAGE = "console-unbuilt:board-page"
     CONSOLE_UNBUILT_REPOS = "console-unbuilt:repos"
 
 

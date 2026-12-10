@@ -16,7 +16,7 @@ const bridge = read("bridge.js");
 const apppage = read("apppage.js");
 const appjs = read("app.js");
 
-const BRIDGE = ["routeAppMessage", "fullPage", "callRequest", "callGate", "newCallState", "httpsUrl",
+const BRIDGE = ["routeAppMessage", "callRequest", "callGate", "newCallState", "httpsUrl",
   "sessionItem", "sessionContext", "tapRequest"];
 const PAGE = ["parseAppHash", "appHash"];
 const F = evaluate([extractRegion("const APP_ID", "\n\nconst apps", bridge),
@@ -25,10 +25,8 @@ const F = evaluate([extractRegion("const APP_ID", "\n\nconst apps", bridge),
   extractRegion("const NAV_APPS_MAX", "\n\n// Asked once", appjs)].join("\n"),
   [...BRIDGE, ...PAGE, "navApps", "CALL_BURST", "CALL_REFILL_MS", "CALL_INFLIGHT", "CALL_BODY_BYTES"]);
 
-const tileWin = { name: "tile" }, fullWin = { name: "full" }, pageWin = { name: "page" }, stranger = { name: "x" };
-const reg = new Map([[tileWin, { widgetId: "w1", app: "notes", mode: "tile" }],
-                     [fullWin, { widgetId: "w1", app: "notes", mode: "full" }],
-                     [pageWin, { widgetId: null, app: "notes", mode: "page" }]]);
+const pageWin = { name: "page" }, otherWin = { name: "other" }, stranger = { name: "x" };
+const reg = new Map([[pageWin, { app: "notes" }], [otherWin, { app: "ledger" }]]);
 const route = (win, msg) => F.routeAppMessage(reg, win, msg);
 const call = (extra) => route(pageWin, Object.assign({ thalamus: "app/call", id: "c1", method: "GET", path: "rows" }, extra));
 
@@ -42,7 +40,7 @@ suite("bridge — app/call: a frame's request to its own app's API");
   check("a POST with no body sends an empty object", JSON.stringify(call({ method: "POST" }).body) === "{}");
   check("the app is the registered window's, never one the message names",
     call({ app: "other-app" }).entry.app === "notes");
-  check("any frame may call, a tile included", route(tileWin, { thalamus: "app/call", id: 1, method: "GET", path: "rows" }).act === "call");
+  check("each frame calls as its own app", route(otherWin, { thalamus: "app/call", id: 1, method: "GET", path: "rows" }).entry.app === "ledger");
   check("an unregistered window is dropped", F.routeAppMessage(reg, stranger, { thalamus: "app/call", id: "c1", method: "GET", path: "rows" }) === null);
   check("a call without an id to answer is dropped", call({ id: undefined }) === null && call({ id: "x".repeat(65) }) === null);
   const refused = (r) => r !== null && r.act === "call-refused" && r.id === "c1";
@@ -78,19 +76,17 @@ suite("bridge — how often a frame may call");
     !F.callGate(busy, 0, "GET").ok && !F.callGate(busy, 0, "POST").ok);
 }
 
-suite("bridge — the full page (app.html) beside the board's frames");
+suite("bridge — the page's own messages (app.html)");
 {
-  check("the full page may report its view", route(pageWin, { thalamus: "app/navigate", view: "run/673b58ea" }).view === "run/673b58ea");
-  check("a tile or the board's overlay may not", route(tileWin, { thalamus: "app/navigate", view: "x" }) === null
-    && route(fullWin, { thalamus: "app/navigate", view: "x" }) === null);
+  check("the page may report its view", route(pageWin, { thalamus: "app/navigate", view: "run/673b58ea" }).view === "run/673b58ea");
   check("a view that could carry a path out is dropped",
     ["../x", "a//b", "/a", "a?b", "", 3].every((v) => route(pageWin, { thalamus: "app/navigate", view: v }) === null));
-  check("the full page may close", route(pageWin, { thalamus: "app/close" }).act === "close");
-  check("the full page may talk about a session", route(pageWin, { thalamus: "session/watch", item: { kind: "note", id: "n1" } })
+  check("the page may close", route(pageWin, { thalamus: "app/close" }).act === "close");
+  check("the page may talk about a session", route(pageWin, { thalamus: "session/watch", item: { kind: "note", id: "n1" } })
     .act === "session-watch");
-  check("the full page may not open itself again", route(pageWin, { thalamus: "app/open" }) === null);
-  check("fullPage is the overlay and the page, not a tile", F.fullPage({ mode: "full" }) && F.fullPage({ mode: "page" })
-    && !F.fullPage({ mode: "tile" }));
+  check("a message the host has no route for is dropped",
+    ["app/ready", "app/write", "app/open", "app/run", "app/resize", "app/data", "app/nope"]
+      .every((t) => route(pageWin, { thalamus: t, id: "m1", view: "x", run: "abcd", height: 100, row: {} }) === null));
 }
 
 suite("apppage — the address app.html#<app>[/<view>]");
@@ -122,7 +118,7 @@ suite("app.js — the header's app links");
   check("no list is no links", F.navApps(null).length === 0 && F.navApps({}).length === 0);
 }
 
-suite("bridge — taps, sessions and scopes: a full page, from a tap, under the grant");
+suite("bridge — taps, sessions and scopes: from a tap, under the grant");
 {
   const item = { kind: "kind-a", id: "i_1" };
   const tap = (win, extra) => route(win, Object.assign({ thalamus: "app/tap", id: "t1", item, action: "approve" }, extra));
@@ -130,11 +126,6 @@ suite("bridge — taps, sessions and scopes: a full page, from a tap, under the 
   check("a tap routes with its item and the body the console's /do takes", t.act === "tap" && t.item.kind === "kind-a"
     && JSON.stringify(t.body) === JSON.stringify({ action: "approve", scope: "main", text: "yes" }));
   check("a tap's app is the registered window's", tap(pageWin, { app: "other" }).entry.app === "notes");
-  check("the board's full-screen frame may tap too", tap(fullWin).act === "tap");
-  check("a tile may not tap, start, open or ask for scopes", tap(tileWin) === null
-    && route(tileWin, { thalamus: "session/start", id: "s", item }) === null
-    && route(tileWin, { thalamus: "session/open", id: "s", item, binding: "bs-0123456789ab" }) === null
-    && route(tileWin, { thalamus: "app/scopes", id: "s" }) === null);
   check("none goes without an id to answer by", tap(pageWin, { id: undefined }) === null
     && route(pageWin, { thalamus: "app/scopes" }) === null && route(pageWin, { thalamus: "session/start", item }) === null);
   const refused = (r) => r !== null && r.act === "refused";
@@ -152,7 +143,7 @@ suite("bridge — taps, sessions and scopes: a full page, from a tap, under the 
   const open = (b) => route(pageWin, { thalamus: "session/open", id: "o1", item, binding: b });
   check("an open takes a binding of the console's shape only", open("bs-0123456789ab").act === "session-open"
     && ["bs-0123", "bs-0123456789AB", "../bs-0123456789ab", 5].every((b) => refused(open(b))));
-  check("scopes routes from a full page", route(pageWin, { thalamus: "app/scopes", id: 2 }).act === "scopes");
+  check("scopes routes with its id", route(pageWin, { thalamus: "app/scopes", id: 2 }).act === "scopes");
   const body = (name) => extractFunction(name, bridge);
   const host = body("hostMessage");
   check("the listener reads the tap's mark before anything is awaited",
