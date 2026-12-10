@@ -79,7 +79,7 @@ async function hostPost(path, body) {
 /** The source's apps, once per page; an unreachable source is no apps. */
 async function ensureAppList() {
   if (appList) return appList;
-  try { appList = (await hostApi("jobs/apps")).apps || []; }
+  try { appList = (await hostApi("source/apps")).apps || []; }
   catch (e) { appList = []; appListError = (e && e.message) || "no answer"; }
   return appList;
 }
