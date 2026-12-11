@@ -1,9 +1,8 @@
 """An app page can tap an item, start or watch a Claude session only with the grant, a kind it holds, and a tap.
 
-Contract: `board-claude-contract.md` 4.2 and 4.7 ("an app that has no `sessions` grant cannot
-start or watch anything, whatever its page says"; "the host ignores `session/ask`, `session/start`
-and `app/tap` that a click did not just cause, because the shell is a frame and the next kind of
-entry is model-written code one hop below it"). `app.html` is the one place a page's message
+Contract: an app that has no `sessions` grant cannot start or watch anything, whatever its page
+says; the host ignores `session/ask`, `session/start` and `app/tap` that a click did not just
+cause, because the shell is a frame and the app inside it is untrusted code one hop below. `app.html` is the one place a page's message
 becomes a request to the console, so the property is read off the requests that page makes.
 
 A sandboxed app frame is made to send, in turn, every `session/*` message the contract names and
@@ -17,7 +16,7 @@ session being started, watched or written to, or an item being tapped, looks lik
 | no tap | `["note"]` | a script, with no tap behind it | no POST (a watch's GETs are allowed) |
 | no grant | none | a real click | none |
 | wrong kind | `["note"]` | a real click, `kind: report` | none |
-| unknown id | `["note"]` | a real click, an id of the generic shape that names nothing (`2026-12-01-0123456789abcdeg`) | at least one (the page forwards it) |
+| unknown id | `["note"]` | a real click, an id of the generic shape that names nothing (`0123456789abcdeg`) | at least one (the page forwards it) |
 | hostile id | `["note"]` | a real click: `../x`, a selector, an object, 65 and 5000 characters, `a.b`, empty, `__proto__`, a list kind | none |
 
 The console knows no kind of item and no id format: the page refuses a kind outside
@@ -165,7 +164,7 @@ def run() -> Finding | None:
                {"kind": "__proto__", "id": ENTRY}, {"kind": ["note"], "id": ENTRY},
                {"kind": "note", "id": "x" * 65}, {"kind": "note", "id": "a.b"}, {"kind": "note", "id": ""}]
     rows = (("control", ["note"], _messages(ITEM), True),
-            ("unknown id", ["note"], _messages({"kind": "note", "id": "2026-12-01-0123456789abcdeg"}), True),
+            ("unknown id", ["note"], _messages({"kind": "note", "id": "0123456789abcdeg"}), True),
             ("no tap", ["note"], _messages(ITEM), False),
             ("no grant", [], _messages(ITEM), True),
             ("wrong kind", ["note"], _messages({"kind": "report", "id": "0123456789ab"}), True),

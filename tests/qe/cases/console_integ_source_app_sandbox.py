@@ -1,8 +1,8 @@
 """A page an app source serves must not be able to run in the console's origin.
 
-The board's App widget is "a page a person or a program built, in a sandboxed frame; reads only
-what its binding grants" (board notes N2/N3), and the same note says plainly that it "needs
-a sandbox and a grant model before any program may publish one". The console is where that
+An app page is built by a person or a program and belongs in a sandboxed frame that reads only
+what its grant allows; it needs a sandbox and a grant model before any program may publish one.
+The console is where that
 page's bytes arrive: the app source serves `apps/<name>/files/<file>` and the console
 relays them under `GET /api/source/apps/<name>/files/<file>`. That URL is on the console's own
 origin, and the console's origin can type into every tmux session
@@ -11,7 +11,7 @@ same-origin.
 
 So the only thing between an app-authored `index.html` and a script with the operator's whole
 control plane is the browser being told not to give that document the console's origin. A
-sandboxed `<iframe>` is the board page's half of that and is unavailable to anyone who
+sandboxed `<iframe>` is the page's half of that and is unavailable to anyone who
 simply *navigates* to the URL — a link, a redirect, an `<a>` an app renders into another app.
 The half that holds for every route to the bytes is a response header: `Content-Security-Policy:
 sandbox ...` without `allow-same-origin`, which applies to the document however it was
