@@ -77,8 +77,8 @@ def relay_headers(source_headers: dict[str, str]) -> list[tuple[str, str]]:
     return lines
 
 TIMEOUT_S = 15.0
-# A JSON reply is small; an app's engine bytes are not (a Stockfish WebAssembly build
-# with its network runs to tens of megabytes).
+# A JSON reply is small; an app's own files need not be (a WebAssembly module with its
+# weights runs to tens of megabytes).
 MAX_BODY = 64_000_000
 
 
