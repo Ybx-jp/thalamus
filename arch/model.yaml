@@ -291,9 +291,9 @@ deadends:
   report_unreferenced: false
   exemptions:
   - reason: >-
-      Called by a scheduled-jobs program outside this repository, which supplies the
-      transport that launches each participant's turn headlessly. The console's tmux
-      transport is the second caller this module is written for and does not call it yet.
+      The meeting protocol's entry point. The caller supplies the transport that
+      carries each participant's turn, and no transport ships in this repository, so
+      nothing here calls it outside tests.
     path: src/thalamus/meeting/__init__.py
     symbol: conduct
   - reason: >-

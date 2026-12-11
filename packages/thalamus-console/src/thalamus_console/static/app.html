@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0e1116">
 <!-- frame-src 'self': a frame keeps its window across a navigation, and the host routes by
      window (bridge.js), so a frame must not be able to hand that window to a document of
-     another origin. MEASURED 2026-11-23 on the board page's app tiles, which routed by
+     another origin. MEASURED 2026-11-23 on an earlier app host that routed by
      window as this page does (Chromium build 1248 under playwright; a probe app whose script
      runs `location.href = "http://localhost:<source port>/elsewhere.html"` 300 ms after
      load, and elsewhere.html's script posts a message to its parent; the control is the same
