@@ -1,8 +1,8 @@
 ---
-id: A0292-console-reads-background-task-launches-and-ends
+id: A0337-the-console-reads-background-task-launches-and-ends
 kind: claim
-stated: 2026-12-01T23:11:49-08:00
-author: frontend
+stated: 2026-12-11T08:35:22-08:00
+author: main
 grade: argued
 supersedes: none
 verbatim_sha: 20616a532883aee61b43895fa5666512c3869470c5587c06dc6a7165b021b9ac
@@ -23,7 +23,7 @@ condition: Claude Code only; the records are not in the vendor's documentation, 
 - code: packages/thalamus-console/src/thalamus_console/background.py § "_WAITING" =sha256:0d966df0a68fcb38b0a1b5258592ca20473ae7b66d2625ae9c27a552ae879114
 - code: packages/thalamus-console/src/thalamus_console/background.py § "outlived" =sha256:f80dcec9401310e08992ecfc3548ab4d95123605995008d0f36df1e16db248d1
 - code: packages/thalamus-console/src/thalamus_console/background.py § "Background" =sha256:7736529ca146961022355c96266f0325930999424472c843dca4fb9140c135c4
-- search: corpus=~/.claude/projects/-tmp-claude-1000--home-ybx-code-thalamus-1f6b9262-e336-402a-9a0a-8ebc60356c1a-scratchpad-probe-restart2; query="<task-id>a3456b436df193171"; date=2026-12-01
+- search: corpus=~/.claude/projects/-tmp-claude-1000--home-op-code-thalamus-1f6b9262-e336-402a-9a0a-8ebc60356c1a-scratchpad-probe-restart2; query="<task-id>a3456b436df193171"; date=2026-12-01
 
 ## Warrant
 
@@ -38,6 +38,5 @@ none
 ## Verdicts
 
 ## References
-
 - docs/console.md · standing · cites-as-live
 - packages/thalamus-console/src/thalamus_console/background.py · standing · cites-as-live
