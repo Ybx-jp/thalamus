@@ -94,6 +94,36 @@
       "module": "qe.cases.console_integ_jobs_app_sandbox",
       "reason": "renamed with the console's app source protocol; the cases live on as qe.cases.console_integ_source_app_sandbox",
       "removed_by": "src/thalamus_console/jobs_source.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_digest_and_budget_drop_whole",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's digest and budget drop has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_lock_reclaimed_after_death",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's lock reclaim has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_queue_append_survives_a_concurrent_claim",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the job queue's append and claim has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_queue.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_session_end_no_model_call",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's session-end path has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_deadline_interrupts_blocking_call",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's deadline interrupt has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.hook_detachment",
+      "reason": "the reflex worker spawn and the carrier's --deliver dispatch left with the agentic plan, so the case's two reflex checks have no subject; its session-end scan lives on, under the same case name, as qe.cases.session_end_hook_detachment",
+      "removed_by": "src/thalamus_reflex/reflex_queue.py"
     }
   ]
 }
