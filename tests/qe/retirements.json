@@ -12,17 +12,17 @@
     },
     {
       "module": "qe.cases.landing_console",
-      "reason": "the console's conflict-dispatch screen and routes are gone; no console route or card remains to assert on",
+      "reason": "the console's dispatch screen and routes are gone; no console route or card remains to assert on",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.landing_surface",
-      "reason": "the routes it drove left the app-source spec with the conflict-dispatch feature",
+      "reason": "the routes it drove left the app-source spec with the dispatch feature",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.console_browser_board_finding_cap",
-      "reason": "the board page's finding widget and its list of dispatched rows are gone; the property that a cap never hides a ranked row now holds in browser-board-items-widget-draws-every-row-in-rank-order",
+      "reason": "the console's finding widget and its list of dispatched rows are gone; the property that a cap never hides a ranked row now holds in browser-board-items-widget-draws-every-row-in-rank-order",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
@@ -37,22 +37,22 @@
     },
     {
       "module": "qe.cases._landing_scenario",
-      "reason": "the helper that drove the timeline for landing_console; both left with the conflict-dispatch feature",
+      "reason": "the helper that drove the timeline for landing_console; both left with the dispatch feature",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases._landing_world",
-      "reason": "the helper that served the conflict-dispatch feature from a checkout of the program behind the app source, for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in that program's own repository",
+      "reason": "the helper that served the dispatch feature from a checkout of the app source's program, for landing_console and landing_surface; its Substrate member left with it, and the coverage lives in that program's own repository",
       "removed_by": "src/thalamus_console/board_dispatch.py"
     },
     {
       "module": "qe.cases.console_browser_board_rating_sheet",
-      "reason": "the board page and its rating widget left the console; the item sheet is drawn by the app the source serves, not by static/board.js or surface.js",
+      "reason": "the console's rating page and widget were removed; the item sheet is drawn by the app the source serves, not by static/board.js or surface.js",
       "removed_by": "src/thalamus_console/static/board.js"
     },
     {
       "module": "qe.cases.console_browser_board_items_cards",
-      "reason": "the board page's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the source token through a tap, is browser-app-page-never-holds-the-source-token in console_browser_app_token",
+      "reason": "the console's items widget (row order, Read more fold) left the console with static/board.js and cards.js; its third case, that no request of the page holds the source token through a tap, is browser-app-page-never-holds-the-source-token in console_browser_app_token",
       "removed_by": "src/thalamus_console/static/board.js"
     },
     {
