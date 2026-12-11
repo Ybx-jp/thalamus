@@ -7,7 +7,7 @@
 // item and nothing else. Every URL is relative, like app.js's.
 //
 // Built from the designer's mockup "Console media — view and send" (Penpot file
-// 4f64bc64, PNGs in thalamus-notes lab/console-media-mockup). Where the mockup is silent
+// 4f64bc64). Where the mockup is silent
 // the choice made here is noted beside the code that makes it.
 "use strict";
 

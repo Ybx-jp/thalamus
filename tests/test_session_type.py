@@ -158,7 +158,7 @@ def _session(session_type=SessionType.AUTONOMOUS, **extra) -> SessionGraph:
         session_id="s-auto",
         timestamp=datetime(2026, 11, 23, tzinfo=UTC),
         tool=Tool.CLAUDE_CODE,
-        scope="career",
+        scope="writer",
         project="nightly-jobs",
         summary="A weekly review ran unattended.",
         session_type=session_type,
@@ -324,8 +324,8 @@ def test_an_autonomous_write_never_rewrites_an_attended_node():
         artifacts=[Artifact(identifier="src/a.py", type=ArtifactType.FILE)],
         decisions=[decision], threads=[thread],
     )
-    claim_vid = writer.vid("Claim", decision.content_id(), "career")
-    thread_vid = writer.vid("Thread", thread.id, "career")
+    claim_vid = writer.vid("Claim", decision.content_id(), "writer")
+    thread_vid = writer.vid("Thread", thread.id, "writer")
     artifact_vid = writer.vid("Artifact", "src/a.py")
     # "" is a vertex written before session types existed: attended.
     g = _Graph(held={claim_vid: "attended", thread_vid: "", artifact_vid: "attended"})
@@ -342,7 +342,7 @@ def test_an_autonomous_write_never_rewrites_an_attended_node():
 def test_an_attended_write_never_lifts_an_autonomous_node():
     decision = Decision(description="Count boards weekly", rationale="noise")
     session = _session(SessionType.ATTENDED, decisions=[decision])
-    claim_vid = writer.vid("Claim", decision.content_id(), "career")
+    claim_vid = writer.vid("Claim", decision.content_id(), "writer")
     g = _Graph(held={claim_vid: "autonomous"})
     writer.write_session(g, session, gate=_ungated)
     claim = next(m for m in g.merges if m["create"].get(writer.T.id) == claim_vid)
@@ -350,7 +350,7 @@ def test_an_attended_write_never_lifts_an_autonomous_node():
 
 
 def test_a_session_is_not_rewritten_under_the_other_type():
-    session_vid = writer.vid("Session", "s-auto", "career")
+    session_vid = writer.vid("Session", "s-auto", "writer")
     with pytest.raises(writer.SessionTypeConflict):
         writer.write_session(_Graph(held={session_vid: "attended"}), _session(),
                              gate=_ungated)
@@ -359,7 +359,7 @@ def test_a_session_is_not_rewritten_under_the_other_type():
 
 
 def test_an_autonomous_session_continues_an_attended_thread_without_moving_it():
-    thread_vid = writer.vid("Thread", "ship-the-review", "career")
+    thread_vid = writer.vid("Thread", "ship-the-review", "writer")
     g = _Graph(held={thread_vid: "attended"}, threads={thread_vid})
     session = _session(thread_refs=[ThreadRef(id="ship-the-review", status="resolved")])
     writer.write_session(g, session, gate=_ungated)
@@ -367,7 +367,7 @@ def test_an_autonomous_session_continues_an_attended_thread_without_moving_it():
 
 
 def test_an_autonomous_session_moves_its_own_thread():
-    thread_vid = writer.vid("Thread", "ship-the-review", "career")
+    thread_vid = writer.vid("Thread", "ship-the-review", "writer")
     g = _Graph(held={thread_vid: "autonomous"}, threads={thread_vid})
     session = _session(thread_refs=[ThreadRef(id="ship-the-review", status="resolved")])
     writer.write_session(g, session, gate=_ungated)
@@ -375,7 +375,7 @@ def test_an_autonomous_session_moves_its_own_thread():
 
 
 def test_promotion_sets_where_a_thread_is_listed_and_nothing_else():
-    thread_vid = writer.vid("Thread", "t1", "career")
+    thread_vid = writer.vid("Thread", "t1", "writer")
     g = _Graph(held={thread_vid: "autonomous"}, threads={thread_vid})
     writer.write_thread_promotion(g, thread_vid, promoted_at="2026-11-23T00:00:00+00:00",
                                   promotion_ref="pr-1", surface="cli")
@@ -384,7 +384,7 @@ def test_promotion_sets_where_a_thread_is_listed_and_nothing_else():
 
 
 def test_an_attended_or_absent_thread_is_not_promotable():
-    thread_vid = writer.vid("Thread", "t1", "career")
+    thread_vid = writer.vid("Thread", "t1", "writer")
     with pytest.raises(writer.NotPromotable):
         writer.check_promotable(_Graph(held={thread_vid: "attended"}, threads={thread_vid}),
                                 thread_vid)
@@ -398,13 +398,13 @@ def test_an_attended_or_absent_thread_is_not_promotable():
 
 def test_a_promotion_is_recorded_once(tmp_path):
     ledger = tmp_path / "promotions.jsonl"
-    row, created = promotions.promote("t1", "career", "cli", path=ledger)
+    row, created = promotions.promote("t1", "writer", "cli", path=ledger)
     assert created and row["approver_evidence"] == "cli:tty"
-    again, created_again = promotions.promote("t1", "career", "console", path=ledger)
+    again, created_again = promotions.promote("t1", "writer", "console", path=ledger)
     assert not created_again and again["ref"] == row["ref"]
     assert len(promotions.read_rows(ledger)) == 1
     with pytest.raises(ValueError):
-        promotions.promote("t2", "career", "email", path=ledger)
+        promotions.promote("t2", "writer", "email", path=ledger)
 
 
 # ---------------------------------------------------------------------------

@@ -881,9 +881,9 @@ The paths and shapes a source answers with are in
 [console-app-source.md](console-app-source.md).
 
 An app whose grant names `sessions` for a kind of item can talk with a pinned session
-about one of its items, such as an **Ask about this entry** button. The console
+about one of its items, such as an **Ask** button on the item. The console
 starts the session, relays its replies, suggestions and scratch views to the app's page,
-and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
+and relays what the session points at in the item and the actions it asks the app for; the page never reaches the console
 itself. A question goes, and a session starts, only when you have just tapped in the
 page.<!-- (A0327, cites-as-live) -->
 **Open in console** opens the console at `?session=<id>`, which opens that session's

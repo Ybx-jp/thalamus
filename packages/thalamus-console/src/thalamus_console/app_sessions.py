@@ -371,7 +371,7 @@ def make_seed(block: dict, terms: dict) -> str:
     if declared:
         views = ", ".join(f"{v['id']} ({v['label']})" for v in declared.get("views", [])) or "none"
         marks = ", ".join(f"{m['id']} ({m['label']})" for m in declared.get("marks", [])) or "none"
-        tail = (f"\n\nWhat this entry declares it can show (app_point takes only these ids):\n"
+        tail = (f"\n\nWhat this item declares it can show (app_point takes only these ids):\n"
                 f"views: {views}\nmarks: {marks}\n")
     return head + "## The item\n\n" + str(block.get("seed") or block.get("title") or "") + tail
 
@@ -543,7 +543,7 @@ def feed(host: Host, binding: str, after: str = "0.0") -> dict:
             item = {"id": f"c{ev['seq']}", "t": ev.get("t"), "role": role,
                     **{k: v for k, v in ev.items() if k in ("view", "mark", "chips", "scratch", "action", "payload")}}
             if role == "point":
-                # The label the entry declared for what was pointed at, so the sheet can say it without
+                # The label the item declared for what was pointed at, so the sheet can say it without
                 # holding the declared set; a cleared mark (null) has none.
                 for key in ("view", "mark"):
                     if ev.get(key):
@@ -586,7 +586,7 @@ def tool(host: Host, binding: str, name: str, args: Any) -> str:
                     ", ".join(m["id"] for m in declared.get("marks", [])) or "none"))
             ev["mark"] = mark
         channel_append(binding, ev)
-        return "Pointed. The entry shows it if it can."
+        return "Pointed. The item shows it if it can."
     if name == "suggest":
         chips = args.get("chips")
         if not isinstance(chips, list) or not 1 <= len(chips) <= 2 or not all(

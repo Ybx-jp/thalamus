@@ -35,37 +35,37 @@ def _config(tmp_path, manifests: dict[str, str | None]) -> Path:
 
 
 def test_a_manifest_without_reports_to_reports_to_main(tmp_path):
-    base = _config(tmp_path, {"career": None})
-    assert load_manifest("career", base).reports_to == "main"
+    base = _config(tmp_path, {"docs": None})
+    assert load_manifest("docs", base).reports_to == "main"
     tree = reporting_graph(base)
-    assert tree.superior("career") == "main"
+    assert tree.superior("docs") == "main"
     assert tree.superior("main") is None
 
 
 def test_a_chain_of_any_depth_ends_at_main(tmp_path):
     base = _config(tmp_path, {
-        "career": None,
-        "career-market": "career",
-        "career-market-boards": "career-market",
-        "chess": None,
+        "docs": None,
+        "docs-api": "docs",
+        "docs-api-examples": "docs-api",
+        "ops": None,
     })
     tree = reporting_graph(base)
-    assert tree.reports("main") == ["career", "chess"]
-    assert tree.reports("career") == ["career-market"]
-    assert tree.reports("career-market") == ["career-market-boards"]
+    assert tree.reports("main") == ["docs", "ops"]
+    assert tree.reports("docs") == ["docs-api"]
+    assert tree.reports("docs-api") == ["docs-api-examples"]
     assert tree.lines() == [
-        "main", "  career", "    career-market", "      career-market-boards", "  chess",
+        "main", "  docs", "    docs-api", "      docs-api-examples", "  ops",
     ]
     assert tree.as_dict() == {
         "root": "main",
         "reports_to": {
-            "career": "main", "career-market": "career",
-            "career-market-boards": "career-market", "chess": "main",
+            "docs": "main", "docs-api": "docs",
+            "docs-api-examples": "docs-api", "ops": "main",
         },
         "reports": {
-            "main": ["career", "chess"],
-            "career": ["career-market"],
-            "career-market": ["career-market-boards"],
+            "main": ["docs", "ops"],
+            "docs": ["docs-api"],
+            "docs-api": ["docs-api-examples"],
         },
     }
 
@@ -83,8 +83,8 @@ def test_a_broken_chain_is_refused(superiors, message):
 
 
 def test_the_refusal_names_the_manifest_to_fix(tmp_path):
-    base = _config(tmp_path, {"career-market": "careers"})
-    with pytest.raises(ValueError, match=r"career-market\.yaml: `career-market` reports to `careers`"):
+    base = _config(tmp_path, {"docs-api": "doc"})
+    with pytest.raises(ValueError, match=r"docs-api\.yaml: `docs-api` reports to `doc`"):
         reporting_graph(base)
 
 
@@ -102,12 +102,12 @@ def _cli(base: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def test_the_command_prints_the_tree_and_its_json(tmp_path):
-    base = _config(tmp_path, {"career": None, "career-market": "career"})
+    base = _config(tmp_path, {"docs": None, "docs-api": "docs"})
     text = _cli(base, "reporting")
     assert text.returncode == 0, text.stderr
-    assert text.stdout.splitlines() == ["main", "  career", "    career-market"]
+    assert text.stdout.splitlines() == ["main", "  docs", "    docs-api"]
     data = json.loads(_cli(base, "reporting", "--json").stdout)
-    assert data["reports_to"] == {"career": "main", "career-market": "career"}
+    assert data["reports_to"] == {"docs": "main", "docs-api": "docs"}
 
 
 def test_the_command_exits_1_on_a_broken_chain(tmp_path):
@@ -118,10 +118,10 @@ def test_the_command_exits_1_on_a_broken_chain(tmp_path):
 
 
 def test_contract_check_experts_shows_each_scopes_superior(tmp_path):
-    base = _config(tmp_path, {"career": None, "career-market": "career"})
+    base = _config(tmp_path, {"docs": None, "docs-api": "docs"})
     run = _cli(base, "contract", "check", "--experts")
     assert run.returncode == 0, run.stderr
-    assert "career-market\n    reports to career" in run.stdout
+    assert "docs-api\n    reports to docs" in run.stdout
 
 
 # --- rules travel down the tree -------------------------------------------------------
@@ -144,37 +144,37 @@ def _ruled(tmp_path, manifests: dict[str, tuple[str | None, str]]) -> Path:
 
 def _tree(tmp_path) -> Path:
     return _ruled(tmp_path, {
-        "career": (None, MANAGER_RULES),
-        "career-market": ("career", ""),
-        "career-market-boards": ("career-market", "Count by distinct board."),
-        "chess": (None, ""),
+        "docs": (None, MANAGER_RULES),
+        "docs-api": ("docs", ""),
+        "docs-api-examples": ("docs-api", "Count by distinct endpoint."),
+        "ops": (None, ""),
     })
 
 
 def test_a_specialists_charter_carries_its_managers_rules_verbatim(tmp_path):
     base = _tree(tmp_path)
-    charter = charter_domain(load_manifest("career-market", base))
-    assert charter.startswith("career-market domain.")
+    charter = charter_domain(load_manifest("docs-api", base))
+    assert charter.startswith("docs-api domain.")
     assert MANAGER_RULES in charter
-    assert "from `career`, which it reports to" in charter
+    assert "from `docs`, which it reports to" in charter
 
 
 def test_rules_reach_every_depth_top_most_first_and_add_to_each_other(tmp_path):
     base = _tree(tmp_path)
-    leaf = load_manifest("career-market-boards", base)
+    leaf = load_manifest("docs-api-examples", base)
     assert inherited_rules(leaf) == [
-        ("career", MANAGER_RULES),
-        ("career-market-boards", "Count by distinct board."),
+        ("docs", MANAGER_RULES),
+        ("docs-api-examples", "Count by distinct endpoint."),
     ]
     charter = charter_domain(leaf)
-    assert charter.index(MANAGER_RULES) < charter.index("Count by distinct board.")
+    assert charter.index(MANAGER_RULES) < charter.index("Count by distinct endpoint.")
 
 
 def test_a_scope_reporting_to_main_carries_only_its_own_rules(tmp_path):
     base = _tree(tmp_path)
-    assert inherited_rules(load_manifest("chess", base)) == []
-    assert charter_domain(load_manifest("chess", base)) == "chess domain."
-    manager = charter_domain(load_manifest("career", base))
+    assert inherited_rules(load_manifest("ops", base)) == []
+    assert charter_domain(load_manifest("ops", base)) == "ops domain."
+    manager = charter_domain(load_manifest("docs", base))
     assert "every scope that reports to it" in manager and MANAGER_RULES in manager
 
 
@@ -196,21 +196,21 @@ def test_every_charter_carrier_reads_the_inherited_rules(tmp_path, monkeypatch):
 
     base = _tree(tmp_path)
     monkeypatch.setenv("THALAMUS_CONFIG_DIR", str(base))
-    manifest = load_manifest("career-market", base)
+    manifest = load_manifest("docs-api", base)
     assert MANAGER_RULES in pin.render_agent(manifest)
     assert "Advisory only. Never name a person." in pin.render_codex_profile(manifest)
-    assert MANAGER_RULES in delegate.build_prompt("career-market", "Do it.", [])
+    assert MANAGER_RULES in delegate.build_prompt("docs-api", "Do it.", [])
 
-    monkeypatch.setattr(consultation, "available_scopes", lambda: ["career-market"])
+    monkeypatch.setattr(consultation, "available_scopes", lambda: ["docs-api"])
     monkeypatch.setattr(consultation, "load_manifest", lambda scope: manifest)
     monkeypatch.setattr(
         consultation, "_assemble_brief",
-        lambda g, scope, q: (["## x\n\ny"], ["scope:career-market:thread:t"]),
+        lambda g, scope, q: (["## x\n\ny"], ["scope:docs-api:thread:t"]),
     )
     monkeypatch.setattr(
         consultation, "open_exchange", lambda *a, **k: ("t", "scope:main:exchange:t")
     )
-    assert MANAGER_RULES in consultation.consult_request(object(), "career-market", "q?", "main")
+    assert MANAGER_RULES in consultation.consult_request(object(), "docs-api", "q?", "main")
 
 
 def test_an_edit_to_the_managers_rules_regenerates_every_descendants_agent(tmp_path):
@@ -219,14 +219,14 @@ def test_an_edit_to_the_managers_rules_regenerates_every_descendants_agent(tmp_p
     base = _tree(tmp_path)
     agents = tmp_path / "agents"
     pin.write_all_agents(agents, base)
-    for scope in ("career", "career-market", "career-market-boards"):
+    for scope in ("docs", "docs-api", "docs-api-examples"):
         assert MANAGER_RULES in (agents / f"{pin.agent_name(scope)}.md").read_text()
-    assert MANAGER_RULES not in (agents / f"{pin.agent_name('chess')}.md").read_text()
+    assert MANAGER_RULES not in (agents / f"{pin.agent_name('ops')}.md").read_text()
 
-    path = base / "experts" / "career.yaml"
+    path = base / "experts" / "docs.yaml"
     path.write_text(path.read_text().replace("Never name a person.", "Never name anyone."))
     pin.write_all_agents(agents, base)
-    for scope in ("career-market", "career-market-boards"):
+    for scope in ("docs-api", "docs-api-examples"):
         body = (agents / f"{pin.agent_name(scope)}.md").read_text()
         assert "Never name anyone." in body and "Never name a person." not in body
 
@@ -234,5 +234,5 @@ def test_an_edit_to_the_managers_rules_regenerates_every_descendants_agent(tmp_p
 def test_contract_check_experts_shows_whose_rules_bind_each_scope(tmp_path):
     run = _cli(_tree(tmp_path), "contract", "check", "--experts")
     assert run.returncode == 0, run.stderr
-    assert "career-market-boards\n    reports to career-market\n    rules      from: career, career-market-boards" in run.stdout
-    assert "chess\n    reports to main\n    rules      from: (none)" in run.stdout
+    assert "docs-api-examples\n    reports to docs-api\n    rules      from: docs, docs-api-examples" in run.stdout
+    assert "ops\n    reports to main\n    rules      from: (none)" in run.stdout

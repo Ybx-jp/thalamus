@@ -8,8 +8,9 @@ jobs, apps or item kinds. A product reaches the console through the app-source c
 (`app_source.openapi.json`) and the console's generic app tools, and supplies its own words, kinds
 and checks through them, so nothing here needs its name. An import gate cannot see this: the
 leak it guards against is a concept rebuilt in the console's own code, not an import.
-Tests are outside the scan (their fixtures are data) and so is `ledger/`, whose entries are a
-record of what was claimed when.
+Tests are inside the scan: a fixture is shipped text too, and the leak this guards against
+has turned up in fixtures as often as in code. `ledger/` is outside it, being a record of what
+was claimed when, and so is this file, which has to spell the words it forbids.
 """
 
 import re
@@ -17,8 +18,10 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SELF = Path(__file__).resolve().relative_to(ROOT).as_posix()
 
-SCANNED = ("src/", "packages/", "docs/", "arch/", "config/", "README.md", "CONTRIBUTING.md", "CLAUDE.md")
+SCANNED = ("src/", "packages/", "docs/", "arch/", "config/", "tests/", "tools/", ".claude/", ".github/",
+           "README.md", "CONTRIBUTING.md", "CLAUDE.md")
 TEXT = (".py", ".js", ".mjs", ".html", ".css", ".json", ".md", ".yaml", ".yml", ".toml", ".txt", ".sh")
 # A product on top of thalamus, and the operator's own jobs, apps and item kinds on it.
 FORBIDDEN = re.compile(
@@ -30,7 +33,7 @@ FORBIDDEN = re.compile(
 def _shipped() -> list[Path]:
     out = subprocess.run(["git", "ls-files", "--", *SCANNED], cwd=ROOT, capture_output=True, text=True, check=True)
     return [ROOT / line for line in out.stdout.splitlines()
-            if line.endswith(TEXT) and "/tests/" not in f"/{line}" and (ROOT / line).is_file()]
+            if line.endswith(TEXT) and line != SELF and (ROOT / line).is_file()]
 
 
 def test_the_scan_reaches_the_console_and_the_core():
@@ -39,6 +42,8 @@ def test_the_scan_reaches_the_console_and_the_core():
     assert "packages/thalamus-console/src/thalamus_console/app_source.openapi.json" in files
     assert "src/thalamus/harness/app_tools.py" in files
     assert "docs/console.md" in files
+    assert "tests/test_console_app_sessions.py" in files and "tests/qe/retirements.json" in files
+    assert SELF not in files
 
 
 def test_nothing_shipped_names_a_product_or_the_operators_own_jobs():

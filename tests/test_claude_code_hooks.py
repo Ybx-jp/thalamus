@@ -212,12 +212,12 @@ class TestAJobLaunchedWithoutContext:
 
     def test_the_pin_is_recorded_and_nothing_is_injected(self, tmp_path):
         result = run_hook(session_start_payload(session_id="job-1"), tmp_path,
-                          env={"THALAMUS_SESSION_CONTEXT": "none", "THALAMUS_SCOPE": "career",
+                          env={"THALAMUS_SESSION_CONTEXT": "none", "THALAMUS_SCOPE": "writer",
                                "THALAMUS_SESSION_TYPE": "autonomous"})
         assert json.loads(result.stdout) == {}
         row = json.loads((tmp_path / ".thalamus" / "pins" / "pins.jsonl").read_text().splitlines()[-1])
         assert (row["session_id"], row["scope"], row["session_type"]) == (
-            "job-1", "career", "autonomous")
+            "job-1", "writer", "autonomous")
 
     def test_any_other_value_primes_as_before(self, tmp_path):
         result = run_hook(session_start_payload(), tmp_path,
@@ -232,13 +232,13 @@ class TestAJobServedItsBrief:
 
     def test_the_brief_is_the_whole_context(self, tmp_path):
         brief = tmp_path / "brief.md"
-        brief.write_text("# What memory holds about this run\n\nEarlier: the queen's gambit, twice lost on time.")
+        brief.write_text("# What memory holds about this run\n\nEarlier: the opening paragraph, twice rewritten.")
         result = run_hook(session_start_payload(session_id="job-2"), tmp_path,
-                          env={"THALAMUS_JOB_BRIEF": str(brief), "THALAMUS_SCOPE": "chess",
+                          env={"THALAMUS_JOB_BRIEF": str(brief), "THALAMUS_SCOPE": "writer",
                                "THALAMUS_SESSION_TYPE": "autonomous"})
         assert context_of(result) == brief.read_text()
         row = json.loads((tmp_path / ".thalamus" / "pins" / "pins.jsonl").read_text().splitlines()[-1])
-        assert (row["session_id"], row["scope"]) == ("job-2", "chess")
+        assert (row["session_id"], row["scope"]) == ("job-2", "writer")
 
     def test_an_unreadable_brief_falls_through_to_the_launchers_other_settings(self, tmp_path):
         result = run_hook(session_start_payload(), tmp_path,
