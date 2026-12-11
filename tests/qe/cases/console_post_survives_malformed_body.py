@@ -44,7 +44,7 @@ dropped connection and belongs to its own issue if it is to be fixed.
 **Six routes are not driven live**, because they begin acting before they read `data`,
 so a malformed body does not stop them in time: `/api/roster`, `/api/deploy`,
 `/api/cursor-sweep`, `/api/launch-policy`, `/api/extractor-policy` and `/api/upload`.
-`/api/jobs/` is driven: its body is read for the forward and only an app's API takes a POST, and the
+`/api/source/` is driven: its body is read for the forward and only an app's API takes a POST, and the
 rig names no source. A probe would sync the operator's real roster, `git pull` and restart the unit serving the
 request, launch a real extraction over real transcripts, reach a policy writer, or save
 its body as a file in the uploads directory of whatever HOME the console runs under —

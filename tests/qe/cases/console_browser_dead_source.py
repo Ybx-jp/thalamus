@@ -1,6 +1,6 @@
-"""A dead or absent jobs source never reads as a working app, and says nothing false.
+"""A dead or absent app source never reads as a working app, and says nothing false.
 
-`jobs_source.py`: 404 for no source configured, 502 for a source that does not answer; the
+`app_source.py`: 404 for no source configured, 502 for a source that does not answer; the
 config's own contract is "Empty — the default — means no apps; nothing is invented".
 `app.html#<app>` checks the source lists that app before it frames anything
 (`apppage.js bootAppPage`). The failure is quiet: a page that frames an app the source never
@@ -36,7 +36,7 @@ from pathlib import Path
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._console_browser import SANDBOX_CSP, browser, collapsed, finding, source_responder
-from ._console_rig import console_rig, dead_port, jobs_source
+from ._console_rig import console_rig, dead_port, app_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/apppage.js bootAppPage"
 _NOTICE = re.compile(r"lists no app|could not be reached|names no app", re.I)
@@ -67,10 +67,10 @@ def run() -> Finding | None:
 
         resp = source_responder(app_html="<!doctype html><p>qe app</p>",
                                 app_headers={"Content-Security-Policy": SANDBOX_CSP})
-        with jobs_source(responder=resp) as src:
-            read("A live source", ("--jobs-source", src.url, "--jobs-token-file", str(src.token_file)))
-        read("B dead source", ("--jobs-source", f"http://127.0.0.1:{dead_port()}",
-                               "--jobs-token-file", str(tokfile)))
+        with app_source(responder=resp) as src:
+            read("A live source", ("--app-source", src.url, "--app-source-token-file", str(src.token_file)))
+        read("B dead source", ("--app-source", f"http://127.0.0.1:{dead_port()}",
+                               "--app-source-token-file", str(tokfile)))
         read("C no source", ())
 
     a, b, c = seen["A live source"], seen["B dead source"], seen["C no source"]
@@ -90,7 +90,7 @@ def run() -> Finding | None:
             bad.append(f"{label} gives no way back to the console: {text!r}")
     if bad:
         return finding(FailureClass.COLLAPSED_SENTINEL,
-                       "app.html renders a dead or absent jobs source as an app, as nothing, or without a way back",
+                       "app.html renders a dead or absent app source as an app, as nothing, or without a way back",
                        "; ".join(bad), site=SITE)
     return None
 
@@ -98,7 +98,7 @@ def run() -> Finding | None:
 CASE = Case(
     name="browser-app-page-dead-source-is-not-a-working-app",
     tier=Tier.BROWSER,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT, Substrate.CONSOLE_UNBUILT_JOBS_API),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.COLLAPSED_SENTINEL,),
     summary="app.html against a dead port or with no source frames nothing and says the app is not "
             "listed or not reachable, with a way back; against a source listing the app it frames it",

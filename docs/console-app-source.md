@@ -1,14 +1,13 @@
-# The console's jobs source
+# The console's app source
 
-The console shows apps served by a program it does not know: whatever runs your scheduled
-jobs and keeps their records. Anything that answers the paths in
-[`jobs_source.openapi.json`](../packages/thalamus-console/src/thalamus_console/jobs_source.openapi.json)
-can be a jobs source. That OpenAPI 3.1 document, shipped in the thalamus-console
+The console shows apps served by a program it does not know. Anything that answers the paths in
+[`app_source.openapi.json`](../packages/thalamus-console/src/thalamus_console/app_source.openapi.json)
+can be an app source. That OpenAPI 3.1 document, shipped in the thalamus-console
 package, is the one statement of every path, parameter, body, reply shape and
 example; this page holds the rules the shapes cannot say.
 
-`thalamus console --jobs-source URL --jobs-token-file PATH` forwards the browser's
-`/api/jobs/<path>` to `URL/v1/console/<path>` with `Authorization: Bearer <token>` added by
+`thalamus console --app-source URL --app-source-token-file PATH` forwards the browser's
+`/api/source/<path>` to `URL/v1/console/<path>` with `Authorization: Bearer <token>` added by
 the console, for three kinds of path only: the app list (`GET apps`), an app's files
 (`GET apps/<app>/files/<path>`) and an app's own API (`GET` or `POST apps/<app>/api/<path>`).
 Any other path is answered 404 without reaching the source. Status codes and bodies pass
@@ -20,13 +19,13 @@ Every reply the console relays from a source carries the console's own
 whatever the source sent. The console sends the source's own policy as well, on a
 separate line. A browser enforces both, so a source can tighten the policy but never
 loosen it. A page the source serves, even one opened in a tab of its own, runs in an
-opaque origin and cannot use the console's API.<!-- (A0265, cites-as-live) -->
+opaque origin and cannot use the console's API.<!-- (A0334, cites-as-live) -->
 
 A source must answer each request directly and must not redirect. The console never
 follows a redirect, so the token cannot travel to another host. It answers a redirect
 with 502. It also answers 502 when a reply's body is shorter than its declared length
 or larger than the console's cap, rather than passing on part of a
-reply.<!-- (A0266, cites-as-live) -->
+reply.<!-- (A0335, cites-as-live) -->
 
 ## Rules every answer follows
 
@@ -76,10 +75,10 @@ as `app/answer` with `ok: false` and that sentence.
 
 ## Items a session can be started for
 
-`GET board/items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
+`GET items/<kind>/<id>?via=` answers the facts, the proposed owner, the directory and the
 seed of one item. Which kinds exist is the source's: the console checks only the shape of a
 kind and an id, and treats every kind alike. `via` is `app:<id>` for a session an app starts, and an app that does not hold the kind in its
-`sessions` grant is answered 409; it is `board` for one the source starts itself (below).
+`sessions` grant is answered 409; it is `source` for one the source starts itself (below).
 
 The same block says what the session is for, and the console writes none of it:
 
@@ -95,7 +94,7 @@ The same block says what the session is for, and the console writes none of it:
   `about` becomes one line of the seed, so it says what the action does and what `args` it
   takes.<!-- (A0314, cites-as-live) -->
 
-`POST board/items/<kind>/<id>/act` is an `app_act` call, `{binding, action, args}`, for an
+`POST items/<kind>/<id>/act` is an `app_act` call, `{binding, action, args}`, for an
 action the item listed. The source checks `args` against the item and answers `result`, the
 line the model reads, and `event` when the app should see it. The console appends the event
 to the session's channel; the app host relays it once per page to the app's frame as
@@ -137,11 +136,11 @@ after a tap.<!-- (A0327, cites-as-live) --> <!-- (A0331, cites-as-live) -->
 `app/tap`, `session/start` and `session/open` go only under the app's `sessions` grant for the
 item's kind, and only while the console page carries a tap's activation when the message
 arrives. `session/open` reaches only a session started for the item it names, and a tap goes
-through the console's own `board/items/<kind>/<id>/do`, which records it before the source
+through the console's own `items/<kind>/<id>/do`, which records it before the source
 sees it.<!-- (A0331, cites-as-live) --> <!-- (A0319, cites-as-live) --> Each is answered by
 `app/answer` with its `id`.
 
-`POST board/items/<kind>/<id>/do {action, scope?, text?}` is that tap, relayed. The source
+`POST items/<kind>/<id>/do {action, scope?, text?}` is that tap, relayed. The source
 answers the item's new card at once and does slow work later, and the console relays the card
 to the app whole; a 400 carries the sentence the app prints under the card.
 
@@ -149,13 +148,13 @@ to the app whole; a 400 carries the sentence the app prints under the card.
 
 After a tap, and for seven days after the item's last one, the source may drive that item's
 sessions through the console. Each call carries `Authorization: Bearer <token>`, the token the
-console sends the source (`--jobs-token-file`); a wrong token or a lapsed tap is 401, and only a
+console sends the source (`--app-source-token-file`); a wrong token or a lapsed tap is 401, and only a
 tap renews it.<!-- (A0319, cites-as-live) -->
 The console keeps no state for the work, only the sessions.
 
 | Call | What it does |
 |---|---|
-| `POST /api/items/<kind>/<id>/sessions {role}` | start the session for `role` (`^[a-z][a-z0-9-]{0,20}$`, empty for the operator's): the console asks `GET board/items/<kind>/<id>?via=board&role=<role>` and starts it as any app session; a live session in the same role is returned (`reused: true`); 409 when two are already live. Answers `{binding, role, reused, state}` |
+| `POST /api/items/<kind>/<id>/sessions {role}` | start the session for `role` (`^[a-z][a-z0-9-]{0,20}$`, empty for the operator's): the console asks `GET items/<kind>/<id>?via=source&role=<role>` and starts it as any app session; a live session in the same role is returned (`reused: true`); 409 when two are already live. Answers `{binding, role, reused, state}` |
 | `GET /api/items/<kind>/<id>/sessions/<binding>?since=` | `{live, working, waiting, waiting_text, ended, session_ids, refusals}`; `refusals` are the guard blocks any of the binding's sessions hit after `since` (an ISO time) |
 | `POST /api/items/<kind>/<id>/sessions/<binding>/say {text}` | type into the session, refused while it waits on a prompt |
 | `POST /api/items/<kind>/<id>/sessions/<binding>/close` | close its window; the binding has ended |

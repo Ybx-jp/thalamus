@@ -49,7 +49,7 @@ suite("bridge — app/call: a frame's request to its own app's API");
     Array(13).fill("a").join("/"), 7, null];
   check("a path that could leave the app's API is refused, never routed", hostile.every((p) => refused(call({ path: p }))),
     JSON.stringify(hostile.filter((p) => !refused(call({ path: p })))));
-  check("a path of whole segments passes", call({ path: "board/items/kind-a/0a1b_2c" }).act === "call"
+  check("a path of whole segments passes", call({ path: "items/kind-a/0a1b_2c" }).act === "call"
     && call({ path: "commits/abc123.diff" }).act === "call");
   check("a query outside the forwarder's characters is refused",
     ["a b", "a/b", "a%20b", "x".repeat(513), 3].every((q) => refused(call({ query: q }))));

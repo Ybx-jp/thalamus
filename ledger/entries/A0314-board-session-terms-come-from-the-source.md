@@ -54,5 +54,5 @@ none
   note: tool moved to app_sessions.py with the rename of board sessions to app sessions; only its refusal wording changed (an app session, app_<name>). It still refuses with 409 a name the binding's tools do not hold. The assertion is unaffected.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
+- docs/console-app-source.md · standing · cites-as-live
 - docs/console.md · standing · cites-as-live

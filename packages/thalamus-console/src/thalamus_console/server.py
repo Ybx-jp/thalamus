@@ -864,7 +864,7 @@ STATIC = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
     # The app host: one app full page (app.html), and the frame bridge it loads first. A
-    # page of its own rather than a view inside the roster's shell: it reads the jobs
+    # page of its own rather than a view inside the roster's shell: it reads the app
     # source, not tmux, and shares nothing with the roster's poll but the tokens in
     # style.css.
     "/app.html": ("app.html", "text/html; charset=utf-8"),
@@ -955,11 +955,11 @@ class Config:
     # configuration, carried here because the config is what every handler can reach.
     tailnet: TailnetName = field(default_factory=lambda: TailnetName(), repr=False,
                                  compare=False)
-    # The jobs source (`jobs_source.py`): the base URL of the program that runs the
-    # operator's scheduled jobs, and a file holding its bearer token. Empty — the
+    # The app source (`app_source.py`): the base URL of the program that serves
+    # the console's apps, and a file holding its bearer token. Empty — the
     # default — means no apps; nothing is invented.
-    jobs_source: str = ""
-    jobs_token_file: Path | None = None
+    app_source: str = ""
+    app_source_token_file: Path | None = None
 
     def __post_init__(self) -> None:
         pin, windows = pin_module(), windows_module()
@@ -981,8 +981,8 @@ class Config:
             self.favorites_store = Path(self.favorites_store).expanduser()
         if self.frames_file:
             self.frames_file = Path(self.frames_file).expanduser()
-        if self.jobs_token_file:
-            self.jobs_token_file = Path(self.jobs_token_file).expanduser()
+        if self.app_source_token_file:
+            self.app_source_token_file = Path(self.app_source_token_file).expanduser()
 
 
 # ---- Frame themes ----
@@ -2779,7 +2779,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", cache or
                          ("no-store" if ctype.startswith("application/json") else "no-cache"))
         # A dict, or a list of (key, value) lines when one header must be sent twice:
-        # the jobs proxy sends its own Content-Security-Policy beside the source's.
+        # the source proxy sends its own Content-Security-Policy beside the source's.
         for key, value in (headers.items() if isinstance(headers, dict) else headers or ()):
             self.send_header(key, value)
         self.end_headers()
@@ -2833,29 +2833,29 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, obj)
 
     def _items(self, method: str, path: str, query: str, data: dict) -> None:
-        """The jobs source's calls for an item's sessions (`app_items.source_handle`), with its token."""
+        """The app source's calls for an item's sessions (`app_items.source_handle`), with its token."""
         token = ""
-        if self.cfg.jobs_token_file:
+        if self.cfg.app_source_token_file:
             try:
-                token = Path(self.cfg.jobs_token_file).expanduser().read_text().strip()
+                token = Path(self.cfg.app_source_token_file).expanduser().read_text().strip()
             except OSError:
                 token = ""
         status, obj = app_items.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
                                                 token, app_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
-    def _jobs(self, path: str, query: str, body: bytes | None = None) -> None:
-        """Forward to the jobs source (`jobs_source.forward`) and relay its reply."""
-        from thalamus_console import jobs_source
+    def _source(self, path: str, query: str, body: bytes | None = None) -> None:
+        """Forward to the app source (`app_source.forward`) and relay its reply."""
+        from thalamus_console import app_source
 
-        method, rest = "POST" if body is not None else "GET", path[len("/api/jobs/"):]
-        if not jobs_source.proxied(method, rest):
+        method, rest = "POST" if body is not None else "GET", path[len("/api/source/"):]
+        if not app_source.proxied(method, rest):
             return self._send(404, {"error": "the console forwards only an app's list, files and API"},
-                              headers=list(jobs_source.FORCED_HEADERS))
-        reply = jobs_source.forward(self.cfg.jobs_source, self.cfg.jobs_token_file, method, rest, query, body)
+                              headers=list(app_source.FORCED_HEADERS))
+        reply = app_source.forward(self.cfg.app_source, self.cfg.app_source_token_file, method, rest, query, body)
         self._send(reply.status, reply.body, reply.headers.get("Content-Type", "application/json"),
                    cache=reply.headers.get("Cache-Control"),
-                   headers=jobs_source.relay_headers(reply.headers))
+                   headers=app_source.relay_headers(reply.headers))
 
     # ---- media ----
     #
@@ -3144,9 +3144,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "distill": distill_rows(),
                                     "tmux_socket": tmux_socket(),
                                     "grace_s": RECYCLE_GRACE_S,
-                                    # Whether there is a jobs source to list apps; the
+                                    # Whether there is an app source to list apps; the
                                     # header's app words follow it.
-                                    "jobs": bool(self.cfg.jobs_source)})
+                                    "apps": bool(self.cfg.app_source)})
         if path == "/api/read":
             # The read view: this window's session as prose and collapsed tool
             # calls, read from the transcript rather than the pane. `since` is the
@@ -3335,8 +3335,8 @@ class Handler(BaseHTTPRequestHandler):
                                     # POST would 404 is a button that does nothing.
                                     "shell": True,
                                     "experts": has_experts()})
-        if path.startswith("/api/jobs/"):
-            return self._jobs(path, query)
+        if path.startswith("/api/source/"):
+            return self._source(path, query)
         if app_routes.handles(path):
             return self._app_session("GET", path, query, {})
         if app_items.source_handles(path):
@@ -3385,12 +3385,12 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             return self._send(400, {"error": "body must be a JSON object"})
 
-        if path.startswith("/api/jobs/"):
+        if path.startswith("/api/source/"):
             # Past the Origin gate above, like every write here: a write to an app's API
             # is one the operator's own page asked for, and nothing else's. A tap on an
-            # item card is not forwarded (`jobs_source.proxied`); it goes only through
+            # item card is not forwarded (`app_source.proxied`); it goes only through
             # /api/app/items/.../do, which records it first.
-            return self._jobs(path, "", json.dumps(data).encode())
+            return self._source(path, "", json.dumps(data).encode())
 
         if app_routes.handles(path):
             return self._app_session("POST", path, "", data)
@@ -3746,13 +3746,13 @@ def own_url(address) -> str:
 
 
 def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
-    """The console's side of `app_sessions.Host`: tmux, the read view, the jobs source."""
+    """The console's side of `app_sessions.Host`: tmux, the read view, the app source."""
     import json as _json
 
-    from thalamus_console import jobs_source
+    from thalamus_console import app_source
 
     def source(method: str, rest: str, body=None, query: str = "", timeout=None):
-        reply = jobs_source.forward(cfg.jobs_source, cfg.jobs_token_file, method, rest, query,
+        reply = app_source.forward(cfg.app_source, cfg.app_source_token_file, method, rest, query,
                                     None if body is None else _json.dumps(body).encode(), timeout)
         try:
             return reply.status, _json.loads(reply.body or b"null")

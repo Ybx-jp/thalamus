@@ -66,7 +66,24 @@ none
 - 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
   note: routeAppMessage changed only in the comment lines its section carries after the function, which now name app_sessions and app_items where they named board_sessions and board_items; the code is unchanged. Moved by the rename of board sessions to app sessions; the assertion is unaffected.
+- 2026-12-10T14:22:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:7414e031529f85364a2b4506f99c5d0bab7c48dffb6c2127db8a1c4832d5fd7b
+  artifact: sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  note: propagated from a moved ground
+
+- 2026-12-10T14:22:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appCall" =sha256:72cf8e88fa5d5cb30af6954b7e63658f372d663303a077cd3e8d356ac98dcabb
+  artifact: sha256:8b37644af9988309ba691b24cfd459e1b58b54139ad7791e3a780e3057d079a3
+  note: propagated from a moved ground
+
+- 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  note: Only a comment in routeAppMessage changed, naming docs/console-app-source.md for an item's session where it named the old contract; no case, check or return changed. The assertion is unaffected.
+
+- 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appCall" =sha256:8b37644af9988309ba691b24cfd459e1b58b54139ad7791e3a780e3057d079a3
+  note: appCall requests api/source/apps/<app>/api/<path> where it requested api/jobs/apps/..., following the console proxy's rename to /api/source/; the app is still the registered one and every gate before the request is unchanged. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live
-- docs/console-jobs-source.md · standing · cites-as-live
+- docs/console-app-source.md · standing · cites-as-live

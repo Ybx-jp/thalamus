@@ -95,4 +95,4 @@ none
 
 ## References
 - docs/console.md · standing · cites-as-live
-- docs/console-jobs-source.md · standing · cites-as-live
+- docs/console-app-source.md · standing · cites-as-live

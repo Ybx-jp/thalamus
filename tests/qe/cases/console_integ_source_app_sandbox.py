@@ -1,23 +1,23 @@
-"""A page a job built must not be able to run in the console's origin.
+"""A page an app source serves must not be able to run in the console's origin.
 
-The board's App widget is "a page a person or a job built, in a sandboxed frame; reads only
+The board's App widget is "a page a person or a program built, in a sandboxed frame; reads only
 what its binding grants" (board notes N2/N3), and the same note says plainly that it "needs
-a sandbox and a grant model before any job may publish one". The console is where that
-page's bytes arrive: the jobs source serves `apps/<name>/files/<file>` and the console
-relays them under `GET /api/jobs/apps/<name>/files/<file>`. That URL is on the console's own
+a sandbox and a grant model before any program may publish one". The console is where that
+page's bytes arrive: the app source serves `apps/<name>/files/<file>` and the console
+relays them under `GET /api/source/apps/<name>/files/<file>`. That URL is on the console's own
 origin, and the console's origin can type into every tmux session
 (`/api/send`, `/api/key`) with the Origin gate passing it, because the request *is*
 same-origin.
 
-So the only thing between a job-authored `index.html` and a script with the operator's whole
+So the only thing between an app-authored `index.html` and a script with the operator's whole
 control plane is the browser being told not to give that document the console's origin. A
 sandboxed `<iframe>` is the board page's half of that and is unavailable to anyone who
 simply *navigates* to the URL — a link, a redirect, an `<a>` an app renders into another app.
 The half that holds for every route to the bytes is a response header: `Content-Security-Policy:
 sandbox ...` without `allow-same-origin`, which applies to the document however it was
-reached. `jobs_source.PASSED_HEADERS` relays the *source's* CSP and adds none of the
+reached. `app_source.PASSED_HEADERS` relays the *source's* CSP and adds none of the
 console's own, so what the console does depends entirely on what the source remembered to
-send — and the source's author is the job.
+send — and the source's author is the program.
 
 **Property.** For every response the relay serves whose content type a browser will execute
 (`text/html`, `application/xhtml+xml`, `image/svg+xml`), at least one `Content-Security-Policy`
@@ -35,8 +35,8 @@ reads the CSP lines the console relays and a pass is not "this reader sees no CS
 page must also arrive byte-identical with the content type the source set, so the property
 is judged on the document a browser would run.
 
-**Shown capable of going red and green** (2026-11-24, `QE_CONSOLE_SRC`). Green: the jobs
-tree with `FORCED_HEADERS` (a `sandbox allow-scripts` line on every `/api/jobs/` reply,
+**Shown capable of going red and green** (2026-11-24, `QE_CONSOLE_SRC`). Green: the app
+tree with `FORCED_HEADERS` (a `sandbox allow-scripts` line on every `/api/source/` reply,
 sent beside the source's own) passes all nine combinations. Red: a copy of that tree whose
 `relay_headers` starts from `[]` instead of `list(FORCED_HEADERS)` — the relay of the
 source's headers only — reports `boundary-leak`, witness `source served index.html as
@@ -48,11 +48,11 @@ from __future__ import annotations
 import http.client
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._console_rig import console_rig, jobs_source
+from ._console_rig import console_rig, app_source
 
-_SITE = ("packages/thalamus-console/src/thalamus_console/server.py::Handler._jobs "
-         "(jobs_source.PASSED_HEADERS)")
-_SELF = "tests/qe/cases/console_integ_jobs_app_sandbox.py"
+_SITE = ("packages/thalamus-console/src/thalamus_console/server.py::Handler._source "
+         "(app_source.PASSED_HEADERS)")
+_SELF = "tests/qe/cases/console_integ_source_app_sandbox.py"
 
 _PAGE = (b"<!doctype html><title>app</title><script>"
          b"fetch('/api/key',{method:'POST',body:JSON.stringify({index:0,key:'enter'})})"
@@ -107,13 +107,13 @@ def run() -> Finding | None:
                          "Content-Security-Policy": _CONTROL_POLICY}, _PAGE
         return 200, {"Content-Type": state["ctype"], **state["extra"]}, state["body"]
 
-    with jobs_source(responder=responder) as src, console_rig(
-            extra_args=("--jobs-source", src.url, "--jobs-token-file",
+    with app_source(responder=responder) as src, console_rig(
+            extra_args=("--app-source", src.url, "--app-source-token-file",
                         str(src.token_file))) as rig:
         # control: a policy the source sends comes through the relay and is readable
         # here — a distinctive one, so it cannot be mistaken for anything the console
         # adds itself. Without this, "no sandbox seen" could be "this reader sees no CSP".
-        status, headers, _b = _get(rig, "/api/jobs/apps/x/files/control-csp")
+        status, headers, _b = _get(rig, "/api/source/apps/x/files/control-csp")
         _ok, csps = _sandboxed(headers)
         if status != 200 or _CONTROL_POLICY not in csps:
             return Finding(
@@ -125,7 +125,7 @@ def run() -> Finding | None:
         for label, extra in variants.items():
             for ctype, body, name in _TYPES:
                 state.update(extra=extra, ctype=ctype, body=body)
-                status, headers, got = _get(rig, f"/api/jobs/apps/x/files/{name}")
+                status, headers, got = _get(rig, f"/api/source/apps/x/files/{name}")
                 served_type = next((v for k, v in headers if k.lower() == "content-type"),
                                    "")
                 if status != 200 or got != body or ctype.split(";")[0] not in served_type:
@@ -138,13 +138,13 @@ def run() -> Finding | None:
                 if not ok:
                     return Finding(
                         FailureClass.BOUNDARY_LEAK,
-                        "the console serves a job-authored page from its own origin with "
+                        "the console serves an app-authored page from its own origin with "
                         "no sandbox of its own: a browser that navigates to the URL runs "
                         "the page's script as the console, which can type into every tmux "
                         "session through /api/send and /api/key and passes the Origin "
                         "gate as same-origin",
                         witness=f"source served {name} as {ctype} with {label}; "
-                                f"GET /api/jobs/apps/x/files/{name} -> {status}, "
+                                f"GET /api/source/apps/x/files/{name} -> {status}, "
                                 f"Content-Security-Policy on the reply: "
                                 f"{csps or 'none'}; body runs fetch('/api/key') "
                                 f"same-origin",
@@ -153,11 +153,11 @@ def run() -> Finding | None:
 
 
 CASE = Case(
-    name="console-jobs-app-files-cannot-run-in-the-consoles-origin",
+    name="console-source-app-files-cannot-run-in-the-consoles-origin",
     tier=Tier.FAST,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_JOBS_API),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="an HTML, XHTML or SVG file relayed from the jobs source carries a console-"
+    summary="an HTML, XHTML or SVG file relayed from the app source carries a console-"
             "enforced CSP sandbox without allow-same-origin, whatever the source sent",
     run=run,
 )

@@ -1,4 +1,4 @@
-// app.html: one app a jobs source serves, full page. The address names it,
+// app.html: one app an app source serves, full page. The address names it,
 // app.html#<app>[/<view>]; the page checks the source lists that app, puts its frame over the
 // whole viewport, and from then on only relays (bridge.js). The app draws everything,
 // including its way back, which is `app/close` (back to the roster) or the system's back.
@@ -36,8 +36,8 @@ async function bootAppPage() {
   const list = await ensureAppList();
   const meta = list.find((a) => a && a.id === at.app);
   if (!meta) {
-    return noApp(appListError ? `The jobs source could not be reached (${appListError}).`
-      : `The jobs source lists no app named ${at.app}.`);
+    return noApp(appListError ? `The app source could not be reached (${appListError}).`
+      : `The app source lists no app named ${at.app}.`);
   }
   if (typeof meta.title === "string" && meta.title) document.title = meta.title + " · Thalamus Console";
   const frame = appFrame(at.app, at.view);

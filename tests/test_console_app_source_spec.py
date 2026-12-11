@@ -1,14 +1,14 @@
 """
-The jobs-source OpenAPI document: well formed, internally consistent, and the console's.
+The app-source OpenAPI document: well formed, internally consistent, and the console's.
 
-Interfaces: packages/thalamus-console/src/thalamus_console/jobs_source.openapi.json, the
-console's forwarder (jobs_source._REST, jobs_source.proxied), and the paths bridge.js reaches
-under api/jobs/.
+Interfaces: packages/thalamus-console/src/thalamus_console/app_source.openapi.json, the
+console's forwarder (app_source._REST, app_source.proxied), and the paths bridge.js reaches
+under api/source/.
 Infrastructure: the files on disk and jsonschema, which the console never imports at run
 time. It is not declared here because `mcp`, a core dependency, already requires it;
 declaring it in the dev extra moves a pinned ledger ground (A0122) that only main can
 re-read. No server.
-Scope: the document is the only agreement between the console, a jobs source and qe's
+Scope: the document is the only agreement between the console, an app source and qe's
 contract cases, so this holds it to what the other two rely on — every example validates
 against its own schema, every shape is closed, every operation answers its errors in the
 one Error shape, every write that starts real work says so, no path parameter admits more
@@ -23,10 +23,10 @@ from pathlib import Path
 import pytest
 from jsonschema import Draft202012Validator
 
-from thalamus_console import jobs_source
+from thalamus_console import app_source
 from thalamus_console.server import STATIC_DIR
 
-SPEC_PATH = Path(jobs_source.__file__).with_name("jobs_source.openapi.json")
+SPEC_PATH = Path(app_source.__file__).with_name("app_source.openapi.json")
 SPEC = json.loads(SPEC_PATH.read_text())
 SCHEMAS = SPEC["components"]["schemas"]
 METHODS = ("get", "post")
@@ -117,7 +117,7 @@ def test_every_post_has_a_closed_body():
             assert schema.get("additionalProperties") is False, path
 
 
-SIDE_EFFECTS = {"submitScratch", "tapBoardItem", "callAppApi"}
+SIDE_EFFECTS = {"submitScratch", "tapItem", "callAppApi"}
 
 
 def test_every_write_that_starts_real_work_is_marked():
@@ -158,14 +158,14 @@ def test_no_path_parameter_admits_more_than_the_forwarder_forwards():
                 continue
             pattern = re.compile(p["schema"]["pattern"])
             for s in HOSTILE:
-                assert not pattern.search(s) or jobs_source._REST.match(s) and ".." not in s and "//" not in s, \
+                assert not pattern.search(s) or app_source._REST.match(s) and ".." not in s and "//" not in s, \
                     (path, p["name"], s)
             if not p.get("x-multi-segment"):
                 assert not pattern.search("a/b"), (path, p["name"])
 
 
-# The page reaches the source through "api/jobs/<literal>" + ...
-CALL = re.compile(r"\"api/jobs/([^\"]+)\"")
+# The page reaches the source through "api/source/<literal>" + ...
+CALL = re.compile(r"\"api/source/([^\"]+)\"")
 
 
 def _templates() -> list[re.Pattern]:
@@ -199,4 +199,4 @@ def test_the_proxy_forwards_exactly_the_specs_app_operations():
     calls go out server-side and are not forwarded for a page."""
     for path, method, _ in OPERATIONS:
         sample = re.sub(r"\{[^}]+\}", "x", path.lstrip("/"))
-        assert jobs_source.proxied(method.upper(), sample) == ((method, path) in BROWSER_OPS), (method, path)
+        assert app_source.proxied(method.upper(), sample) == ((method, path) in BROWSER_OPS), (method, path)

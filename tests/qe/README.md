@@ -189,9 +189,8 @@ docstrings say which mutation to repeat.
 
 `cases/app_surface.py`, `app_items_taps.py`, `app_items_sessions.py`,
 `console_browser_app_token.py` and `console_browser_app_session_grant.py` are the oracle
-for the console's side of the design in which a jobs source's app taps item cards and, after the
-operator's tap, the source drives that item's sessions through `/api/items/<kind>/<id>/sessions`. The
-workflow a source runs on top of that (dispatch, measurement, merge, pushes) is not the console's
+for the console's side of the design in which an app source's app taps item cards and, after the
+operator's tap, the source drives that item's sessions through `/api/items/<kind>/<id>/sessions`. What a source does on top of that is not the console's
 and has no case here.
 
 `cases/_app_rig.py` is the fixture: a console, a recording source on a loopback port that

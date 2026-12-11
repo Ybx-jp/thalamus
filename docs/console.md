@@ -259,7 +259,7 @@ the danger colour; a healthy link says nothing. The header is one row that never
 wraps, truncates or widens the page: on a screen narrower than its widest possible row
 (with `no signal` and a 3-digit media count) the whole bar
 is scaled down together, fonts, gaps and hit areas alike, by a factor set from the
-screen width alone, so it does not change size when a word appears. The apps a jobs
+screen width alone, so it does not change size when a word appears. The apps an app
 source puts in the header (below) are measured into that row once, when they arrive.
 
 **The session marker** sits above the composer in the mirror. It carries the four
@@ -850,7 +850,7 @@ never cached — a stale pane would be a lie.
 
 ### Apps
 
-A jobs source can serve apps: pages of its own that the console shows without knowing what
+An app source can serve apps: pages of its own that the console shows without knowing what
 they are. Each app the source lists with `nav` is a word in the header, at most three of
 them, and opens the app full page at `app.html#<app>`. The page puts the app's frame over
 the whole screen and draws nothing of its own, so the app draws its own way back; the
@@ -870,15 +870,15 @@ the source's.<!-- (A0321, cites-as-live) -->
 The app reports the view it shows with `app/navigate`, and the page keeps it in the
 address, so a reload or a shared link opens on it.<!-- (A0330, cites-as-live) -->
 
-The console knows nothing about that program. It forwards `/api/jobs/<path>` to
+The console knows nothing about that program. It forwards `/api/source/<path>` to
 `<source>/v1/console/<path>` and attaches the token itself, so the token never reaches
-the browser.<!-- (A0262, cites-as-live) -->
+the browser.<!-- (A0332, cites-as-live) -->
 It forwards only the app list, an app's files and an app's own API; any other path is
 answered 404 without reaching the source. A write is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
-sandboxed frame, cannot reach the source through the console.<!-- (A0263, cites-as-live) -->
+sandboxed frame, cannot reach the source through the console.<!-- (A0333, cites-as-live) -->
 The paths and shapes a source answers with are in
-[console-jobs-source.md](console-jobs-source.md).
+[console-app-source.md](console-app-source.md).
 
 An app whose grant names `sessions` for a kind of item can talk with a pinned session
 about one of its items, such as an **Ask about this entry** button. The console
@@ -892,7 +892,7 @@ window.
 ### Claude sessions for an app's items
 
 An app's item can start a pinned session that already holds it. The console knows no kind
-of item: the jobs source answers `board/items/<kind>/<id>` with the facts, the owning scope,
+of item: the app source answers `items/<kind>/<id>` with the facts, the owning scope,
 the directory, the seed, and what the session is for (below). The session
 is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
 rides the window's argv as `THALAMUS_APP_BINDING`, so it survives a restart, and that the
@@ -905,7 +905,7 @@ The routes, all under `/api/app/` (writes pass the Origin gate like every write 
 | Route | What it does |
 |---|---|
 | `GET session?kind=&id=` | the binding for an item, whether its window is live, whether it is blocked on a prompt |
-| `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the jobs source's `board/items/<kind>/<id>` |
+| `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the app source's `items/<kind>/<id>` |
 | `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
 | `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `POST session/<b>/tool/<name>` | what the session's `app_*` tools call |
@@ -923,12 +923,12 @@ one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
 | `app_point` | shows a view or selects a mark the item declared; any other id is refused |
 | `app_suggest` | offers one or two short follow-up questions under the latest reply |
 | `app_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
-| `app_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-jobs-source.md`) |
+| `app_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-app-source.md`) |
 
 A tap on an item's card is written to `~/.thalamus/apps/taps/<kind>/<id>.json` before it is
-relayed. For seven days after it, the jobs source may start, read, prompt and close that
+relayed. For seven days after it, the app source may start, read, prompt and close that
 item's sessions itself (`/api/items/<kind>/<id>/sessions`, with the token the console sends
-it; `docs/console-jobs-source.md`); only a tap renews that. A session has a role, empty for
+it; `docs/console-app-source.md`); only a tap renews that. A session has a role, empty for
 one you start: the source names the role it wants, a live session is reused only for the
 same role, and an item has at most two live.<!-- (A0319, cites-as-live) -->
 The console keeps no state for the work those sessions do.
@@ -1181,8 +1181,8 @@ nothing about one operator's setup is baked into the code.
 | `--allow-origin ORIGIN` | none | Also accept writes from this origin, for a proxy that rewrites `Host` (repeatable — see "What reachability does not cover") |
 | `--allow-host NAME` | none | Also answer requests addressed to this hostname — a proxy's own domain. IP addresses, `localhost` and this machine's Tailscale name are always answered, any other name is refused; `*` answers every host (repeatable — see "What reachability does not cover") |
 | `--fetch-interval MIN` | `10` | How often to fetch the checkout's remote, so "behind" is a fact rather than a report on the last manual fetch. `0` disables it |
-| `--jobs-source URL` | none | The program that runs your scheduled jobs; the apps the console shows come from it (see "Apps") |
-| `--jobs-token-file PATH` | none | A file holding that program's bearer token |
+| `--app-source URL` | none | The program that serves the apps the console shows (see "Apps") |
+| `--app-source-token-file PATH` | none | A file holding that program's bearer token |
 
 The spawn picker's directory list is also the **whitelist**: a spawn request is
 checked against the same computation that built the list, so the client can only

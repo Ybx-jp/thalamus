@@ -1,18 +1,18 @@
-"""The jobs source — the console's one window onto a system that runs scheduled jobs.
+"""The app source — the console's one window onto a program that serves apps.
 
 The source serves apps: pages the console shows in a sandboxed frame (app.html), each
 drawing data that belongs to the source. The console knows nothing about that data's
 schema. It is configured with one source URL and a bearer token, and forwards an app's
 list, its files and its own API (`proxied`)
 
-    GET  /api/jobs/<rest>  ->  GET  <source>/v1/console/<rest>
-    POST /api/jobs/<rest>  ->  POST <source>/v1/console/<rest>
+    GET  /api/source/<rest>  ->  GET  <source>/v1/console/<rest>
+    POST /api/source/<rest>  ->  POST <source>/v1/console/<rest>
 
 with the token attached server-side, so the token never reaches the browser and the
 page stays same-origin. A POST is forwarded only after the console's own Origin gate
 has passed it (`Handler.do_POST`), which is the same gate every other write here goes
 through. The console's own calls for an item's sessions go through `forward` too
-(`server.app_host`). The wire shapes are documented in docs/console-jobs-source.md.
+(`server.app_host`). The wire shapes are documented in docs/console-app-source.md.
 
 Stdlib only, like the bridge: urllib, not requests.
 """
@@ -25,19 +25,19 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-# The path below /api/jobs/ that may be forwarded. Letters, digits and the few
-# punctuation marks a job id, a commit sha or an app file name carries; never `..`,
+# The path below /api/source/ that may be forwarded. Letters, digits and the few
+# punctuation marks an item id or an app file name carries; never `..`,
 # never a scheme, never a percent-escape that could decode into either.
 _REST = re.compile(r"^[A-Za-z0-9._:/-]+$")
 # The query string, by the same rule plus `=` and `&`.
 _QUERY = re.compile(r"^[A-Za-z0-9._:=&-]*$")
-# What the browser may reach through /api/jobs/: the app list, an app's files, and its own API.
+# What the browser may reach through /api/source/: the app list, an app's files, and its own API.
 _APP_FILES = re.compile(r"^apps/[A-Za-z0-9._-]+/files/.+$")
 _APP_API = re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")
 
 
 def proxied(method: str, rest: str) -> bool:
-    """Whether the browser's `method /api/jobs/<rest>` is forwarded: `apps` and an app's files
+    """Whether the browser's `method /api/source/<rest>` is forwarded: `apps` and an app's files
     (GET), and an app's own API (GET or POST). Everything else of the source's is the source's
     own business, and an item tap goes through the console's /do, which records it first."""
     if method == "GET" and (rest == "apps" or _APP_FILES.match(rest)):
@@ -50,7 +50,7 @@ def proxied(method: str, rest: str) -> bool:
 PASSED_HEADERS = ("Content-Type", "Content-Security-Policy", "Access-Control-Allow-Origin",
                   "Cache-Control", "X-Content-Type-Options")
 
-# What the console sends on every /api/jobs/ reply, whatever the source sent. A reply
+# What the console sends on every /api/source/ reply, whatever the source sent. A reply
 # here is served from the console's own origin, and that origin can drive every tmux
 # window (/api/send passes the Origin check for it). So a source that answered some
 # path with HTML and no policy of its own would hand a page opened at that URL the
@@ -100,13 +100,13 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
             body: bytes | None = None, timeout: float | None = None) -> Reply:
     """Forward one request to the source and return its reply verbatim.
 
-    Answers 404 when no source is configured — a console without one has no jobs
-    screens, which the client renders as their absence — and 502 when the source does
+    Answers 404 when no source is configured — a console without one has no
+    apps, which the client renders as their absence — and 502 when the source does
     not answer, redirects, or sends less or more than a whole reply, so a failing
     source reads as failing and never as a short or empty answer.
     """
     if not source:
-        return _error(404, "no jobs source")
+        return _error(404, "no app source")
     if (not _REST.match(rest) or ".." in rest or "//" in rest or rest.startswith("/") or "." in rest.split("/")
             or not _QUERY.match(query)):
         return _error(400, "bad path")
@@ -119,7 +119,7 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
         try:
             token = Path(token_file).expanduser().read_text().strip()
         except OSError as exc:
-            return _error(502, f"jobs source token unreadable: {exc.strerror}")
+            return _error(502, f"app source token unreadable: {exc.strerror}")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     if token:
         # Unredirected: even if a later change let a redirect through, the token would
@@ -131,11 +131,11 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             # _NoRedirects refused to follow it, so the token went nowhere.
-            return _error(502, "jobs source redirected; a source must answer, not redirect")
+            return _error(502, "app source redirected; a source must answer, not redirect")
         return _relay(exc.code, exc, exc.headers)
     except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
         reason = getattr(exc, "reason", exc)
-        return _error(502, f"jobs source unreachable: {reason}")
+        return _error(502, f"app source unreachable: {reason}")
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -159,8 +159,8 @@ def _relay(status: int, stream, headers) -> Reply:
     """
     data = stream.read(MAX_BODY + 1)
     if len(data) > MAX_BODY:
-        return _error(502, "jobs source reply too large")
+        return _error(502, "app source reply too large")
     declared = headers.get("Content-Length")
     if declared is not None and declared.isdigit() and int(declared) != len(data):
-        return _error(502, f"jobs source reply truncated: {len(data)} of {declared} bytes")
+        return _error(502, f"app source reply truncated: {len(data)} of {declared} bytes")
     return Reply(status, data, {k: v for k in PASSED_HEADERS if (v := headers.get(k))})

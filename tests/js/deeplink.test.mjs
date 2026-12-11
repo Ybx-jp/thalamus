@@ -1,4 +1,4 @@
-// The console's deep link, `?session=<id>` (the board-and-Claude contract, 2): an app's
+// The console's deep link, `?session=<id>`: an app's
 // "Open in console" and "Watch the session" open the roster on that session's window. The
 // link names one session id and nothing else.
 

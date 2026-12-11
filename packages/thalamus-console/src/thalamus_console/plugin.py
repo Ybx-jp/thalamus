@@ -358,13 +358,13 @@ def register_commands(subparsers, commands) -> None:
              "machine's Tailscale name are always answered; '*' answers every host)"
     )
     console_parser.add_argument(
-        "--jobs-source", default="", metavar="URL",
-        help="Base URL of the program that runs your scheduled jobs; its apps are "
-             "read through /api/jobs/ (default: none — no apps)"
+        "--app-source", default="", metavar="URL",
+        help="Base URL of the program that serves the console's apps, read through "
+             "/api/source/ (default: none — no apps)"
     )
     console_parser.add_argument(
-        "--jobs-token-file", type=Path, default=None, metavar="PATH",
-        help="File holding the jobs source's bearer token, sent server-side only"
+        "--app-source-token-file", type=Path, default=None, metavar="PATH",
+        help="File holding the app source's bearer token, sent server-side only"
     )
     console_parser.add_argument(
         "--fetch-interval", type=float, default=10.0, metavar="MINUTES",

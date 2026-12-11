@@ -42,6 +42,14 @@ none
 - 2026-12-10T00:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:d8f92e3494e3d87942421ae3dc98bae95becaf1662b7ff0ab331331cf0e39ccb
   note: appFrame and registerFrame lost their mode and widget arguments, and the run hook went with the jobs page; the refusal now says which of the two happened, an unreachable source (with the reason ensureAppList recorded in appListError) or an app the source does not list, still one line through noApp with its link back; parsing the hash, refusing an app the source does not list and replacing main with the single frame are unchanged. The assertion is unaffected.
+- 2026-12-10T14:22:04-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:d8f92e3494e3d87942421ae3dc98bae95becaf1662b7ff0ab331331cf0e39ccb
+  artifact: sha256:07184b5802e31b9ef61b64fd51328be1244f17d23bc68600f0c0aebf4913278d
+  note: propagated from a moved ground
+
+- 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:07184b5802e31b9ef61b64fd51328be1244f17d23bc68600f0c0aebf4913278d
+  note: Only the page's two refusal lines changed, saying the app source where they said the jobs source; the checks and what the page draws are unchanged. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

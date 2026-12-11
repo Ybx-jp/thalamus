@@ -63,7 +63,7 @@ class Substrate(str, Enum):
     # The probes live in `cases/_console_spec.py`, which also holds the case that
     # goes red when a surface looks built while its probe still says it is not — the
     # failure this would otherwise be, a skip that outlives its reason.
-    CONSOLE_UNBUILT_JOBS_API = "console-unbuilt:jobs-api"
+    CONSOLE_UNBUILT_APP_SOURCE_API = "console-unbuilt:app-source-api"
     CONSOLE_UNBUILT_REPOS = "console-unbuilt:repos"
 
 

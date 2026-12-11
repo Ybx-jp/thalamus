@@ -1,6 +1,6 @@
-"""The sessions API a jobs source calls after a tap: who may call it, for which item, how many sessions, and where.
+"""The sessions API a app source calls after a tap: who may call it, for which item, how many sessions, and where.
 
-Contract: docs/console-jobs-source.md §"What a source may call back". `/api/items/<kind>/<id>/sessions`
+Contract: docs/console-app-source.md §"What a source may call back". `/api/items/<kind>/<id>/sessions`
 takes the bearer token the console sends the source and is open for an item only while its last
 tap is under seven days old; only a tap renews it. At most two sessions are live per item and a
 live session is reused only for the same role. A binding of another item is 404. A block's `dir`

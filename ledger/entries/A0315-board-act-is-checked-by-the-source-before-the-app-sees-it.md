@@ -46,4 +46,4 @@ none
   note: _act moved to app_sessions.py with the rename of board sessions to app sessions; the tool the assertion calls board_act is now app_act and only the docstring changed. The checks before the source call and before channel_append are unchanged. The assertion is unaffected.
 
 ## References
-- docs/console-jobs-source.md · standing · cites-as-live
+- docs/console-app-source.md · standing · cites-as-live

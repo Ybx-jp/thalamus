@@ -150,7 +150,7 @@ def add_windows(rig, names: tuple[str, ...]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# A stub jobs source that serves apps.
+# A stub app source that serves apps.
 #
 # The console shows one app full page (`app.html#<app>`): it asks the source for the app
 # list (`GET apps`), puts `apps/<app>/files/index.html` in a sandboxed frame and relays the
@@ -193,7 +193,7 @@ def app_entry(app: str = APP, *, title: str = "qe", sessions: list[str] | None =
 
 def source_responder(*, apps: list[dict] | None = None, app_html: str = "",
                      app_headers: dict | None = None, app_js: str = "", extra=None):
-    """A `JobsSource` responder for the three things the console forwards.
+    """An `AppSource` responder for the three things the console forwards.
 
     `GET apps` answers the list (one plain app, `APP`, unless `apps` says otherwise); an
     app's files are `apps/<app>/files/<path>`: `*.js` answers `app_js`, anything else

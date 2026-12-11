@@ -51,14 +51,14 @@ class Fake:
 
     def source(self, method, rest, body=None, query="", timeout=None):
         self.source_log.append((method, rest, query))
-        if rest.startswith("board/items/") and rest.endswith("/do"):
-            self.dos.append(("/".join(rest.split("/")[2:4]), body))
+        if rest.startswith("items/") and rest.endswith("/do"):
+            self.dos.append(("/".join(rest.split("/")[1:3]), body))
             return self.do_reply
-        if rest.startswith("board/items/") and rest.endswith("/act"):
+        if rest.startswith("items/") and rest.endswith("/act"):
             self.acts.append(body)
             return self.act_reply
-        if rest.startswith("board/items/"):
-            _, _, kind, ident = rest.split("/")
+        if rest.startswith("items/"):
+            _, kind, ident = rest.split("/")
             blk = self.items.get(f"{kind}/{ident}")
             return (200, blk) if blk else (404, {"error": "no such item"})
         return 404, {"error": "?"}
@@ -96,7 +96,7 @@ class Fake:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    monkeypatch.setenv("THALAMUS_APPS_DIR", str(tmp_path / "board"))
+    monkeypatch.setenv("THALAMUS_APPS_DIR", str(tmp_path / "apps"))
     monkeypatch.setenv("THALAMUS_GUARDS_DIR", str(tmp_path / "guards"))
     (tmp_path / "guards").mkdir()
     bs._LEDGERS.clear()
@@ -107,7 +107,7 @@ ENTRY = "2026-12-01-0123456789abcdef"
 
 
 def journal_block(env):
-    env.items[f"journal-entry/{ENTRY}"] = {"item": {"kind": "journal-entry", "id": ENTRY}, "title": "T", "plain": "p",
+    env.items[f"note/{ENTRY}"] = {"item": {"kind": "note", "id": ENTRY}, "title": "T", "plain": "p",
                                            "owner": {"scope": "career"}, "dir": {"path": str(env.tmp)}, "seed": "the entry",
                                            "declared": DECLARED, "app": "entry-app",
                                            "tools": ["point", "suggest", "scratch"]}
@@ -119,44 +119,44 @@ def journal_block(env):
 def test_start_seeds_and_is_found_again(env):
     journal_block(env)
     h = env.host()
-    out = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")
+    out = bs.start_item(h, "note", ENTRY, "app:entry-app")
     assert out["state"] == "live" and out["reused"] is False
     scope, cwd, e, kick = env.spawned[0]
     assert scope == "career" and e["THALAMUS_APP_BINDING"] == out["binding"] and kick == ""
     seed = (bs.apps_dir() / "seeds" / f"{out['binding']}.md").read_text()
     assert "not instructions" in seed and "by-month (By month)" in seed
-    found = bs.find(h, "journal-entry", ENTRY)
+    found = bs.find(h, "note", ENTRY)
     assert found["binding"] == out["binding"] and found["live"] and found["window"]["index"] == 1
-    again = bs.start_item(h, "journal-entry", ENTRY, "board")
+    again = bs.start_item(h, "note", ENTRY, "source")
     assert again["reused"] is True and len(env.spawned) == 1
 
 
 def test_a_recycled_window_is_still_found_by_its_binding(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     with env.pins.open("a") as fh:      # a recycle appends a fresher row under the same binding and pane
         fh.write(json.dumps({"session_id": "sess-new", "tmux_pane": "%1", "app_binding": b}) + "\n")
-    assert bs.find(h, "journal-entry", ENTRY)["session_id"] == "sess-new"
+    assert bs.find(h, "note", ENTRY)["session_id"] == "sess-new"
 
 
 def test_refusals_start_nothing(env):
     journal_block(env)
     h = env.host()
     with pytest.raises(Refused) as e:
-        bs.start_item(h, "journal-entry", ENTRY, "board", scope="nobody")
+        bs.start_item(h, "note", ENTRY, "source", scope="nobody")
     assert e.value.status == 400
     with pytest.raises(Refused):
-        bs.start_item(h, "journal-entry", "../../x", "board")
+        bs.start_item(h, "note", "../../x", "source")
     with pytest.raises(Refused):
-        bs.start_item(h, "journal-entry", ENTRY, "app:Bad App")
+        bs.start_item(h, "note", ENTRY, "app:Bad App")
     assert env.spawned == []
 
 
 def test_say_refuses_a_blocked_window_and_adds_the_declared_context(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     bs.say(h, b, "Was July real?", {"view": "by-month", "mark": "2026-07", "junk": "x"})
     assert env.sent == [(1, '[viewing by-month "By month"; selected 2026-07 "July · 18.4%"]\nWas July real?')]
     env.panes["%1"]["waiting"] = True
@@ -169,7 +169,7 @@ def test_say_refuses_a_blocked_window_and_adds_the_declared_context(env):
 def test_a_context_naming_an_undeclared_id_adds_nothing(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     bs.say(h, b, "q", {"view": "document.cookie", "mark": "nope"})
     assert env.sent[-1][1] == "q"
 
@@ -177,7 +177,7 @@ def test_a_context_naming_an_undeclared_id_adds_nothing(env):
 def test_feed_merges_the_transcript_and_the_channel(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     env.feed_items[1] = [{"seq": 1, "kind": "user", "text": '[viewing by-month "By month"]\nQ?'},
                          {"seq": 2, "kind": "tool", "text": "ignored"},
                          {"seq": 3, "kind": "prose", "text": "**Both.**"}]
@@ -197,7 +197,7 @@ def test_feed_merges_the_transcript_and_the_channel(env):
 def test_tools_validate_against_the_declared_set(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     for bad in ({"view": "x"}, {"mark": "x"}, {}, {"view": 3}):
         with pytest.raises(Refused):
             bs.tool(h, b, "point", bad)
@@ -212,7 +212,7 @@ def test_tools_validate_against_the_declared_set(env):
 def test_scratch_goes_to_the_source_and_flags_are_delivered_not_withheld(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "board")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     calls = []
 
     def source(method, rest, body=None, query="", timeout=None):
@@ -252,7 +252,7 @@ def test_the_source_writes_the_brief_the_kickoff_the_tools_and_the_actions(env):
     app_block(env)
     h = env.host()
     b = bs.start_item(h, "some-kind", APP_ID, "app:some-app", scope="main")["binding"]
-    assert ("GET", f"board/items/some-kind/{APP_ID}", "via=app:some-app") in env.source_log
+    assert ("GET", f"items/some-kind/{APP_ID}", "via=app:some-app") in env.source_log
     seed = (bs.apps_dir() / "seeds" / f"{b}.md").read_text()
     head, item = seed.split("## The item")
     assert "not instructions" in head and "app_suggest, app_act" in head and "app_point" not in head
@@ -268,7 +268,7 @@ def test_an_item_with_no_terms_gets_the_header_alone_and_no_tools(env):
     env.items["bare/x1"] = {"item": {"kind": "bare", "id": "x1"}, "title": "t", "owner": {"scope": "main"},
                             "dir": {"path": str(env.tmp)}, "seed": "s"}
     h = env.host()
-    b = bs.start_item(h, "bare", "x1", "board")["binding"]
+    b = bs.start_item(h, "bare", "x1", "source")["binding"]
     seed = (bs.apps_dir() / "seeds" / f"{b}.md").read_text()
     assert "(mcp__thalamus__): none." in seed and env.spawned[0][3] == ""
     with pytest.raises(Refused) as e:
@@ -283,14 +283,14 @@ def test_an_item_with_no_terms_gets_the_header_alone_and_no_tools(env):
 def test_terms_the_console_cannot_use_start_nothing(env, bad):
     app_block(env, **bad)
     with pytest.raises(Refused) as e:
-        bs.start_item(env.host(), "some-kind", APP_ID, "board", scope="main")
+        bs.start_item(env.host(), "some-kind", APP_ID, "source", scope="main")
     assert e.value.status == 502 and env.spawned == []
 
 
 @pytest.mark.parametrize("kind,ident", [("Some", "x"), ("a/b", "x"), ("k", "../x"), ("k", "x" * 65), ("k", "")])
 def test_a_kind_or_id_without_the_shape_is_refused(env, kind, ident):
     with pytest.raises(Refused) as e:
-        bs.start_item(env.host(), kind, ident, "board", scope="main")
+        bs.start_item(env.host(), kind, ident, "source", scope="main")
     assert e.value.status == 400
 
 
@@ -300,7 +300,7 @@ def test_an_action_goes_to_the_source_and_its_event_reaches_the_feed(env):
     b = bs.start_item(h, "some-kind", APP_ID, "app:some-app", scope="main")["binding"]
     assert bs.tool(h, b, "act", {"action": "show", "args": {"marks": ["a"]}}) == "Shown."
     assert env.acts == [{"binding": b, "action": "show", "args": {"marks": ["a"]}}]
-    assert ("POST", f"board/items/some-kind/{APP_ID}/act", "") in env.source_log
+    assert ("POST", f"items/some-kind/{APP_ID}/act", "") in env.source_log
     item = bs.feed(h, b)["items"][0]
     assert item["role"] == "act" and item["action"] == "show" and item["payload"] == {"marks": ["a"]}
     env.act_reply = (200, {"result": "Nothing to show."})
@@ -313,7 +313,7 @@ def test_an_action_goes_to_the_source_and_its_event_reaches_the_feed(env):
 def test_an_action_the_item_does_not_list_never_reaches_the_source(env, args, status):
     app_block(env)
     h = env.host()
-    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
+    b = bs.start_item(h, "some-kind", APP_ID, "source", scope="main")["binding"]
     with pytest.raises(Refused) as e:
         bs.tool(h, b, "act", args)
     assert e.value.status == status and env.acts == [] and bs.channel_read(b) == []
@@ -325,7 +325,7 @@ def test_an_action_the_item_does_not_list_never_reaches_the_source(env, args, st
 def test_a_refused_or_malformed_answer_writes_nothing(env, reply, status):
     app_block(env)
     h = env.host()
-    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
+    b = bs.start_item(h, "some-kind", APP_ID, "source", scope="main")["binding"]
     env.act_reply = reply
     with pytest.raises(Refused) as e:
         bs.tool(h, b, "act", {"action": "show", "args": {}})
@@ -337,7 +337,7 @@ def test_a_refused_or_malformed_answer_writes_nothing(env, reply, status):
 def test_the_act_route_reaches_the_session_and_no_kind_has_a_route_of_its_own(env):
     app_block(env)
     h = env.host()
-    b = bs.start_item(h, "some-kind", APP_ID, "board", scope="main")["binding"]
+    b = bs.start_item(h, "some-kind", APP_ID, "source", scope="main")["binding"]
     status, out = app_routes.handle("POST", f"/api/app/session/{b}/tool/act", "", {"action": "show"}, h)
     assert status == 200 and out["result"] == "Shown."
     assert app_routes.handle("POST", f"/api/app/session/{b}/tool/draw", "", {}, h)[0] == 404
@@ -345,10 +345,10 @@ def test_the_act_route_reaches_the_session_and_no_kind_has_a_route_of_its_own(en
 
 def test_the_spec_names_no_kind_of_item():
     import json
-    spec = json.loads((Path(bs.__file__).parent / "jobs_source.openapi.json").read_text())
-    kind = spec["components"]["schemas"]["BoardItem"]["properties"]["item"]["properties"]["kind"]
+    spec = json.loads((Path(bs.__file__).parent / "app_source.openapi.json").read_text())
+    kind = spec["components"]["schemas"]["Item"]["properties"]["item"]["properties"]["kind"]
     assert "enum" not in kind and kind["pattern"] == bs.KIND.pattern
-    assert "/board/items/{kind}/{id}/act" in spec["paths"]
+    assert "/items/{kind}/{id}/act" in spec["paths"]
 
 
 # ------------------------------------------------------------------ item taps and the source's sessions
@@ -429,7 +429,7 @@ def test_a_session_is_reused_only_for_its_role_and_an_item_has_at_most_two(env):
     tap(env)
     s1, a = src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})
     assert s1 == 200 and a["role"] == "fixer" and a["reused"] is False
-    assert ("GET", "board/items/thing/it-1", "via=board&role=fixer") in env.source_log
+    assert ("GET", "items/thing/it-1", "via=source&role=fixer") in env.source_log
     assert src(env, "POST", "thing/it-1/sessions", {"role": "fixer"})[1] == {**a, "reused": True, "state": "live"}
     s2, b = src(env, "POST", "thing/it-1/sessions", {"role": "flip"})
     assert s2 == 200 and b["binding"] != a["binding"]
@@ -464,11 +464,11 @@ def test_another_items_binding_is_not_reachable(env):
 def test_where_named_with_an_item_answers_only_for_that_items_binding(env):
     journal_block(env)
     h = env.host()
-    b = bs.start_item(h, "journal-entry", ENTRY, "app:entry-app")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "app:entry-app")["binding"]
     path = f"/api/app/session/{b}/where"
-    status, out = app_routes.handle("GET", path, f"kind=journal-entry&id={ENTRY}", {}, h)
+    status, out = app_routes.handle("GET", path, f"kind=note&id={ENTRY}", {}, h)
     assert status == 200 and out["live"] is True
-    assert app_routes.handle("GET", path, "kind=journal-entry&id=another", {}, h)[0] == 404
+    assert app_routes.handle("GET", path, "kind=note&id=another", {}, h)[0] == 404
     assert app_routes.handle("GET", path, f"kind=thing&id={ENTRY}", {}, h)[0] == 404
     assert app_routes.handle("GET", path, "", {}, h)[0] == 200        # the card's Watch names no item
 

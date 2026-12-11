@@ -5,7 +5,7 @@ An app draws an item's card, and every word the card says is the source's. A tap
 actions reaches the console as `app/tap` from the app's frame (bridge.js), sent only from a
 tap's activation, and is
 
-    POST /api/app/items/<kind>/<id>/do {action, scope?, text?}  ->  POST board/items/{kind}/{id}/do
+    POST /api/app/items/<kind>/<id>/do {action, scope?, text?}  ->  POST items/{kind}/{id}/do
 
 and the source answers the new card. The console knows no kind and no action: it checks
 shapes, relays, and keeps one fact of its own, the tap record:
@@ -89,9 +89,9 @@ def do(host: Host, kind: str, ident: str, body: dict) -> dict:
     if body.get("text") is not None:
         out["text"] = bs._clean_text(body.get("text"), MAX_TEXT)
     record_tap(host, kind, ident, action)
-    status, card = host.source("POST", f"board/items/{kind}/{ident}/do", body=out, timeout=60)
+    status, card = host.source("POST", f"items/{kind}/{ident}/do", body=out, timeout=60)
     if status != 200 or not isinstance(card, dict):
-        raise _source_error(status, card, "the jobs source did not take that action")
+        raise _source_error(status, card, "the app source did not take that action")
     return card
 
 
@@ -174,7 +174,7 @@ def source_handle(method: str, path: str, query: str, body: dict, auth: str, tok
         if not m:
             return 404, {"error": "not found"}
         if not _authorized(auth, token):
-            return 401, {"error": "the jobs source's token is required"}
+            return 401, {"error": "the app source's token is required"}
         kind, ident, binding, verb = m.groups()
         if not tap_fresh(host, kind, ident):
             return 401, {"error": "no tap on that item in the last 7 days"}
@@ -182,7 +182,7 @@ def source_handle(method: str, path: str, query: str, body: dict, auth: str, tok
             role = body.get("role", "")
             if not isinstance(role, str) or (role and not bs.ROLE.match(role)):
                 raise Refused(400, "bad role")
-            block = bs.fetch_item(host, kind, ident, "board", role)
+            block = bs.fetch_item(host, kind, ident, "source", role)
             return 200, bs.start(host, block, "source", None, role=role)
         if method == "GET" and binding and not verb:
             since = (parse_qs(query).get("since") or [""])[0]

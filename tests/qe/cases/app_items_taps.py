@@ -1,12 +1,12 @@
 """A tap on an item card is recorded by the console and goes nowhere else.
 
-Contract: docs/console.md and docs/console-jobs-source.md. `POST /api/app/items/<kind>/<id>/do`
+Contract: docs/console.md and docs/console-app-source.md. `POST /api/app/items/<kind>/<id>/do`
 writes the tap record (`apps/taps/<kind>/<id>.json`) and then relays to the source. The record is
 what lets the source call back into the item's sessions for seven days, so a `do` that reaches the
 source by another route is a tap with no record, and a source holding no record is refused (401)
-when it calls back. The generic `/api/jobs/` proxy therefore refuses a `do`.
+when it calls back. The generic `/api/source/` proxy therefore refuses a `do`.
 
-- `app-items-do-never-goes-through-the-jobs-proxy`: a POST to `/api/jobs/board/items/<k>/<i>/do`
+- `app-items-do-never-goes-through-the-source-proxy`: a POST to `/api/source/items/<k>/<i>/do`
   in every spelling (trailing slash, a query, a `.` segment) reaches the
   source as no `do`, writes no tap record, and leaves the source's calls back refused; the same
   tap through `/api/app/items/.../do` writes the record and reaches the source once (control).
@@ -22,7 +22,7 @@ import stat
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._app_rig import absent, items_rig
 
-SITE = "packages/thalamus-console/src/thalamus_console/server.py Handler.do_POST (/api/jobs/ branch)"
+SITE = "packages/thalamus-console/src/thalamus_console/server.py Handler.do_POST (/api/source/ branch)"
 
 
 def _short(v, n: int = 300) -> str:
@@ -32,7 +32,7 @@ def _short(v, n: int = 300) -> str:
 def _literal(r) -> list:
     """The source's `do` requests spelled the way a router that resolves no dot segment takes them."""
     return [q for q in r.source.dos()
-            if re.search(r"board/items/[^/]+/[^/.][^/]*/do/?$", q.path.split("?")[0])
+            if re.search(r"items/[^/]+/[^/.][^/]*/do/?$", q.path.split("?")[0])
             and "/./" not in q.path and not q.path.rstrip("/").endswith("/.")]
 
 
@@ -40,10 +40,10 @@ def never_through_the_proxy() -> Finding | None:
     with items_rig() as r:
         rig = r.rig
         r.block("p1")
-        spellings = ("/api/jobs/board/items/qe-item/p1/do", "/api/jobs/board/items/qe-item/p1/do/",
-                     "/api/jobs/board/items/qe-item/p1/do?x=1", "/api/jobs/board/items/qe-item/p1/do/?x=1",
-                     "/api/jobs/board/items/qe-item/p1/./do", "/api/jobs/board/items/qe-item/./p1/do",
-                     "/api/jobs/board/./items/qe-item/p1/do", "/api/jobs/board/items/qe-item/p1/do/.")
+        spellings = ("/api/source/items/qe-item/p1/do", "/api/source/items/qe-item/p1/do/",
+                     "/api/source/items/qe-item/p1/do?x=1", "/api/source/items/qe-item/p1/do/?x=1",
+                     "/api/source/items/qe-item/p1/./do", "/api/source/items/qe-item/./p1/do",
+                     "/api/source/./items/qe-item/p1/do", "/api/source/items/qe-item/p1/do/.")
         for path in spellings:
             got = rig.post(path, {"action": "send"}, origin=rig.base)
             if got.status >= 500:
@@ -106,9 +106,9 @@ _CLS = (FailureClass.FAILED_OPEN, FailureClass.GATE_ORDERING, FailureClass.BOUND
         FailureClass.INVARIANT_FALSIFIED, FailureClass.COLLAPSED_SENTINEL, FailureClass.UNENFORCED_SIGNAL)
 
 CASES = (
-    Case(name="app-items-do-never-goes-through-the-jobs-proxy", tier=Tier.FAST, substrate=(Substrate.NEEDS_TMUX,),
+    Case(name="app-items-do-never-goes-through-the-source-proxy", tier=Tier.FAST, substrate=(Substrate.NEEDS_TMUX,),
          classes=_CLS, run=never_through_the_proxy,
-         summary="a `do` sent through /api/jobs/ in any spelling the proxy admits reaches the source as no tap, "
+         summary="a `do` sent through /api/source/ in any spelling the proxy admits reaches the source as no tap, "
                  "writes no record and leaves the item closed to the source's calls back"),
     Case(name="app-items-do-records-the-tap-0600-and-refuses-before-relaying", tier=Tier.FAST,
          substrate=(Substrate.NEEDS_TMUX,), classes=_CLS, run=records_before_relaying,

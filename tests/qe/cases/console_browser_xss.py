@@ -1,4 +1,4 @@
-"""Strings the jobs source sends are text where the console itself prints them, never markup.
+"""Strings the app source sends are text where the console itself prints them, never markup.
 
 The console prints three kinds of source string: an app's `title` as a header link on the
 roster (`app.js showNavApps`, at most three `nav` apps, cut to 24 characters), the same
@@ -7,7 +7,7 @@ in a sandboxed frame. An app's `id` reaches an `href` (`app.html#<id>`) and the 
 notice, so a hostile id must be refused rather than escaped. The rule is the pages' own:
 *"a title is printed as text"*; an id out of shape is skipped.
 
-The case runs the real console with `--jobs-source` pointed at a stub whose app list is
+The case runs the real console with `--app-source` pointed at a stub whose app list is
 hostile: seven shapes cycled (`<img onerror>`, `<script>`, an attribute break-out into
 `<svg onload>`, a `javascript:` URL, an `<a href=javascript:>`, an `<iframe srcdoc>`, a
 `<style>`) in the titles of three `nav` apps with ordinary ids, and the same shapes as the
@@ -36,7 +36,7 @@ from urllib.parse import quote
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 from ._console_browser import (SANDBOX_CSP, XSS_WATCH, app_entry, browser, collapsed, finding,
                                payload, source_responder, xss_state)
-from ._console_rig import console_rig, jobs_source
+from ._console_rig import console_rig, app_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/app.js showNavApps"
 
@@ -71,7 +71,7 @@ def _judge(page, label: str, selector: str) -> Finding | None:
     if executed or inserted or scan:
         return finding(
             FailureClass.BOUNDARY_LEAK,
-            f"a string from the jobs source was parsed as markup on the {label}",
+            f"a string from the app source was parsed as markup on the {label}",
             f"{label}: executed={executed[:4]}; inserted={[i[:140] for i in inserted[:3]]}; "
             f"DOM scan={scan[:3]}", SITE)
     return None
@@ -80,9 +80,9 @@ def _judge(page, label: str, selector: str) -> Finding | None:
 def run() -> Finding | None:
     resp = source_responder(apps=_apps(), app_html="<!doctype html><p>benign</p>",
                             app_headers={"Content-Security-Policy": SANDBOX_CSP})
-    with jobs_source(responder=resp) as src:
-        with console_rig(extra_args=("--jobs-source", src.url,
-                                     "--jobs-token-file", str(src.token_file))) as rig:
+    with app_source(responder=resp) as src:
+        with console_rig(extra_args=("--app-source", src.url,
+                                     "--app-source-token-file", str(src.token_file))) as rig:
             with browser(rig.base, init_script=XSS_WATCH) as (page, _w):
                 page.goto(rig.base + "/")
                 deadline = time.monotonic() + 10
@@ -133,11 +133,11 @@ def run() -> Finding | None:
 
 
 CASE = Case(
-    name="browser-jobs-source-strings-render-as-text-not-markup",
+    name="browser-app-source-strings-render-as-text-not-markup",
     tier=Tier.BROWSER,
-    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT, Substrate.CONSOLE_UNBUILT_JOBS_API),
+    substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL),
-    summary="an app title the jobs source sends is shown as literal text on the roster header and "
+    summary="an app title the app source sends is shown as literal text on the roster header and "
             "app.html, and an app id out of shape makes no link and no frame; none runs, none is "
             "inserted as markup",
     run=run,

@@ -1,7 +1,7 @@
 """
-The console's jobs source: the proxy an app's page reads through.
+The console's app source: the proxy an app's page reads through.
 
-Interfaces: thalamus_console.jobs_source.forward and the console Handler's /api/jobs/
+Interfaces: thalamus_console.app_source.forward and the console Handler's /api/source/
 routes, over real HTTP against a fake source.
 Infrastructure: two real sockets on ephemeral ports; no tmux, no graph, no browser.
 Scope: what the console promises about a source it knows nothing about — the token is
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from thalamus_console import jobs_source
+from thalamus_console import app_source
 from thalamus_console.server import STATIC_DIR, Config, Handler
 
 TOKEN = "s3cret-token"
@@ -106,7 +106,7 @@ def source():
 def console(tmp_path, source):
     token = tmp_path / "token"
     token.write_text(TOKEN + "\n")
-    cfg = Config(session="t", project_root=tmp_path, jobs_source=source, jobs_token_file=token)
+    cfg = Config(session="t", project_root=tmp_path, app_source=source, app_source_token_file=token)
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     httpd.config = cfg
     threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True).start()
@@ -124,16 +124,16 @@ def _request(port, method, path, body=None, headers=None):
 
 
 def test_a_read_reaches_the_source_with_the_token_attached_server_side(console):
-    status, headers, data = _request(console, "GET", "/api/jobs/apps/x/api/jobs/weekly-digest?run=abc")
+    status, headers, data = _request(console, "GET", "/api/source/apps/x/api/source/weekly-digest?run=abc")
     assert status == 200
-    assert json.loads(data) == {"path": "/v1/console/apps/x/api/jobs/weekly-digest?run=abc"}
+    assert json.loads(data) == {"path": "/v1/console/apps/x/api/source/weekly-digest?run=abc"}
     assert _Source.seen[-1]["auth"] == f"Bearer {TOKEN}"
     # The token is the source's second lock; the browser never holds it.
     assert TOKEN.encode() not in data and all(TOKEN not in v for v in headers.values())
 
 
 def test_a_write_from_another_page_never_reaches_the_source(console):
-    status, _, data = _request(console, "POST", "/api/jobs/apps/x/api/jobs/x/run", {},
+    status, _, data = _request(console, "POST", "/api/source/apps/x/api/source/x/run", {},
                                {"Content-Type": "text/plain", "Origin": "https://evil.example"})
     assert status == 403
     assert not [s for s in _Source.seen if s["method"] == "POST"]
@@ -141,14 +141,14 @@ def test_a_write_from_another_page_never_reaches_the_source(console):
 
 def test_a_write_from_a_sandboxed_frame_is_refused(console):
     """An app's frame has an opaque origin, which the browser sends as `null`."""
-    status, _, _ = _request(console, "POST", "/api/jobs/apps/x/api/rows", {"row": {}},
+    status, _, _ = _request(console, "POST", "/api/source/apps/x/api/rows", {"row": {}},
                             {"Content-Type": "text/plain", "Origin": "null"})
     assert status == 403
     assert not [s for s in _Source.seen if s["method"] == "POST"]
 
 
 def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
-    status, _, data = _request(console, "POST", "/api/jobs/apps/x/api/findings/f1/label", {"label": "useful"},
+    status, _, data = _request(console, "POST", "/api/source/apps/x/api/findings/f1/label", {"label": "useful"},
                                {"Content-Type": "application/json",
                                 "Origin": f"http://127.0.0.1:{console}"})
     assert status == 200 and json.loads(data) == {"ok": True}
@@ -158,10 +158,10 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
 
 def test_an_apps_own_api_is_forwarded_whole_with_the_token(console):
     """`app/call` from a frame becomes this request from the host page (bridge.js appCall)."""
-    status, _, data = _request(console, "GET", "/api/jobs/apps/notes/api/app/items/kind-a/0a1b?scope=all")
+    status, _, data = _request(console, "GET", "/api/source/apps/notes/api/app/items/kind-a/0a1b?scope=all")
     assert status == 200
     assert json.loads(data) == {"path": "/v1/console/apps/notes/api/app/items/kind-a/0a1b?scope=all"}
-    status, _, data = _request(console, "POST", "/api/jobs/apps/notes/api/rows/r1/rename", {"label": "x"},
+    status, _, data = _request(console, "POST", "/api/source/apps/notes/api/rows/r1/rename", {"label": "x"},
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
     assert status == 200
     assert _Source.seen[-1] == {"method": "POST", "path": "/v1/console/apps/notes/api/rows/r1/rename",
@@ -170,30 +170,30 @@ def test_an_apps_own_api_is_forwarded_whole_with_the_token(console):
 
 def test_an_apps_own_api_is_not_reachable_from_its_frame(console):
     """The frame has an opaque origin; only the host page's relay reaches the app's API."""
-    status, _, _ = _request(console, "POST", "/api/jobs/apps/notes/api/rows", {},
+    status, _, _ = _request(console, "POST", "/api/source/apps/notes/api/rows", {},
                             {"Content-Type": "application/json", "Origin": "null"})
     assert status == 403
     assert not [s for s in _Source.seen if s["method"] == "POST"]
 
 
 def test_a_tap_never_goes_through_the_generic_proxy(console):
-    # A tap is recorded by /api/app/items/<kind>/<id>/do before the source sees it; the jobs
+    # A tap is recorded by /api/app/items/<kind>/<id>/do before the source sees it; the source
     # proxy would pass it on unrecorded.
-    status, _, data = _request(console, "POST", "/api/jobs/board/items/thing/it-1/do", {"action": "send"},
+    status, _, data = _request(console, "POST", "/api/source/items/thing/it-1/do", {"action": "send"},
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
     assert status == 404 and "forwards only" in json.loads(data)["error"]
     assert not [s for s in _Source.seen if s["method"] == "POST"]
 
 
 @pytest.mark.parametrize(("method", "rest"), [
-    ("GET", "jobs"), ("GET", "board"), ("POST", "jobs/x/run"), ("GET", "board/items/k/i/card"),
+    ("GET", "runs"), ("GET", "dashboard"), ("POST", "runs/x/start"), ("GET", "items/k/i/card"),
     ("POST", "apps/x/files/index.html"), ("POST", "apps"), ("GET", "apps/x/data"), ("POST", "apps/x/scratch"),
     ("GET", "apps/x/api"), ("GET", "appsx/api/y")])
 def test_the_browser_reaches_nothing_of_the_source_but_its_apps(console, method, rest):
     """Only the app list, an app's files and its own API are forwarded; the rest of the
     source's tree is the source's, and the console's own item calls go out server-side."""
     body = {} if method == "POST" else None
-    status, _, data = _request(console, method, "/api/jobs/" + rest, body,
+    status, _, data = _request(console, method, "/api/source/" + rest, body,
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
     assert status == 404 and "forwards only" in json.loads(data)["error"]
     assert _Source.seen == []
@@ -201,13 +201,13 @@ def test_the_browser_reaches_nothing_of_the_source_but_its_apps(console, method,
 
 @pytest.mark.parametrize(("method", "rest"), [
     ("GET", "apps"), ("GET", "apps/x/files/index.html"), ("GET", "apps/x/files/a/b.js"),
-    ("GET", "apps/x/api/jobs"), ("POST", "apps/x/api/board")])
+    ("GET", "apps/x/api/runs"), ("POST", "apps/x/api/dashboard")])
 def test_the_app_operations_are_forwarded(method, rest):
-    assert jobs_source.proxied(method, rest)
+    assert app_source.proxied(method, rest)
 
 
 def test_an_app_file_keeps_its_sandbox_policy_and_cors_header(console):
-    status, headers, _ = _request(console, "GET", "/api/jobs/apps/x/files/index.html")
+    status, headers, _ = _request(console, "GET", "/api/source/apps/x/files/index.html")
     assert status == 200
     assert headers["Content-Type"] == "text/html"
     assert headers["Content-Security-Policy"].startswith("sandbox allow-scripts")
@@ -223,9 +223,9 @@ def _header_lines(port, path):
     return resp.getheaders()
 
 
-@pytest.mark.parametrize("path", ["/api/jobs/apps/x/files/index.html", "/api/jobs/apps/x/api/jobs",
-                                  "/api/jobs/apps/x/api/missing", "/api/jobs/jobs", "/api/jobs/../x"])
-def test_every_jobs_reply_carries_the_consoles_own_sandbox_policy(console, path):
+@pytest.mark.parametrize("path", ["/api/source/apps/x/files/index.html", "/api/source/apps/x/api/runs",
+                                  "/api/source/apps/x/api/missing", "/api/source/runs", "/api/source/../x"])
+def test_every_source_reply_carries_the_consoles_own_sandbox_policy(console, path):
     """A reply here is served from the console's origin, which can drive every pane.
 
     A source that answered with HTML and no policy would hand a top-level tab at that
@@ -244,7 +244,7 @@ def test_every_jobs_reply_carries_the_consoles_own_sandbox_policy(console, path)
 
 
 def test_a_source_that_sends_no_policy_still_gets_one(tmp_path):
-    from thalamus_console.jobs_source import relay_headers
+    from thalamus_console.app_source import relay_headers
 
     lines = relay_headers({"Content-Type": "text/html"})
     assert ("Content-Security-Policy", "sandbox allow-scripts") in lines
@@ -253,40 +253,40 @@ def test_a_source_that_sends_no_policy_still_gets_one(tmp_path):
 
 def test_a_redirect_is_refused_and_the_token_goes_nowhere(console):
     """urllib's redirect handler copies Authorization onto the new request."""
-    status, _, data = _request(console, "GET", "/api/jobs/apps/x/api/redirect")
+    status, _, data = _request(console, "GET", "/api/source/apps/x/api/redirect")
     assert status == 502 and "redirected" in json.loads(data)["error"]
     assert _Elsewhere.seen == []
 
 
 def test_a_truncated_reply_is_a_failure_not_a_short_answer(console):
-    status, _, data = _request(console, "GET", "/api/jobs/apps/x/api/short")
+    status, _, data = _request(console, "GET", "/api/source/apps/x/api/short")
     assert status == 502 and "truncated" in json.loads(data)["error"]
 
 
 def test_a_reply_past_the_cap_is_a_failure_not_a_cut_answer(source, monkeypatch):
-    monkeypatch.setattr(jobs_source, "MAX_BODY", 5)
-    reply = jobs_source.forward(source, None, "GET", "jobs")
+    monkeypatch.setattr(app_source, "MAX_BODY", 5)
+    reply = app_source.forward(source, None, "GET", "runs")
     assert reply.status == 502 and b"too large" in reply.body
 
 
 def test_the_sources_refusal_comes_back_as_it_was_sent(console):
-    status, _, data = _request(console, "GET", "/api/jobs/apps/x/api/missing")
+    status, _, data = _request(console, "GET", "/api/source/apps/x/api/missing")
     assert status == 404 and json.loads(data) == {"error": "no such job"}
 
 
-@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/", "board/items/k/i/./do", "./jobs"])
+@pytest.mark.parametrize("rest", ["../etc/passwd", "a/../../b", "a%2f..%2fb", "http://x/", "items/k/i/./do", "./runs"])
 def test_nothing_outside_the_sources_console_tree_is_reachable(rest):
-    reply = jobs_source.forward("http://127.0.0.1:9", None, "GET", rest)
+    reply = app_source.forward("http://127.0.0.1:9", None, "GET", rest)
     assert reply.status == 400
 
 
-def test_a_console_with_no_source_has_no_jobs():
-    reply = jobs_source.forward("", None, "GET", "jobs")
-    assert reply.status == 404 and json.loads(reply.body) == {"error": "no jobs source"}
+def test_a_console_with_no_source_has_no_apps():
+    reply = app_source.forward("", None, "GET", "runs")
+    assert reply.status == 404 and json.loads(reply.body) == {"error": "no app source"}
 
 
 def test_a_source_that_does_not_answer_reads_as_unreachable():
-    reply = jobs_source.forward("http://127.0.0.1:9", None, "GET", "jobs")
+    reply = app_source.forward("http://127.0.0.1:9", None, "GET", "runs")
     assert reply.status == 502 and "unreachable" in json.loads(reply.body)["error"]
 
 
