@@ -1,7 +1,7 @@
 """The brief a scheduled job is served at session start.
 
 A job's run is unattended and states its task in a prompt its launcher wrote. Asked to
-search memory itself, it mostly does not (measured on the operator's scheduled jobs,
+search memory itself, it mostly does not (measured on scheduled jobs,
 2026-11-30: zero memory calls with the read tools armed; one call, with a file path for
 a query, when told to). So memory reaches a job the way open threads reach an attended
 session: assembled by code before the run, from what the launcher says the run is about,
@@ -74,8 +74,8 @@ def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
     def about_this(result) -> bool:
         # A thread is served only when it names something this run is about. Ranking
         # alone always fills the section, and what fills it when nothing matches is the
-        # scope's other work (measured on the live graph, 2026-11-30: a coaching run
-        # was served the thread about building an app widget).
+        # scope's other work (measured on the live graph, 2026-11-30: a run was
+        # served a thread about unrelated work in the same scope).
         text = norm(result.format())
         return any(n in text for n in names)
 

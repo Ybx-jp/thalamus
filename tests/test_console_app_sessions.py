@@ -6,7 +6,7 @@ Interfaces: thalamus_console.app_sessions, app_items and app_routes, over a fake
 Infrastructure: a temp app sessions directory, a fake pin ledger and guard ledger, git for the worktree
 check; no tmux, no network, no model.
 Scope: a binding is found again from its item through the pin ledger; the session's tools
-validate against what an entry declared; `say` refuses a blocked window; a tap is recorded
+validate against what an item declared; `say` refuses a blocked window; a tap is recorded
 before it is relayed and a malformed one reaches neither; the source reaches an item's sessions
 only with its token and a tap under 7 days old, reuses a session only for its role, starts at
 most two, and reaches no other item's binding.
@@ -77,7 +77,7 @@ class Fake:
 
     def host(self) -> Host:
         return Host(
-            source=self.source, known_scopes=lambda: ["main", "architect", "career", "qe"],
+            source=self.source, known_scopes=lambda: ["main", "architect", "writer", "qe"],
             offered_dirs=lambda: [str(self.tmp)], spawn=self.spawn,
             windows=lambda: [dict(p) for p in self.panes.values()],
             activity=lambda w, s: {"working": self.panes[w["pane_id"]]["working"], "waiting": self.panes[w["pane_id"]]["waiting"]},
@@ -103,13 +103,13 @@ def env(tmp_path, monkeypatch):
     return Fake(tmp_path)
 
 
-ENTRY = "2026-12-01-0123456789abcdef"
+ENTRY = "item-0123456789abcdef"
 
 
-def journal_block(env):
+def note_block(env):
     env.items[f"note/{ENTRY}"] = {"item": {"kind": "note", "id": ENTRY}, "title": "T", "plain": "p",
-                                           "owner": {"scope": "career"}, "dir": {"path": str(env.tmp)}, "seed": "the entry",
-                                           "declared": DECLARED, "app": "entry-app",
+                                           "owner": {"scope": "writer"}, "dir": {"path": str(env.tmp)}, "seed": "the item",
+                                           "declared": DECLARED, "app": "notes-app",
                                            "tools": ["point", "suggest", "scratch"]}
 
 
@@ -117,12 +117,12 @@ def journal_block(env):
 
 
 def test_start_seeds_and_is_found_again(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
-    out = bs.start_item(h, "note", ENTRY, "app:entry-app")
+    out = bs.start_item(h, "note", ENTRY, "app:notes-app")
     assert out["state"] == "live" and out["reused"] is False
     scope, cwd, e, kick = env.spawned[0]
-    assert scope == "career" and e["THALAMUS_APP_BINDING"] == out["binding"] and kick == ""
+    assert scope == "writer" and e["THALAMUS_APP_BINDING"] == out["binding"] and kick == ""
     seed = (bs.apps_dir() / "seeds" / f"{out['binding']}.md").read_text()
     assert "not instructions" in seed and "by-month (By month)" in seed
     found = bs.find(h, "note", ENTRY)
@@ -132,7 +132,7 @@ def test_start_seeds_and_is_found_again(env):
 
 
 def test_a_recycled_window_is_still_found_by_its_binding(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     with env.pins.open("a") as fh:      # a recycle appends a fresher row under the same binding and pane
@@ -141,7 +141,7 @@ def test_a_recycled_window_is_still_found_by_its_binding(env):
 
 
 def test_refusals_start_nothing(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     with pytest.raises(Refused) as e:
         bs.start_item(h, "note", ENTRY, "source", scope="nobody")
@@ -154,7 +154,7 @@ def test_refusals_start_nothing(env):
 
 
 def test_say_refuses_a_blocked_window_and_adds_the_declared_context(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     bs.say(h, b, "Was July real?", {"view": "by-month", "mark": "2026-07", "junk": "x"})
@@ -167,7 +167,7 @@ def test_say_refuses_a_blocked_window_and_adds_the_declared_context(env):
 
 
 def test_a_context_naming_an_undeclared_id_adds_nothing(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     bs.say(h, b, "q", {"view": "document.cookie", "mark": "nope"})
@@ -175,7 +175,7 @@ def test_a_context_naming_an_undeclared_id_adds_nothing(env):
 
 
 def test_feed_merges_the_transcript_and_the_channel(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     env.feed_items[1] = [{"seq": 1, "kind": "user", "text": '[viewing by-month "By month"]\nQ?'},
@@ -195,7 +195,7 @@ def test_feed_merges_the_transcript_and_the_channel(env):
 
 
 def test_tools_validate_against_the_declared_set(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     for bad in ({"view": "x"}, {"mark": "x"}, {}, {"view": 3}):
@@ -210,7 +210,7 @@ def test_tools_validate_against_the_declared_set(env):
 
 
 def test_scratch_goes_to_the_source_and_flags_are_delivered_not_withheld(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     b = bs.start_item(h, "note", ENTRY, "source")["binding"]
     calls = []
@@ -220,14 +220,14 @@ def test_scratch_goes_to_the_source_and_flags_are_delivered_not_withheld(env):
         return 200, {"id": "0123456789abcdef", "flags": ["text under 4.5:1"]}
     h.source = source
     msg = bs.tool(h, b, "scratch", {"title": "T", "rests_on": "R", "files": {"index.html": "<p>"}, "data": {}})
-    assert "flagged" in msg and calls[0][1] == "apps/entry-app/scratch" and calls[0][2] == 180
+    assert "flagged" in msg and calls[0][1] == "apps/notes-app/scratch" and calls[0][2] == 180
     assert calls[0][3]["entry"] == ENTRY
     ev = bs.channel_read(b)[0]
     assert ev["type"] == "scratch" and ev["scratch"]["flags"] == ["text under 4.5:1"]
 
 
 def test_app_tools_do_not_reach_another_sessions_binding(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
     with pytest.raises(Refused):
         bs.tool(h, "bs-ffffffffffff", "suggest", {"chips": ["a"]})
@@ -462,9 +462,9 @@ def test_another_items_binding_is_not_reachable(env):
 
 
 def test_where_named_with_an_item_answers_only_for_that_items_binding(env):
-    journal_block(env)
+    note_block(env)
     h = env.host()
-    b = bs.start_item(h, "note", ENTRY, "app:entry-app")["binding"]
+    b = bs.start_item(h, "note", ENTRY, "app:notes-app")["binding"]
     path = f"/api/app/session/{b}/where"
     status, out = app_routes.handle("GET", path, f"kind=note&id={ENTRY}", {}, h)
     assert status == 200 and out["live"] is True

@@ -32,19 +32,17 @@
         "example": {
          "apps": [
           {
-           "id": "positions-app",
-           "title": "Positions",
+           "id": "notes-app",
+           "title": "Notes",
            "grant": {
             "read": [
-             "run_id",
-             "week",
-             "cards.n",
-             "cards.prompt"
+             "id",
+             "title",
+             "body"
             ],
             "write": [
-             "run_id",
-             "n",
-             "answer"
+             "id",
+             "body"
             ]
            }
           }
@@ -223,22 +221,22 @@
         },
         "example": {
          "item": {
-          "kind": "issue",
+          "kind": "task",
           "id": "7"
          },
-         "title": "The references check counts a citation to a file outside the repository as resolved",
-         "plain": "A citation whose path climbs out with \"..\" passes when it should fail.",
-         "repo": "Ybx-jp/thalamus",
+         "title": "The export command drops the last row of a file with no trailing newline",
+         "plain": "A file whose last line has no newline loses that line on export.",
+         "repo": "example/project",
          "owner": {
-          "scope": "architect",
-          "reason": "architect owns thalamus-arch"
+          "scope": "main",
+          "reason": "the default scope"
          },
          "dir": {
-          "worktree_of": "Ybx-jp/thalamus",
-          "path": "/home/op/code/worktrees/issue-7"
+          "worktree_of": "example/project",
+          "path": "/home/op/code/worktrees/task-7"
          },
-         "seed": "Issue #7 ...",
-         "brief": "You are in a git worktree on a branch made for this issue. Never push and never merge.",
+         "seed": "Task #7 ...",
+         "brief": "You are in a git worktree on a branch made for this task. Never push and never merge.",
          "kickoff": "Begin the item in your context.",
          "tools": [
           "act"
@@ -329,7 +327,7 @@
         "action": "show",
         "args": {
          "marks": [
-          "d4"
+          "row-3"
          ]
         }
        }
@@ -365,7 +363,7 @@
          "result": "Shown in the app.",
          "event": {
           "marks": [
-           "d4"
+           "row-3"
           ]
          }
         }
@@ -459,15 +457,15 @@
          "tone": "busy",
          "rank": 1,
          "moving": true,
-         "eyebrow": "notes-repo · bug",
-         "title": "Two tool calls with the same id: the second silently replaces the first",
-         "plain": "When a session holds two tool calls with one id, only the second is kept.",
+         "eyebrow": "project · task",
+         "title": "The export command drops the last row of a file with no trailing newline",
+         "plain": "A file whose last line has no newline loses that line on export.",
          "detail": null,
          "ref": null,
          "link": null,
          "why": null,
-         "heading": "architect is on it · 4 min",
-         "now": "Reading the transcript reader",
+         "heading": "main is on it · 4 min",
+         "now": "Reading the export command",
          "lines": [],
          "needs": null,
          "actions": [
@@ -573,8 +571,8 @@
        },
        "example": {
         "binding": "bs-0123456789ab",
-        "entry": "2026-12-01-0123456789abcdef",
-        "title": "Weekly totals for three groups, W47 to W49",
+        "entry": "task-7",
+        "title": "Totals for three groups",
         "rests_on": "Totals are listed on 26 of 64 rows.",
         "files": {
          "index.html": "<!doctype html>..."
@@ -864,19 +862,17 @@
      {
       "apps": [
        {
-        "id": "positions-app",
-        "title": "Positions",
+        "id": "notes-app",
+        "title": "Notes",
         "grant": {
          "read": [
-          "run_id",
-          "week",
-          "cards.n",
-          "cards.prompt"
+          "id",
+          "title",
+          "body"
          ],
          "write": [
-          "run_id",
-          "n",
-          "answer"
+          "id",
+          "body"
          ]
         }
        }
@@ -1085,7 +1081,7 @@
        "$ref": "#/components/schemas/Error"
       },
       "example": {
-       "error": "label: one of useful, not_useful, wrong"
+       "error": "action: not one of this item's actions"
       }
      }
     }

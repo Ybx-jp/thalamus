@@ -114,7 +114,7 @@ const els = {
 
 let windows = [];          // last known window list
 let activeIdx = null;      // selected window index
-// `?session=<id>`: an app's "Open in console" and "Watch the session" (contract 2). The
+// `?session=<id>`: an app's "Open in console" and "Watch the session". The
 // window is opened once it is in the list; an app-started session's ledger row can lag its
 // window by a few seconds, so the link waits up to DEEP_LINK_WAIT_MS before giving up.
 const DEEP_LINK_WAIT_MS = 15000;
