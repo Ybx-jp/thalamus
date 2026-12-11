@@ -31,9 +31,9 @@ from thalamus.substrate.vocabulary import Row
 
 @dataclass(frozen=True)
 class Caps:
-    """Per-job ceilings, set from `thalamus eval vocabulary` on 2026-09-24.
+    """Per-job ceilings, set from a measurement on 2026-09-24.
 
-    Each run replays the 40 newest real reflex anchor sets through every tool — every
+    Each run replayed the 40 newest real reflex anchor sets through every tool — every
     kind searched, every relation walked from the top node of each — which is more than
     any planner issues. Over three runs, per anchor set, p90: calls 28–34, distinct
     nodes 35, characters of rows 7,600–8,100. A row is ~200 characters, so a full

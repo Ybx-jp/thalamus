@@ -11,10 +11,8 @@ Installing it adds:
   `reflex-pointer-tap.sh` on every tool, each under `PostToolUse` and
   `PostToolUseFailure`;
 - `thalamus reflex`, the worker those hooks run;
-- `thalamus eval reflex`, the reflex read by plan: what fired, what was served, and the
-  used-verdicts on what landed;
-- `thalamus eval vocabulary`, which replays real anchor sets through every retrieval
-  tool and reports what each returns.
+- `thalamus eval reflex`, the reflex read by arm: what fired, what was served, and the
+  used-verdicts on what landed.
 
 It depends on `thalamus-memory` and nothing else from thalamus, and registers through the
 `thalamus` entry-point group.

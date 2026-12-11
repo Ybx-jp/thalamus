@@ -11,37 +11,9 @@ import sys
 
 def reflex(args) -> None:
     """The hook's worker: everything it prints is injected, so it prints the digest or nothing."""
-    from thalamus.substrate.writer import DEFAULT_URL, close_connection, connect
-    from thalamus_reflex import reflex_worker
-    from thalamus_reflex.reflex import fire, reflex_dir, shadow
+    from thalamus.substrate.writer import close_connection, connect
+    from thalamus_reflex.reflex import fire, shadow
 
-    if getattr(args, "job_tools", None):
-        from thalamus_reflex.reflex_channel import serve_tools
-
-        serve_tools(args.job_tools)
-        return
-    if args.work:
-        reflex_worker.work(
-            reflex_dir(args.reflex_dir),
-            connect_graph=lambda: connect(args.url),
-            close_graph=close_connection,
-        )
-        return
-    if args.sweep:
-        counts = reflex_worker.sweep(reflex_dir(args.reflex_dir))
-        print(", ".join(f"{count} {outcome}" for outcome, count in counts.items()))
-        return
-    if not args.session_id:
-        print("reflex: --session-id is required", file=sys.stderr)
-        sys.exit(2)
-    if args.deliver:
-        digest = reflex_worker.deliver(
-            reflex_dir(args.reflex_dir), session_id=args.session_id, agent_id=args.agent_id,
-            event=args.event,
-        )
-        if digest:
-            print(digest)
-        return
     if args.response_file is None:
         print("reflex: --response-file is required", file=sys.stderr)
         sys.exit(2)
@@ -68,9 +40,6 @@ def reflex(args) -> None:
             cwd=args.cwd,
             tool_name=args.tool_name,
             event=args.event,
-            transcript=args.transcript,
-            tool_use_id=args.tool_use_id,
-            worker_url=args.url if args.url != DEFAULT_URL else "",
         )
     finally:
         close_connection(graph)
@@ -96,16 +65,3 @@ def eval_reflex(args) -> None:
         if graph is not None:
             close_connection(graph)
 
-
-def eval_vocabulary(args) -> None:
-    from thalamus.contract.manifest import available_scopes
-    from thalamus.substrate.writer import close_connection, connect
-    from thalamus_reflex.vocabulary import anchor_sets, measure
-
-    sets = anchor_sets(args.reflex, args.limit)
-    graph = connect(args.url)
-    try:
-        knowledge = [s for s in available_scopes() if s != args.scope]
-        print(measure(graph, sets, args.scope, knowledge).render())
-    finally:
-        close_connection(graph)
