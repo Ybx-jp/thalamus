@@ -79,8 +79,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: argued · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/agentic.py § "salvage" =sha256:10aac63ad33798f223f4240d2f9a63fbf8018be6aef973877f7d5b7a8c630c16
   note: src/thalamus/harness/agentic.py moved into the thalamus-reflex plugin package as agentic.py with salvage unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: agentic.py is removed and fire runs word match alone; THALAMUS_REFLEX_ADMISSION is read by nothing, and no record is admitted by a model verdict.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/agentic.py · standing · cites-as-live

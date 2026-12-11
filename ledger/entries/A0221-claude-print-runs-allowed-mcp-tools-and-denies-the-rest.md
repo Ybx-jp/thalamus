@@ -45,5 +45,3 @@ The permissions reference accepts a tool-name glob in an allow rule after a lite
 ## Verdicts
 
 ## References
-
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live

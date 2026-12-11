@@ -64,8 +64,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: argued · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py § "run_loop" =sha256:1e3004636982992503cdc3aecb4dd3175358458a85886da6c7a1201656127f99
   note: src/thalamus/harness/reflex_channel.py moved into the thalamus-reflex plugin package as reflex_channel.py with run_loop unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: reflex_channel.py is removed and fire queues no job, so the reflex starts no claude -p run.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live

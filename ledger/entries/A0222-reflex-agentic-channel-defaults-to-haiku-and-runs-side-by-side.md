@@ -114,8 +114,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: argued · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex_queue.py § "spawn_worker" =sha256:525aacebff4539650a9be5463dc9f80c9a45591614a250026f4e105ca1dbbee0
   note: src/thalamus/harness/reflex_queue.py moved into the thalamus-reflex plugin package as reflex_queue.py with spawn_worker unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: reflex_channel.py, reflex_worker.py and reflex_queue.py are removed: THALAMUS_REFLEX_CHANNEL and THALAMUS_REFLEX_MODEL are read by nothing, and fire starts no worker.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live

@@ -40,5 +40,3 @@ The headless reference says that without --bare a -p run loads the same context 
 ## Verdicts
 
 ## References
-
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live

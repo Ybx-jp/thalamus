@@ -123,8 +123,8 @@ none
 - 2026-12-02T00:40:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/install.py § "HOOK_WIRING" =sha256:6a05db7ccc12a35f760a61b914e393bf5b7f4b4e481748c085d0f64cb8079b27
   note: the role-guard.sh row's matcher gained Monitor; the reflex carrier rows are unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: fire has no agentic branch, and reflex_worker.py and the carrier half of reflex-pointer-tap.sh (reflex --deliver) are removed: every digest is returned by the hook that fired it, and nothing writes a reflex_agentic trace line.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/reflex.py · standing · cites-as-live

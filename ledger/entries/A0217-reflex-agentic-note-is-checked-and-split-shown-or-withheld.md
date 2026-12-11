@@ -69,7 +69,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex_worker.py § "run_job" =sha256:1f096a228a3e13b5ae7611ef68f722bf9bb14401ae6a3b3c657b55a0dbf132a8
   note: src/thalamus/harness/reflex_worker.py moved into the thalamus-reflex plugin package as reflex_worker.py with run_job unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: reflex_note.py and reflex_worker.py are removed with the agentic plan: no digest carries a model-written note, and no note arm is assigned.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live

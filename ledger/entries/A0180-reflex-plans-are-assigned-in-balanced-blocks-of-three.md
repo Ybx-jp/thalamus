@@ -60,8 +60,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "_ASSIGNED_OUTCOMES" =sha256:0b272149f49bd66110a807a870d42915b5e95782a846067419557cb7a3571151
   note: src/thalamus/harness/reflex.py moved into the thalamus-reflex plugin package as reflex.py with _ASSIGNED_OUTCOMES unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: PLANS, assign_plan and _ASSIGNED_OUTCOMES are removed: fire sets every firing's arm to reflex_lexical, so no firing takes a slot in a block of plans.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/reflex.py · standing · cites-as-live
