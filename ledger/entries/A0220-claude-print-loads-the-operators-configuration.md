@@ -40,3 +40,5 @@ The headless reference says that without --bare a -p run loads the same context 
 ## Verdicts
 
 ## References
+
+- src/thalamus/harness/hooks/claude-code/resolve-scope.sh · standing · cites-as-live
