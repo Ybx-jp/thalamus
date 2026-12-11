@@ -1,11 +1,11 @@
 ---
-id: A0288-sheets-with-a-grabber-pull-down-to-close
+id: A0336-sheets-with-a-grabber-pull-down-to-close-on-the-roster-and-document-sheet
 kind: claim
-stated: 2026-11-30T14:44:50-08:00
+stated: 2026-12-11T08:35:22-08:00
 author: main
 grade: argued
 supersedes: none
-verbatim_sha: 1873141a3e90c1e7a94269e33f4880b14e5518c05434d34abf7919bdba09a681
+verbatim_sha: ae0d5f70a1662c9e41a342a1f899c5dbff04b28c9168c19b8954f55b34dd2027
 ---
 
 ## Assertion
@@ -15,7 +15,7 @@ A console sheet that draws a grabber bar closes when it is dragged down: the she
 ## Scope
 
 metric: whether a sheet with a grabber bar closes on a downward drag, and where the bar is drawn
-cohort: the roster, the document sheet, and surface.js's and board.js's finding, pair, whole-change and add-widget sheets
+cohort: the roster and the document sheet, the two sheets static/sheet.js's gesture is wired to
 condition: a mouse drags from the bar alone; the roster's drag starts on its header only; an app frame's own sheet carries its own copy of the gesture and is outside this entry
 
 ## Grounds

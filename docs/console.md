@@ -457,7 +457,7 @@ call's result until a task notification for it carries a status, a monitor expir
 a TaskStop names it; an agent that reports it is waiting on its own background work is
 still out. An agent launched before the window's process started is left out: a
 background agent runs inside the Claude Code process, so it died with the process that
-launched it, and Claude Code writes no end for it.<!-- (A0292, cites-as-live) -->
+launched it, and Claude Code writes no end for it.<!-- (A0337, cites-as-live) -->
 Nothing is inferred from elapsed time and nothing is read from the pane.
 
 **The prompt cache.** Once a turn is over (the session idle, or stopped waiting on
@@ -832,8 +832,8 @@ document sheet, and the roster, which pulls down onto the session it came up ove
 A touch drag starts anywhere on a sheet whose content is scrolled to its top (on the
 roster, from its header only, so a pull on the list stays the browser's); a mouse drags
 the bar. The sheet follows the finger and closes past a quarter of its height or on a
-quick flick, and springs back otherwise.<!-- (A0288, cites-as-live) --> The bar is drawn on the phone surface only —
-off the desktop engine on the session page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
+quick flick, and springs back otherwise.<!-- (A0336, cites-as-live) --> The bar is drawn on the phone surface only —
+off the desktop engine on the session page — and where it is not drawn the drag is off.<!-- (A0336, cites-as-live) --> `static/sheet.js` is the one
 implementation; `tests/js/sheet.test.mjs` fails on a bar class that is drawn without
 it or shown on a desktop.
 

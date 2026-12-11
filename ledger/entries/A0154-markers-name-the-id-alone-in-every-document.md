@@ -35,6 +35,14 @@ none
 
 ## Verdicts
 
+- 2026-12-11T08:36:04-08:00 · contested · grade: argued · author: propagation
+  evidence: toml-key: claims-ledger.toml § "citation-slug" =sha256:d0da32e7884064ecc33f02bef94ef8a07cfbaaf212f0c5cfb3df6f75b4a1fbc3
+  artifact: sha256:e6291342de1e51d43141d751e6678baff4d7bbc3e297ce352f97278d9bce9c47
+  note: propagated from a moved ground
+- 2026-12-11T08:40:00-08:00 · corroborated · grade: argued · author: main
+  evidence: toml-key: claims-ledger.toml § "citation-slug" =sha256:e6291342de1e51d43141d751e6678baff4d7bbc3e297ce352f97278d9bce9c47
+  note: only the comment on the evidence types below the key was reworded, to name no repository; `citation-slug` is still the bare string `forbid`, so the assertion is unaffected
+
 ## References
 
 - claims-ledger.toml · standing · cites-as-live

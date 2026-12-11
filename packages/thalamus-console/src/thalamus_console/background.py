@@ -24,7 +24,7 @@ running turn is often written nowhere else (measured on this box's transcripts, 
 of the task notices in one session's queue, most had an `enqueue` and a `remove` and no
 `queued_command` attachment). A delivery whose text an `enqueue` already carried is the
 same notice and is not applied twice; one with no `enqueue` before it is applied.
-(A0292, cites-as-live)
+(A0337, cites-as-live)
 """
 
 from __future__ import annotations
