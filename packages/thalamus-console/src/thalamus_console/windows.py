@@ -318,8 +318,11 @@ def spawn(scope: str, cwd: Path, session: str = ROSTER_SESSION,
             *launch_flags(room, scope, harness)]
     if kickoff:
         # The first turn, as claude's positional prompt (measured 2026-12-01: with
-        # `--agent` it is submitted as the first turn). Last, after every flag.
-        argv.append(kickoff)
+        # `--agent` it is submitted as the first turn). Last, after every flag, and after
+        # `--`, so a first message that starts with a dash is a turn and never an option
+        # (measured 2026-12-13 on 2.1.346: `claude --version` prints the version,
+        # `claude -- --version` sends "--version" as the prompt).
+        argv += ["--", kickoff]
 
     # The session must exist (`thalamus console` creates it at startup, and the tty
     # unit's `tmux -L thalamus new -A -s thalamus` does on first connect); create it if
