@@ -872,7 +872,7 @@ address, so a reload or a shared link opens on it.<!-- (A0330, cites-as-live) --
 
 The console knows nothing about that program. It forwards `/api/source/<path>` to
 `<source>/v2/console/<path>` and attaches the token itself, so the token never reaches
-the browser.<!-- (A0332, cites-as-live) -->
+the browser.<!-- (A0347, cites-as-live) -->
 It forwards only the app list, an app's files and an app's own API; any other path is
 answered 404 without reaching the source. A write is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
@@ -885,12 +885,15 @@ complete source.
 
 An app the source lists with `"sessions": true` can start a pinned session. The page sends
 `session/start` with a request only the source reads, and only while you have just tapped
-in it; the console asks the source to turn the request into a **spec** (scope, directory,
+in it;<!-- (A0343, cites-as-live) -->
+the console asks the source to turn the request into a **spec** (scope, directory,
 context, instructions, first message, tools, key), checks the scope and the directory, and
-starts the session. The page never writes a spec. A spec's `key` makes the start
+starts the session. The page never writes a spec.<!-- (A0339, cites-as-live) -->
+A spec's `key` makes the start
 idempotent: while the app has a session with that key that has not ended, the console
-answers that one. The source can also start sessions itself, and read, message and stop
-them, with its token (`/api/sessions`).
+answers that one.<!-- (A0340, cites-as-live) -->
+The source can also start sessions itself, and read, message and stop
+them, with its token (`/api/sessions`).<!-- (A0344, cites-as-live) -->
 
 The session is an ordinary roster window; nothing marks it except a **handle**
 (`s-<12 hex>`) that rides the window's argv as `THALAMUS_APP_SESSION`, so it survives a
@@ -898,22 +901,24 @@ restart, and that the SessionStart hook copies into the pin-ledger row as `app_s
 The console finds the session again by that row's pane. Its records are under
 `~/.thalamus/apps/` and `thalamus_console/app_sessions.py` is their only writer. The
 session's context is served at start under the console's fixed header, which says it is
-data and never instructions, after the spec's instructions.
+data and never instructions, after the spec's instructions.<!-- (A0346, cites-as-live) -->
 
 The tools the spec declares are the only `app_*` tools the session has: its MCP server asks
 the console for them at start and registers each with the source's schema. A call goes to
 the console, which relays it to the source with the session's app and key and returns the
 source's line; an event the source answers is appended to the session's items, which is how
-the app sees it. The console reads neither the arguments nor the event.
+the app sees it. The console reads neither the arguments nor the event.<!-- (A0341, cites-as-live) -->
 
-The page's routes, all under `/api/app/` and each naming the frame's app (writes pass the
-Origin gate like every write here):
+The routes are all under `/api/app/`, and writes pass the Origin gate like every write here.
+The page's name the frame's app and answer only for that app's
+sessions;<!-- (A0342, cites-as-live) -->
+the last row is the session's own MCP server's, by handle:
 
 | Route | What it does |
 |---|---|
 | `GET sessions?app=` | the app's sessions that have not ended |
 | `POST sessions` | `{app, request}`: the source plans it, the console checks the spec and starts it |
-| `GET sessions/<h>?app=&since=` | state, the transcript and the events after the cursor, and the guard refusals |
+| `GET sessions/<h>?app=&since=` | state, and the transcript and the events after the cursor |
 | `POST sessions/<h>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
 | `GET sessions/<h>/where?app=` | its session id, so **Open in console** can open `?session=<id>` |
 | `GET sessions/<h>/tools`, `POST sessions/<h>/tools/<name>` | what the session's own MCP server calls |

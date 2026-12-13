@@ -93,6 +93,8 @@ none
   evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "start" =sha256:91cd5b3f95cf1c18f08a8a6b0ab045cd5b734288149d116f1eb7b8a88befe055
   note: start moved to app_sessions.py with the rename of board sessions to app sessions; the binding env it sets is THALAMUS_APP_BINDING and its seeds go under the apps directory. Role reuse, the MAX_LIVE refusal and the empty default role are unchanged. The assertion is unaffected.
 
+- 2026-12-13T13:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:6383fbd545063d93c488c45bf345fe8fb9bc01566896a98509da25eb5d2a370f
+  note: Taps, the tap record and its seven days, roles and the limit of two live sessions per item are removed with items. The source's session calls are /api/sessions and /api/host, accepted on its token alone (A0344), and a start with a key answers the app's session with that key that has not ended (A0340).
+
 ## References
-- docs/console.md · standing · cites-as-live
-- docs/console-app-source.md · standing · cites-as-live

@@ -167,7 +167,7 @@ function routeAppMessage(registry, source, data) {
     case "session/start": {
       if (id === null) return null;
       const request = startRequest(data.request);
-      return request ? { entry, act: "session-start", id, request } : { entry, act: "refused", id };
+      return request ? { entry, act: "session-start", id, request, open: data.open === true } : { entry, act: "refused", id };
     }
     case "session/say": {
       if (id === null) return null;
@@ -324,19 +324,53 @@ async function sessionMessage(win, r, acted) {
       if (!sessionsAllowed(await ensureAppList(), app)) {
         return answer(win, r.id, 403, null, "The app source does not let this app start sessions.");
       }
-      return answer(win, r.id, 200, await hostPost("app/sessions", { app, request: r.request }));
+      const st = await hostPost("app/sessions", { app, request: r.request });
+      answer(win, r.id, 200, st);
+      // The tap that started it is spent by the time the session has an id, so `open` rides the
+      // start rather than following it.
+      if (r.open && st.handle) {
+        const sid = await sessionId(app, st.handle, OPEN_WAIT_MS);
+        if (sid) location.href = consoleLink(sid);
+      }
+      return;
     }
     if (r.act === "session-say") {
-      return answer(win, r.id, 200, await hostPost("app/sessions/" + r.handle + "/say", { app, text: r.text }));
+      // A session that is still starting takes the message once it is live (within START_WAIT_MS),
+      // so a tap that starts and asks at once does not lose the question.
+      const until = Date.now() + START_WAIT_MS;
+      for (;;) {
+        try {
+          return answer(win, r.id, 200, await hostPost("app/sessions/" + r.handle + "/say", { app, text: r.text }));
+        } catch (e) {
+          if (e.status !== 409 || Date.now() >= until) throw e;
+          const st = await hostApi("app/sessions/" + r.handle + "?" + appQuery(app));
+          if (st.state !== "starting") throw e;
+          await new Promise((res) => setTimeout(res, 1000));
+        }
+      }
     }
     if (r.act === "session-open") {
-      const st = await hostApi("app/sessions/" + r.handle + "/where?" + appQuery(app));
-      if (!st || !st.session_id) return answer(win, r.id, 409, null, "That session is not running.");
+      const sid = await sessionId(app, r.handle, 0);
+      if (!sid) return answer(win, r.id, 409, null, "That session is not running.");
       answer(win, r.id, 200, {});
-      location.href = consoleLink(st.session_id);
+      location.href = consoleLink(sid);
     }
   } catch (e) {
     answer(win, r.id, e.status || 0, null, e.message || String(e));
+  }
+}
+
+const OPEN_WAIT_MS = 20000;
+const START_WAIT_MS = 60000;
+
+/** The Claude session id behind `handle`, once the console knows it, waiting up to `waitMs`. */
+async function sessionId(app, handle, waitMs) {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const st = await hostApi("app/sessions/" + handle + "/where?" + appQuery(app));
+    if (st && typeof st.session_id === "string" && st.session_id) return st.session_id;
+    if (Date.now() >= until) return null;
+    await new Promise((res) => setTimeout(res, 1000));
   }
 }
 

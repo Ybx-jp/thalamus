@@ -83,7 +83,15 @@ none
 - 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appCall" =sha256:8b37644af9988309ba691b24cfd459e1b58b54139ad7791e3a780e3057d079a3
   note: appCall requests api/source/apps/<app>/api/<path> where it requested api/jobs/apps/..., following the console proxy's rename to /api/source/; the app is still the registered one and every gate before the request is unchanged. The assertion is unaffected.
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  artifact: sha256:62ad2b6e2bff862ac6628ab54bfe69378eb16870d5dac653729fa6122ec418ec
+  note: propagated from a moved ground
+
+- 2026-12-13T13:40:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:62ad2b6e2bff862ac6628ab54bfe69378eb16870d5dac653729fa6122ec418ec
+  note: The host was rewritten around sessions a source plans: routeAppMessage loses the item, tap and grant cases and gains session/list, session/watch, session/say and session/open. The registry lookup by sending window and the app/call case are unchanged, and callRequest, callGate and appCall are byte-identical. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live
-- docs/console-app-source.md · standing · cites-as-live
+- docs/console-apps.md · standing · cites-as-live

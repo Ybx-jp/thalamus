@@ -327,6 +327,26 @@ def test_the_frame_route_plans_and_the_tool_route_relays(env):
                              {"args": {"text": "t"}}, h) == (200, {"result": "ok"})
 
 
+def test_a_tool_call_may_carry_a_large_write_but_not_an_unbounded_one(env):
+    h = env.host()
+    hd = s.start(h, "notes", spec(env))["handle"]
+    env.replies[f"sessions/{hd}/tools/"] = (200, {"result": "Stored."})
+    assert s.call_tool(h, hd, "replace_note", {"files": {"index.html": "x" * 1_500_000}}) == "Stored."
+    with pytest.raises(Refused) as e:
+        s.call_tool(h, hd, "replace_note", {"files": {"index.html": "x" * (4 * 1024 * 1024)}})
+    assert e.value.status == 400 and "4 MB" in e.value.message
+
+
+def test_the_source_can_list_its_sessions_by_key_prefix(env):
+    h = env.host()
+    a = s.start(h, "notes", spec(env, key="note-7/review"))["handle"]
+    b = s.start(h, "notes", spec(env, key="note-7/fix"))["handle"]
+    s.start(h, "notes", spec(env, key="note-8/fix"))
+    status, out = app_routes.source_handle("GET", "/api/sessions", "app=notes&key_prefix=note-7/", {},
+                                           "Bearer tok", "tok", h)
+    assert status == 200 and {x["handle"] for x in out["sessions"]} == {a, b}
+
+
 def test_the_source_reaches_sessions_only_with_its_token(env):
     h = env.host()
 

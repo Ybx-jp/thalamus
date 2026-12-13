@@ -48,7 +48,28 @@ none
 - 2026-12-10T09:20:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:b0f3cb8b9b9e81f3ff52695458e5d62b317355c3d6875a70cf4decaf7eec79ae
   note: sessionMessage now posts to the console's app/session and app/session/<binding>/say where it posted to board/session, with the rename of board sessions to app sessions; the grant and tap checks are unchanged. The assertion is unaffected.
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "userJustActed" =sha256:beea282d498fbfb47a712dfa1a4a87b342486bb73fc1129d43944ccb47ada94a
+  artifact: sha256:f712822a4668c834fc670be0a81b300a4442b943ee618e4c5488592b331c56e0
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionGranted" =sha256:7db76db42466e4c4e059e54f6c107297a365449ca51e95cf3fb052c4f69cdd27
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "hostMessage" =sha256:d74f8f1aa44512b42dc24076c8af94c4b3b243113bc5dd3130f2fab46305e1ba
+  artifact: sha256:649cfa7c740cafa47ac635fb230623f7343cf7d514257981430c467c2ae06568
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:b0f3cb8b9b9e81f3ff52695458e5d62b317355c3d6875a70cf4decaf7eec79ae
+  artifact: sha256:db9f66f43024ef6954be376ba14cf2837d308b0571f6ac20e21a88f9d2cc5c27
+  note: propagated from a moved ground
+
+- 2026-12-13T13:40:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0343-an-app-starts-messages-or-opens-a-session-only-from-a-tap · supersedes
+  note: The grant for a kind of item and sessionGranted are gone; a start needs the app list's sessions flag, and the activation read on arrival now gates session/start, session/say and session/open.
 
 ## References
-- docs/console.md · standing · cites-as-live
-- docs/console-app-source.md · standing · cites-as-live

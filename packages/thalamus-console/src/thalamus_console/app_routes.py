@@ -54,7 +54,7 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
             if name == "plan":
                 return 200, s.plan(host, _app(body.get("app")), body.get("request"))
             if name == "status":
-                return 200, s.status(host, g.group(1), one("since"), _app(one("app")))
+                return 200, s.status(host, g.group(1), one("since"), _app(one("app")), with_refusals=False)
             if name == "where":
                 return 200, s.where(host, g.group(1), _app(one("app")))
             if name == "say":
@@ -99,8 +99,8 @@ def source_handle(method: str, path: str, query: str, body: dict, auth: str, tok
         if method == "POST" and not handle_:
             return 200, s.start(host, _app(body.get("app")), body.get("spec"))
         if method == "GET" and not handle_:
-            key = (q.get("key") or [None])[0]
-            return 200, s.listing(host, _app((q.get("app") or [""])[0]), key)
+            key, prefix = (q.get("key") or [None])[0], (q.get("key_prefix") or [None])[0]
+            return 200, s.listing(host, _app((q.get("app") or [""])[0]), key, key_prefix=prefix)
         if method == "GET" and handle_ and not verb:
             return 200, s.status(host, handle_, (q.get("since") or [""])[0])
         if method == "POST" and verb == "say":
