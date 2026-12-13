@@ -63,7 +63,15 @@ none
 - 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:07184b5802e31b9ef61b64fd51328be1244f17d23bc68600f0c0aebf4913278d
   note: Only the page's two refusal lines changed, saying the app source where they said the jobs source; the checks and what the page draws are unchanged. The assertion is unaffected.
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  artifact: sha256:62ad2b6e2bff862ac6628ab54bfe69378eb16870d5dac653729fa6122ec418ec
+  note: propagated from a moved ground
+
+- 2026-12-13T13:40:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:62ad2b6e2bff862ac6628ab54bfe69378eb16870d5dac653729fa6122ec418ec
+  note: routeAppMessage's app/navigate case is unchanged: a navigate act only for a view matching APP_VIEW, null otherwise; bootAppPage's navigate hook still writes appHash with history.replaceState. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live
-- docs/console-app-source.md · standing · cites-as-live
+- docs/console-apps.md · standing · cites-as-live

@@ -39,4 +39,4 @@ none
 ## Verdicts
 
 ## References
-- docs/console-app-source.md · standing · cites-as-live
+- docs/console-apps.md · standing · cites-as-live

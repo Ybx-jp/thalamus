@@ -45,5 +45,8 @@ none
   evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "_act" =sha256:0dde91e0f619d1e62f69febb62cd9df88aee4ea1bea72af2a58d9aa0e616a345
   note: _act moved to app_sessions.py with the rename of board sessions to app sessions; the tool the assertion calls board_act is now app_act and only the docstring changed. The checks before the source call and before channel_append are unchanged. The assertion is unaffected.
 
+- 2026-12-13T13:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "call_tool" =sha256:5e8d69c51276baeef8070d5b50b6dc1160558fcb25599ad05d19a83816154d01
+  note: app_act and the item's actions are removed. A session's tools are the ones its source declared, and call_tool relays any of them to the source and appends the source's event to the session's items after checking only its shape and size (A0341).
+
 ## References
-- docs/console-app-source.md · standing · cites-as-live

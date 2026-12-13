@@ -60,5 +60,8 @@ none
   evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "feed" =sha256:fde59285706092a3b62c7163c6b4a1137238a7991f3040c203de9382dc55e4a1
   note: feed moved unchanged to app_sessions.py with the rename of board sessions to app sessions. The assertion is unaffected.
 
+- 2026-12-13T13:40:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0346-an-app-session-seed-is-header-then-instructions-then-context · supersedes
+  note: The seed is now the header, the spec's instructions and its context; the brief, the item's actions and the item are gone, and the feed no longer drops a kickoff.
+
 ## References
-- docs/console.md · standing · cites-as-live

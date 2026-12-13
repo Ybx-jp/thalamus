@@ -20,7 +20,7 @@ The program is the **app source**. Anything that answers the paths below can be 
 The console reads the token from `PATH` and sends it as `Authorization: Bearer <token>` on every
 call it makes to the source. Every source path in this page is relative to `URL/v2/console/`:
 `GET version` means `GET URL/v2/console/version`. A source answers only calls that carry the
-token. The token never reaches the browser.
+token. The token never reaches the browser.<!-- (A0347, cites-as-live) -->
 
 A source calls the console back (§Sessions) with the same token, at the console's own address,
 which the source takes from its own configuration; the console listens on
@@ -28,7 +28,7 @@ which the source takes from its own configuration; the console listens on
 
 `GET version` is answered `{"contract": "2.<minor>"}`. The console asks it whenever it lists the
 apps, and refuses a source whose major is not 2, saying so on the app page. Additive changes
-raise the minor; a removal or a changed meaning raises the major. Any `2.x` is accepted.
+raise the minor; a removal or a changed meaning raises the major. Any `2.x` is accepted.<!-- (A0345, cites-as-live) -->
 
 ## Rules every reply follows
 
@@ -41,11 +41,11 @@ raise the minor; a removal or a changed meaning raises the major. Any `2.x` is a
   called a tool.
 - **No redirects.** The console never follows one, so the token cannot travel to another host;
   a redirect is answered 502. So is a body shorter than its declared length or larger than
-  64 MB.
+  64 MB.<!-- (A0335, cites-as-live) -->
 - Every reply the console relays to the browser carries the console's own
   `Content-Security-Policy: sandbox allow-scripts` and `X-Content-Type-Options: nosniff` beside
   whatever the source sent. A browser enforces both, so a source can tighten the policy but
-  never loosen it.
+  never loosen it.<!-- (A0334, cites-as-live) -->
 
 ## Apps
 
@@ -76,7 +76,7 @@ wants the page to fetch its own static files (a WebAssembly module, say) adds
 
 The page reaches anything else only by `window.parent.postMessage(message, "*")`. Every message
 is an object with a `"thalamus"` field naming it. The console accepts a message only from the
-app's own frame, and routes it by that frame, never by anything in the body. A message that
+app's own frame, and routes it by that frame, never by anything in the body.<!-- (A0328, cites-as-live) --> A message that
 carries an `id` is answered by `app/answer` with the same `id`:
 
     {"thalamus": "app/answer", "id", "ok": true|false, "status", "data"?, "error"?}
@@ -86,10 +86,10 @@ whether the console or the source refused.
 
 | Message (app → console) | Meaning |
 |---|---|
-| `{"thalamus": "app/call", "id", "method", "path", "query"?, "body"?}` | call my own API: `apps/<app>/api/<path>`. `method` is `GET` or `POST`; `path` is at most twelve segments of letters, digits, `.`, `_`, `:` and `-`; `query` is a string the console appends after `?` (letters, digits and `=&.,_:-%+`); a `GET` carries no body, and a `POST` carries `body`, a JSON object of at most 64 KB, or `{}` when there is none. Out of shape is answered 400 with no request made. `data` is the source's JSON answer. At most 8 calls in flight; `POST`s are rate-limited |
-| `{"thalamus": "app/navigate", "view"}` | I now show this view; the console keeps it in its address, so a reload, a link or the back button lands on it. `view` has the shape of `path` |
+| `{"thalamus": "app/call", "id", "method", "path", "query"?, "body"?}` | call my own API: `apps/<app>/api/<path>`. `method` is `GET` or `POST`; `path` is at most twelve segments of letters, digits, `.`, `_`, `:` and `-`; `query` is a string the console appends after `?` (letters, digits and `=&.,_:-%+`); a `GET` carries no body, and a `POST` carries `body`, a JSON object of at most 64 KB, or `{}` when there is none. Out of shape is answered 400 with no request made. `data` is the source's JSON answer. At most 8 calls in flight; `POST`s are rate-limited<!-- (A0321, cites-as-live) --> |
+| `{"thalamus": "app/navigate", "view"}` | I now show this view; the console keeps it in its address, so a reload, a link or the back button lands on it. `view` has the shape of `path`<!-- (A0330, cites-as-live) --> |
 | `{"thalamus": "app/close"}` | back to the console's roster |
-| `{"thalamus": "app/link", "url"}` | open an `https` link in a new tab; anything else is dropped |
+| `{"thalamus": "app/link", "url"}` | open an `https` link in a new tab; anything else is dropped<!-- (A0329, cites-as-live) --> |
 | `{"thalamus": "app/scopes", "id"}` | the scopes a session may be started in, `data: {"scopes": [...]}` |
 | `{"thalamus": "session/list", "id"}` | this app's sessions that have not ended, newest first: `data: {"sessions": [{"handle", "key", "state"}]}`. A page that reloads finds its sessions here |
 
@@ -116,12 +116,12 @@ console hands a handle only to the app the session belongs to and to the source.
 has not ended, the console answers that session instead of starting another. A source that
 wants one session per thing at a time gives the thing's name as the key; one that wants a
 second session alongside gives a different key (`note-7`, `note-7/review`). A spec without a
-`key` always starts a new session. The console sends the key back on every tool call, so the
+`key` always starts a new session.<!-- (A0340, cites-as-live) --> The console sends the key back on every tool call, so the
 source knows what each call is about.
 
 The three text fields are delivered three ways on purpose. `context` may hold text the source
 did not write (an issue body, a document), so it is framed as data; `instructions` are the
-source's own; `message` is the first turn.
+source's own; `message` is the first turn.<!-- (A0346, cites-as-live) -->
 
 ### Starting one from the app
 
@@ -130,9 +130,9 @@ source's own; `message` is the first turn.
 | `{"thalamus": "session/start", "id", "request"}` | start a session for this; `request` is any JSON object of at most 8 KB, read only by the source |
 
 It is accepted only while the console page carries a user's tap (the browser's user
-activation), and only from an app listed with `"sessions": true`. The page never writes a spec:
+activation), and only from an app listed with `"sessions": true`.<!-- (A0343, cites-as-live) --> The page never writes a spec:
 it may be showing text it did not write, and a page that could choose a directory and
-instructions could run an agent anywhere. The console asks the source instead:
+instructions could run an agent anywhere.<!-- (A0339, cites-as-live) --> The console asks the source instead:
 
     POST sessions/plan   {"app", "request"}
 
@@ -145,7 +145,8 @@ key matched a session already running.
 
 ### Starting one from the source
 
-The source may start sessions itself, for work no tap began:
+The source may start sessions itself, for work no tap began. The console answers these calls
+only when they carry the token, and 401 otherwise.<!-- (A0344, cites-as-live) -->
 
 | Call to the console, with the token | Answer |
 |---|---|
@@ -191,12 +192,12 @@ sessions with `session/list`, watches them, and rebuilds from the `reset` list. 
 that a session ended from `session/state`; the source, from `GET /api/sessions/<handle>`: the
 console does not call the source when a session ends.
 
-An app may watch, message or open only a session that belongs to it.
+An app may watch, message or open only a session that belongs to it.<!-- (A0342, cites-as-live) -->
 
 ## The channel: tools the source declares
 
 A session is offered exactly the tools its spec lists, fixed when it starts: a source that
-changes a tool changes it for sessions started afterwards. When it calls one,
+changes a tool changes it for sessions started afterwards.<!-- (A0341, cites-as-live) --> When it calls one,
 the console relays the call to the source:
 
     POST sessions/<handle>/tools/<name>   {"app", "key", "args"}
@@ -205,7 +206,7 @@ the console relays the call to the source:
 knows what the call is about. `args` is the
 JSON object the session passed, at most 8 KB. The console checks only that the tool was in the
 spec and the size; the source checks `args` against its own schema and answers 400 when they do
-not fit. It answers
+not fit.<!-- (A0341, cites-as-live) --> It answers
 
     {"result": "…", "event"?: {…}}
 

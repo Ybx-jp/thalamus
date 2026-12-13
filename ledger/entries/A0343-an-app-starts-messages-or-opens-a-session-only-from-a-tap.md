@@ -1,0 +1,43 @@
+---
+id: A0343-an-app-starts-messages-or-opens-a-session-only-from-a-tap
+kind: claim
+stated: 2026-12-13T13:21:00-08:00
+author: cl-master
+grade: argued
+supersedes: A0327-an-app-asks-a-session-only-from-a-tap-read-on-arrival
+verbatim_change: the grant for a kind of item is replaced by the app list's sessions flag, which a start alone needs; session/ask is session/say, and session/open is covered; the activation read as the message arrives is unchanged
+verbatim_sha: b099bfb512558f00b7222d4dc7d93619ff803fc8ac3be9cffd4eec236b1cb5e0
+---
+
+## Assertion
+
+An app frame's session/start, session/say and session/open reach the console only when the console page carried a user activation as the message arrived, and a session/start only for an app the source lists with sessions true; a message an app's script sends on its own starts, messages and opens nothing.
+
+## Scope
+
+metric: whether a session/start, session/say or session/open from an app frame reaches the console's session routes
+cohort: every app frame app.html renders
+condition: activation is navigator.userActivation.isActive, which a click or key in a descendant frame sets on this page; the sessions listing is checked by the page, and the source plans or refuses every start again; session/list and session/watch need no tap
+
+## Grounds
+
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "userJustActed" =sha256:f712822a4668c834fc670be0a81b300a4442b943ee618e4c5488592b331c56e0
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "hostMessage" =sha256:649cfa7c740cafa47ac635fb230623f7343cf7d514257981430c467c2ae06568
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:db9f66f43024ef6954be376ba14cf2837d308b0571f6ac20e21a88f9d2cc5c27
+- js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionsAllowed" =sha256:44edc9569678909aac3e335abcd64312be3131cccc46fa635caf13a6bbc2228c
+
+## Warrant
+
+hostMessage reads userJustActed(navigator) as its first statement, before routing or awaiting, and passes the mark to sessionMessage for every session act; sessionMessage handles watch, unwatch and list without it, then answers 403 with no request when the mark is false, and for a start also when sessionsAllowed finds the app not listed with sessions === true; only past those does it post to app/sessions or app/sessions/<h>/say, or ask where before changing location. userJustActed is true only while navigator.userActivation.isActive.
+
+## Backing
+
+none
+
+<!-- APPEND BELOW THIS LINE ONLY -->
+
+## Verdicts
+
+## References
+- docs/console.md · standing · cites-as-live
+- docs/console-apps.md · standing · cites-as-live
