@@ -429,8 +429,11 @@ def refusals(rec: dict, since_ms: int = 0) -> list[dict]:
     return out
 
 
-def status(host: Host, handle: str, since: str = "", app: str | None = None) -> dict:
-    """The session now, and what happened after the cursor `since` (empty: from the start)."""
+def status(host: Host, handle: str, since: str = "", app: str | None = None, *, with_refusals: bool = True) -> dict:
+    """The session now, and what happened after the cursor `since` (empty: from the start).
+
+    `refusals` reads the month's guard logs (5.5 MB and 14 ms per call, measured 2026-12-13), so
+    the app page's 1.5 s poll, which never shows them, asks without (`with_refusals=False`)."""
     rec = get(handle, app)
     m = CURSOR.fullmatch(since or "0.0.0")
     if not m:
@@ -461,8 +464,10 @@ def status(host: Host, handle: str, since: str = "", app: str | None = None) -> 
                       "event": ev.get("event")})
     state = state_of(host, rec, st)
     waiting = host.waiting_text(st["window"]["index"]) if state == "waiting" and host.waiting_text else ""
-    out = {"state": state, "working": st["working"], "scope": rec["scope"], "refusals": refusals(rec, since_ms),
+    out = {"state": state, "working": st["working"], "scope": rec["scope"],
            "items": items, "cursor": f"{new_f}.{new_c}.{int(host.now() * 1000)}"}
+    if with_refusals:
+        out["refusals"] = refusals(rec, since_ms)
     if waiting:
         out["waiting_text"] = waiting
     return out

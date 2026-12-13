@@ -54,7 +54,7 @@ def handle(method: str, path: str, query: str, body: dict, host: Host) -> tuple[
             if name == "plan":
                 return 200, s.plan(host, _app(body.get("app")), body.get("request"))
             if name == "status":
-                return 200, s.status(host, g.group(1), one("since"), _app(one("app")))
+                return 200, s.status(host, g.group(1), one("since"), _app(one("app")), with_refusals=False)
             if name == "where":
                 return 200, s.where(host, g.group(1), _app(one("app")))
             if name == "say":
