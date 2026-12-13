@@ -161,10 +161,10 @@ if [ -n "$session_id" ]; then
   # operator's queue until promoted.
   # The app session this window was started for (console/app_sessions.py): on the
   # argv's `env` prefix, so it survives a recycle, and recorded here so the console
-  # can find the session again from the item. Anything not shaped like a binding id is
+  # can find the session again from its handle. Anything not shaped like a handle is
   # dropped rather than written into the ledger.
-  app_binding="${THALAMUS_APP_BINDING:-}"
-  case "$app_binding" in bs-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) app_binding="" ;; esac
+  app_session="${THALAMUS_APP_SESSION:-}"
+  case "$app_session" in s-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) app_session="" ;; esac
   jq -cn --arg sid "$session_id" --arg scope "$scope" --arg cwd "$cwd" \
     --arg agent "${CLAUDE_CODE_AGENT:-}" \
     --arg room "$(thalamus_resolve_room)" \
@@ -174,13 +174,13 @@ if [ -n "$session_id" ]; then
     --arg tmux_pane "$pane" \
     --arg repo_root "$repo_root" \
     --arg project "$project" \
-    --arg app_binding "$app_binding" \
+    --arg app_session "$app_session" \
     --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
     '{session_id: $sid, scope: $scope, agent: $agent, room: $room,
       forked_from: $forked_from, session_type: $session_type, cwd: $cwd,
       entrypoint: $entrypoint, tmux_pane: $tmux_pane, repo_root: $repo_root,
       project: $project, ts: $ts}
-     + (if $app_binding == "" then {} else {app_binding: $app_binding} end)' \
+     + (if $app_session == "" then {} else {app_session: $app_session} end)' \
     >> "$pin_dir/pins.jsonl"
 fi
 
@@ -313,13 +313,13 @@ if [ "$session_context" = "none" ]; then
   exit 0
 fi
 
-# A session started from an app's item is handed the item: the seed the console wrote
-# for its binding. On startup and on clear, not on resume: measured 2026-12-01 on Claude
+# A session the console started for an app is handed its context: the seed the console
+# wrote for its handle. On startup and on clear, not on resume: measured 2026-12-01 on Claude
 # Code 2.1.334 that additionalContext reaches the model on both, that after a /clear the
 # model holds the clear-time injection and not the startup one (so a cleared session needs
-# its item again), and that a resume fires the hook with source=resume.
-if { [ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]; } && [ -n "${app_binding:-}" ]; then
-  seed_file="${THALAMUS_APPS_DIR:-$HOME/.thalamus/apps}/seeds/${app_binding}.md"
+# its context again), and that a resume fires the hook with source=resume.
+if { [ "$source_kind" = "startup" ] || [ "$source_kind" = "clear" ]; } && [ -n "${app_session:-}" ]; then
+  seed_file="${THALAMUS_APPS_DIR:-$HOME/.thalamus/apps}/seeds/${app_session}.md"
   if [ -r "$seed_file" ]; then
     context="$(cat "$seed_file")
 

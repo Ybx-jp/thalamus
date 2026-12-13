@@ -53,7 +53,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 # Imported at module scope, unlike this module's other Thalamus imports: these two
 # names are re-exported below, and `panes` reaches nothing but the standard library.
-from thalamus_console import app_items, app_routes, app_sessions, panes
+from thalamus_console import app_routes, app_sessions, panes
 from thalamus_console.background import counts_words as background_counts
 from thalamus_console.background import outlived
 from thalamus_console.prompt_cache import CacheClocks
@@ -2827,20 +2827,21 @@ class Handler(BaseHTTPRequestHandler):
                          "host": self.headers.get("Host", "")})
 
     def _app_session(self, method: str, path: str, query: str, data: dict) -> None:
-        """App sessions and item taps (`app_routes.py`): the routes are pure, this builds the host."""
+        """App sessions, for the app host page and a session's tools (`app_routes.py`): the routes are
+        pure, this builds the host."""
         status, obj = app_routes.handle(method, path, query, data,
                                           app_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
-    def _items(self, method: str, path: str, query: str, data: dict) -> None:
-        """The app source's calls for an item's sessions (`app_items.source_handle`), with its token."""
+    def _source_calls(self, method: str, path: str, query: str, data: dict) -> None:
+        """The app source's calls, with its token (`app_routes.source_handle`)."""
         token = ""
         if self.cfg.app_source_token_file:
             try:
                 token = Path(self.cfg.app_source_token_file).expanduser().read_text().strip()
             except OSError:
                 token = ""
-        status, obj = app_items.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
+        status, obj = app_routes.source_handle(method, path, query, data, self.headers.get("Authorization", ""),
                                                 token, app_host(self.cfg, own_url(self.server.server_address)))
         self._send(status, obj)
 
@@ -2852,6 +2853,10 @@ class Handler(BaseHTTPRequestHandler):
         if not app_source.proxied(method, rest):
             return self._send(404, {"error": "the console forwards only an app's list, files and API"},
                               headers=list(app_source.FORCED_HEADERS))
+        if rest == "apps" and self.cfg.app_source:
+            wrong = app_source.version_error(self.cfg.app_source, self.cfg.app_source_token_file)
+            if wrong:
+                return self._send(502, {"error": wrong}, headers=list(app_source.FORCED_HEADERS))
         reply = app_source.forward(self.cfg.app_source, self.cfg.app_source_token_file, method, rest, query, body)
         self._send(reply.status, reply.body, reply.headers.get("Content-Type", "application/json"),
                    cache=reply.headers.get("Cache-Control"),
@@ -3339,8 +3344,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._source(path, query)
         if app_routes.handles(path):
             return self._app_session("GET", path, query, {})
-        if app_items.source_handles(path):
-            return self._items("GET", path, query, {})
+        if app_routes.source_handles(path):
+            return self._source_calls("GET", path, query, {})
         if path == "/api/frames":
             # Absolute paths stay server-side; the client addresses a frame by name.
             return self._send(200, {"frames": [{"name": f["name"], "panel": f["panel"]}
@@ -3387,16 +3392,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/api/source/"):
             # Past the Origin gate above, like every write here: a write to an app's API
-            # is one the operator's own page asked for, and nothing else's. A tap on an
-            # item card is not forwarded (`app_source.proxied`); it goes only through
-            # /api/app/items/.../do, which records it first.
+            # is one the operator's own page asked for, and nothing else's.
             return self._source(path, "", json.dumps(data).encode())
 
         if app_routes.handles(path):
             return self._app_session("POST", path, "", data)
 
-        if app_items.source_handles(path):
-            return self._items("POST", path, self.path.partition("?")[2], data)
+        if app_routes.source_handles(path):
+            return self._source_calls("POST", path, self.path.partition("?")[2], data)
 
         if path == "/api/roster":
             ok, output = roster_sync(self.cfg)

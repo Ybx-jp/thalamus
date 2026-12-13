@@ -5,14 +5,14 @@ drawing data that belongs to the source. The console knows nothing about that da
 schema. It is configured with one source URL and a bearer token, and forwards an app's
 list, its files and its own API (`proxied`)
 
-    GET  /api/source/<rest>  ->  GET  <source>/v1/console/<rest>
-    POST /api/source/<rest>  ->  POST <source>/v1/console/<rest>
+    GET  /api/source/<rest>  ->  GET  <source>/v2/console/<rest>
+    POST /api/source/<rest>  ->  POST <source>/v2/console/<rest>
 
 with the token attached server-side, so the token never reaches the browser and the
 page stays same-origin. A POST is forwarded only after the console's own Origin gate
 has passed it (`Handler.do_POST`), which is the same gate every other write here goes
-through. The console's own calls for an item's sessions go through `forward` too
-(`server.app_host`). The wire shapes are documented in docs/console-app-source.md.
+through. The console's own calls (a session's plan, a session's tool calls) go through
+`forward` too (`server.app_host`). The contract is docs/console-apps.md.
 
 Stdlib only, like the bridge: urllib, not requests.
 """
@@ -30,7 +30,7 @@ from pathlib import Path
 # never a scheme, never a percent-escape that could decode into either.
 _REST = re.compile(r"^[A-Za-z0-9._:/-]+$")
 # The query string, by the same rule plus `=` and `&`.
-_QUERY = re.compile(r"^[A-Za-z0-9._:=&-]*$")
+_QUERY = re.compile(r"^[A-Za-z0-9._:=&,%+-]*$")
 # What the browser may reach through /api/source/: the app list, an app's files, and its own API.
 _APP_FILES = re.compile(r"^apps/[A-Za-z0-9._-]+/files/.+$")
 _APP_API = re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")
@@ -39,7 +39,7 @@ _APP_API = re.compile(r"^apps/[A-Za-z0-9._-]+/api/.+$")
 def proxied(method: str, rest: str) -> bool:
     """Whether the browser's `method /api/source/<rest>` is forwarded: `apps` and an app's files
     (GET), and an app's own API (GET or POST). Everything else of the source's is the source's
-    own business, and an item tap goes through the console's /do, which records it first."""
+    own business."""
     if method == "GET" and (rest == "apps" or _APP_FILES.match(rest)):
         return True
     return method in ("GET", "POST") and bool(_APP_API.match(rest))
@@ -77,8 +77,8 @@ def relay_headers(source_headers: dict[str, str]) -> list[tuple[str, str]]:
     return lines
 
 TIMEOUT_S = 15.0
-# A JSON reply is small; an app's engine bytes are not (a Stockfish WebAssembly build
-# with its network runs to tens of megabytes).
+# A JSON reply is small; an app's own files need not be (a WebAssembly module with its
+# weights runs to tens of megabytes).
 MAX_BODY = 64_000_000
 
 
@@ -110,7 +110,7 @@ def forward(source: str, token_file: Path | None, method: str, rest: str, query:
     if (not _REST.match(rest) or ".." in rest or "//" in rest or rest.startswith("/") or "." in rest.split("/")
             or not _QUERY.match(query)):
         return _error(400, "bad path")
-    url = f"{source.rstrip('/')}/v1/console/{rest}" + (f"?{query}" if query else "")
+    url = f"{source.rstrip('/')}/v2/console/{rest}" + (f"?{query}" if query else "")
     headers = {"Accept": "application/json"}
     if body is not None:
         headers["Content-Type"] = "application/json"
@@ -164,3 +164,22 @@ def _relay(status: int, stream, headers) -> Reply:
     if declared is not None and declared.isdigit() and int(declared) != len(data):
         return _error(502, f"app source reply truncated: {len(data)} of {declared} bytes")
     return Reply(status, data, {k: v for k in PASSED_HEADERS if (v := headers.get(k))})
+
+
+CONTRACT_MAJOR = 2
+
+
+def version_error(source: str, token_file: Path | None) -> str:
+    """Why the source cannot be used, in one sentence, or "" when it speaks contract 2.x."""
+    import json
+
+    reply = forward(source, token_file, "GET", "version")
+    if reply.status != 200:
+        return f"the app source did not answer its version ({reply.status})"
+    try:
+        contract = str(json.loads(reply.body).get("contract", ""))
+    except (ValueError, AttributeError):
+        contract = ""
+    if contract.split(".")[0] != str(CONTRACT_MAJOR):
+        return f"the app source speaks contract {contract or 'unknown'}; this console speaks {CONTRACT_MAJOR}.x"
+    return ""

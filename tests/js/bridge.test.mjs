@@ -17,10 +17,10 @@ const apppage = read("apppage.js");
 const appjs = read("app.js");
 
 const BRIDGE = ["routeAppMessage", "callRequest", "callGate", "newCallState", "httpsUrl",
-  "sessionItem", "sessionContext", "tapRequest"];
+  "startRequest", "sessionsAllowed"];
 const PAGE = ["parseAppHash", "appHash"];
 const F = evaluate([extractRegion("const APP_ID", "\n\nconst apps", bridge),
-  extractRegion("const SESSION_KIND", "\n\n/**", bridge),
+  extractRegion("const HANDLE", "\n\n/**", bridge),
   ...BRIDGE.map((n) => extractFunction(n, bridge)), ...PAGE.map((n) => extractFunction(n, apppage)),
   extractRegion("const NAV_APPS_MAX", "\n\n// Asked once", appjs)].join("\n"),
   [...BRIDGE, ...PAGE, "navApps", "CALL_BURST", "CALL_REFILL_MS", "CALL_INFLIGHT", "CALL_BODY_BYTES"]);
@@ -52,7 +52,7 @@ suite("bridge — app/call: a frame's request to its own app's API");
   check("a path of whole segments passes", call({ path: "items/kind-a/0a1b_2c" }).act === "call"
     && call({ path: "commits/abc123.diff" }).act === "call");
   check("a query outside the forwarder's characters is refused",
-    ["a b", "a/b", "a%20b", "x".repeat(513), 3].every((q) => refused(call({ query: q }))));
+    ["a b", "a/b", "a#b", "a?b", "x".repeat(513), 3].every((q) => refused(call({ query: q }))));
   check("a GET carries no body", refused(call({ body: {} })));
   check("a POST body is a JSON object", [[1], "row", 7, null].every((b) => refused(call({ method: "POST", body: b }))));
   check("a POST body over 64 KB is refused", refused(call({ method: "POST", body: { pad: "x".repeat(F.CALL_BODY_BYTES) } })));
@@ -82,7 +82,7 @@ suite("bridge — the page's own messages (app.html)");
   check("a view that could carry a path out is dropped",
     ["../x", "a//b", "/a", "a?b", "", 3].every((v) => route(pageWin, { thalamus: "app/navigate", view: v }) === null));
   check("the page may close", route(pageWin, { thalamus: "app/close" }).act === "close");
-  check("the page may talk about a session", route(pageWin, { thalamus: "session/watch", item: { kind: "note", id: "n1" } })
+  check("the page may watch a session", route(pageWin, { thalamus: "session/watch", handle: "s-0123456789ab" })
     .act === "session-watch");
   check("a message the host has no route for is dropped",
     ["app/ready", "app/write", "app/open", "app/run", "app/resize", "app/data", "app/nope"]
@@ -118,44 +118,43 @@ suite("app.js — the header's app links");
   check("no list is no links", F.navApps(null).length === 0 && F.navApps({}).length === 0);
 }
 
-suite("bridge — taps, sessions and scopes: from a tap, under the grant");
+suite("bridge — sessions: from a tap, for the app's own");
 {
-  const item = { kind: "kind-a", id: "i_1" };
-  const tap = (win, extra) => route(win, Object.assign({ thalamus: "app/tap", id: "t1", item, action: "approve" }, extra));
-  const t = tap(pageWin, { scope: "main", text: "yes" });
-  check("a tap routes with its item and the body the console's /do takes", t.act === "tap" && t.item.kind === "kind-a"
-    && JSON.stringify(t.body) === JSON.stringify({ action: "approve", scope: "main", text: "yes" }));
-  check("a tap's app is the registered window's", tap(pageWin, { app: "other" }).entry.app === "notes");
-  check("none goes without an id to answer by", tap(pageWin, { id: undefined }) === null
-    && route(pageWin, { thalamus: "app/scopes" }) === null && route(pageWin, { thalamus: "session/start", item }) === null);
+  const H = "s-0123456789ab";
   const refused = (r) => r !== null && r.act === "refused";
-  check("a tap out of shape is answered, never routed", [
-    { action: "Approve" }, { action: "a/b" }, { action: "x".repeat(32) }, { item: { kind: "../k", id: "1" } },
-    { item: { kind: "k", id: "a/b" } }, { scope: "../main" }, { scope: 3 }, { text: "x".repeat(2001) }, { text: 4 },
-  ].every((e) => refused(tap(pageWin, e))));
-  check("an action may carry a reply's index", tap(pageWin, { action: "pick:12" }).act === "tap");
-  const start = route(pageWin, { thalamus: "session/start", id: "s1", item, scope: "qe", open: true });
-  check("a start routes with its scope and whether to open it", start.act === "session-start" && start.scope === "qe" && start.open);
-  check("a start without a scope takes the item's owner", route(pageWin, { thalamus: "session/start", id: "s1", item }).scope === null);
-  check("a start with a scope or item out of shape is answered",
-    refused(route(pageWin, { thalamus: "session/start", id: "s1", item, scope: "Q E" }))
-    && refused(route(pageWin, { thalamus: "session/start", id: "s1", item: { kind: "k" } })));
-  const open = (b) => route(pageWin, { thalamus: "session/open", id: "o1", item, binding: b });
-  check("an open takes a binding of the console's shape only", open("bs-0123456789ab").act === "session-open"
-    && ["bs-0123", "bs-0123456789AB", "../bs-0123456789ab", 5].every((b) => refused(open(b))));
-  check("scopes routes with its id", route(pageWin, { thalamus: "app/scopes", id: 2 }).act === "scopes");
+  const start = (extra) => route(pageWin, Object.assign({ thalamus: "session/start", id: "s1", request: { note: 7 } }, extra));
+  check("a start carries the app's request, read only by the source", start().act === "session-start"
+    && JSON.stringify(start().request) === '{"note":7}');
+  check("a start's app is the registered window's", start({ app: "other" }).entry.app === "notes");
+  check("a request that is not an object of at most 8 KB is answered, never routed",
+    [null, 3, "x", [1], { x: "y".repeat(8200) }].every((r) => refused(start({ request: r }))));
+  check("none goes without an id to answer by", start({ id: undefined }) === null
+    && route(pageWin, { thalamus: "app/scopes" }) === null && route(pageWin, { thalamus: "session/list" }) === null);
+  const say = (extra) => route(pageWin, Object.assign({ thalamus: "session/say", id: "y1", handle: H, text: "shorter" }, extra));
+  check("a message names a handle and its text", say().act === "session-say" && say().text === "shorter");
+  check("a message out of shape is answered", [{ handle: "bs-0123456789ab" }, { handle: "s-0123" }, { text: "" },
+    { text: "x".repeat(2001) }, { text: 4 }].every((e) => refused(say(e))));
+  const open = (h) => route(pageWin, { thalamus: "session/open", id: "o1", handle: h });
+  check("an open takes a handle of the console's shape only", open(H).act === "session-open"
+    && ["s-0123", "s-0123456789AB", "../" + H, 5].every((h) => refused(open(h))));
+  check("a watch without a handle is dropped", route(pageWin, { thalamus: "session/watch", handle: "x" }) === null);
+  check("list and scopes route with their ids", route(pageWin, { thalamus: "session/list", id: 1 }).act === "session-list"
+    && route(pageWin, { thalamus: "app/scopes", id: 2 }).act === "scopes");
+  check("only an app the source lists with sessions: true may start one",
+    F.sessionsAllowed([{ id: "notes", sessions: true }], "notes") && !F.sessionsAllowed([{ id: "notes" }], "notes")
+    && !F.sessionsAllowed([{ id: "notes", sessions: "yes" }], "notes") && !F.sessionsAllowed(null, "notes"));
   const body = (name) => extractFunction(name, bridge);
   const host = body("hostMessage");
   check("the listener reads the tap's mark before anything is awaited",
     host.indexOf("userJustActed(navigator)") >= 0
     && !/\bawait\b/.test(host.slice(0, host.indexOf("userJustActed(navigator)")))
     && host.indexOf("userJustActed(navigator)") < host.indexOf("routeAppMessage"));
-  const im = body("itemMessage");
-  check("nothing is sent without the mark or the grant",
-    im.indexOf("if (!acted)") >= 0 && im.indexOf("if (!acted)") < im.indexOf("hostPost")
-    && im.indexOf("sessionGranted") < im.indexOf("hostPost"));
-  check("a tap goes through the console's /do, which records it", /hostPost\("app\/items\/" \+ at \+ "\/do"/.test(im));
-  check("a session starts as the app's own", /via: "app:" \+ r\.entry\.app/.test(im));
+  const sm = body("sessionMessage");
+  check("nothing that acts goes without the mark", sm.indexOf("if (!acted)") >= 0
+    && sm.indexOf("if (!acted)") < sm.indexOf('hostPost("app/sessions"'));
+  check("a start goes only under sessions: true", sm.indexOf("sessionsAllowed") < sm.indexOf('hostPost("app/sessions"'));
+  check("every session call names the frame's app", /\{ app, request: r\.request \}/.test(sm)
+    && /\{ app, text: r\.text \}/.test(sm) && /appQuery\(app\)/.test(sm));
 }
 
 suite("app.html — the page policy");
