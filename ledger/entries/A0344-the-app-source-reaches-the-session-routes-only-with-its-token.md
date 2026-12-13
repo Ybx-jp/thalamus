@@ -36,6 +36,15 @@ none
 
 ## Verdicts
 
+- 2026-12-13T13:52:41-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:6383fbd545063d93c488c45bf345fe8fb9bc01566896a98509da25eb5d2a370f
+  artifact: sha256:78de9adf82b563566bef809b5235eb385478fe105307961e95e8968b6246b1cb
+  note: propagated from a moved ground
+
+- 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:78de9adf82b563566bef809b5235eb385478fe105307961e95e8968b6246b1cb
+  note: source_handle passes a key_prefix to the listing; the 401 for a missing or wrong token is still its first step. The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live
 - docs/console-apps.md · standing · cites-as-live

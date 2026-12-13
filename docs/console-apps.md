@@ -176,7 +176,7 @@ From the app:
 |---|---|
 | `{"thalamus": "session/watch", "handle"}` | keep me told about this session: the console at once sends `session/state` and a `session/items` with `"reset": true` holding every item so far, events included, then each change. No answer |
 | `{"thalamus": "session/unwatch", "handle"}` | stop; no answer |
-| `{"thalamus": "session/say", "id", "handle", "text"}` | type this into it (at most 2,000 characters); needs a tap. A session still starting takes it once it is live, within a minute |
+| `{"thalamus": "session/say", "id", "handle", "text"}` | type this into it (at most 2,000 characters); needs a tap. A session still starting takes it once it is live, within a minute<!-- (A0349, cites-as-live) --> |
 | `{"thalamus": "session/open", "id", "handle"}` | go to the console on this session; needs a tap |
 
 | Message (console → app) | Meaning |
@@ -198,7 +198,7 @@ An app may watch, message or open only a session that belongs to it.<!-- (A0342,
 ## The channel: tools the source declares
 
 A session is offered exactly the tools its spec lists, fixed when it starts: a source that
-changes a tool changes it for sessions started afterwards.<!-- (A0341, cites-as-live) --> When it calls one,
+changes a tool changes it for sessions started afterwards.<!-- (A0348, cites-as-live) --> When it calls one,
 the console relays the call to the source:
 
     POST sessions/<handle>/tools/<name>   {"app", "key", "args"}
@@ -207,7 +207,7 @@ the console relays the call to the source:
 knows what the call is about. `args` is the
 JSON object the session passed, at most 4 MB. The console checks only that the tool was in the
 spec and the size; the source checks `args` against its own schema and answers 400 when they do
-not fit.<!-- (A0341, cites-as-live) --> It answers
+not fit.<!-- (A0348, cites-as-live) --> It answers
 
     {"result": "…", "event"?: {…}}
 

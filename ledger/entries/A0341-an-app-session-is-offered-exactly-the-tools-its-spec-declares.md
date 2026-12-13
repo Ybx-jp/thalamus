@@ -39,6 +39,13 @@ none
 
 ## Verdicts
 
+- 2026-12-13T13:52:41-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "call_tool" =sha256:5e8d69c51276baeef8070d5b50b6dc1160558fcb25599ad05d19a83816154d01
+  artifact: sha256:8dd84ba68555626ac03da811a2fbc7447581f1ba3684aed63cbc31370c0c6b73
+  note: propagated from a moved ground
+
+- 2026-12-13T14:00:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0348-an-app-session-is-offered-exactly-its-declared-tools-with-args-up-to-4-mb · supersedes
+  note: MAX_ARGS is 4 MB where it was 8 KB, which the assertion states; the declared tools, the refusal of any other name and the unread relay are unchanged.
+
 ## References
-- docs/console.md · standing · cites-as-live
-- docs/console-apps.md · standing · cites-as-live

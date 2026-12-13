@@ -38,6 +38,24 @@ none
 
 ## Verdicts
 
+- 2026-12-13T13:52:41-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:db9f66f43024ef6954be376ba14cf2837d308b0571f6ac20e21a88f9d2cc5c27
+  artifact: sha256:5135e9d01635eb388299f593776641c38c065f270ad73b237e00ce4942236db7
+  note: propagated from a moved ground
+
+- 2026-12-13T13:52:41-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "listing" =sha256:df5cf579454095ac291bc7b3c0f0a1c001a90a8f68ee4430839f3faf3a38040c
+  artifact: sha256:98ad6a6022d40d5265320ced552f5d5a46fc61d2e8616958c3d1d67dbabea374
+  note: propagated from a moved ground
+
+- 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:5135e9d01635eb388299f593776641c38c065f270ad73b237e00ce4942236db7
+  note: A start now goes to the session's window when asked to open, and a say to a session still starting is retried while it starts; every request still names r.entry.app, the frame's registered app. The assertion is unaffected.
+
+- 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "listing" =sha256:98ad6a6022d40d5265320ced552f5d5a46fc61d2e8616958c3d1d67dbabea374
+  note: listing gains a key_prefix filter for the source's listing; it still keeps only records whose app is the one named. The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live
 - docs/console-apps.md · standing · cites-as-live

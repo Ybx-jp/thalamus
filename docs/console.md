@@ -907,7 +907,7 @@ The tools the spec declares are the only `app_*` tools the session has: its MCP 
 the console for them at start and registers each with the source's schema. A call goes to
 the console, which relays it to the source with the session's app and key and returns the
 source's line; an event the source answers is appended to the session's items, which is how
-the app sees it. The console reads neither the arguments nor the event.<!-- (A0341, cites-as-live) -->
+the app sees it. The console reads neither the arguments nor the event.<!-- (A0348, cites-as-live) -->
 
 The routes are all under `/api/app/`, and writes pass the Origin gate like every write here.
 The page's name the frame's app and answer only for that app's

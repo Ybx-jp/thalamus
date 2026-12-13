@@ -38,6 +38,15 @@ none
 
 ## Verdicts
 
+- 2026-12-13T13:52:41-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:db9f66f43024ef6954be376ba14cf2837d308b0571f6ac20e21a88f9d2cc5c27
+  artifact: sha256:5135e9d01635eb388299f593776641c38c065f270ad73b237e00ce4942236db7
+  note: propagated from a moved ground
+
+- 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:5135e9d01635eb388299f593776641c38c065f270ad73b237e00ce4942236db7
+  note: The tap check still comes before any request for start, say and open. A start with open true now goes to the session's window once it has an id, without a second tap, as part of the start that tap allowed; a say to a starting session is retried within the same tapped message (A0349). The assertion is unaffected.
+
 ## References
 - docs/console.md · standing · cites-as-live
 - docs/console-apps.md · standing · cites-as-live
