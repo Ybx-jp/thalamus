@@ -487,6 +487,6 @@ CASES = (
          summary="text typed into a session loses its control bytes, is bounded, and is refused (typing nothing) "
                  "while the session is not running or after it is stopped"),
     Case(name="app-sessions-message-is-a-turn-never-an-option", tier=Tier.FAST, substrate=_SUB, classes=_CLS,
-         run=message_is_not_an_option,
+         run=message_is_not_an_option, issue=572, fixed=True,
          summary="a spec's message that begins with a dash is not parsed by the agent as one of its flags"),
 )

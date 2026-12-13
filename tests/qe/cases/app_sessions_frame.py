@@ -199,13 +199,13 @@ def tools_as_declared() -> Finding | None:
                 return Finding(FailureClass.BOUNDARY_LEAK, f"a call on the handle {handle!r} got {got.status}", witness=short(got.body),
                                site=SITE_TOOL)
         for label, body in (("args a list", {"args": [1]}), ("args a string", {"args": "x"}), ("args null", {"args": None}),
-                            ("args past 8 KB", {"args": {"text": "x" * 8200}})):
+                            ("args past 4 MB", {"args": {"text": "x" * 4_300_000}})):
             got = call("note", body)
             if got.status != 400 or r.source.requests:
                 return Finding(FailureClass.FAILED_OPEN, f"{label} answered {got.status}" + (" and reached the source" if r.source.requests else ""),
                                witness=short(got.body), site=SITE_TOOL)
-        if call("note", {"args": {"text": "y" * 8100}}).status != 200:
-            return broken(SITE_TOOL, "args just under 8 KB were refused", "")
+        if call("note", {"args": {"text": "y" * 4_000_000}}).status != 200:
+            return broken(SITE_TOOL, "args just under 4 MB were refused", "")
         # what comes back is bounded and a malformed answer is a failure, not a success
         answers = [
             ("a result past 2000", (200, {"result": "r" * 5000}), 200, lambda b: len(b["result"]) == 2000),
