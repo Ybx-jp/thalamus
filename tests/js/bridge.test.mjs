@@ -126,6 +126,8 @@ suite("bridge — sessions: from a tap, for the app's own");
   check("a start carries the app's request, read only by the source", start().act === "session-start"
     && JSON.stringify(start().request) === '{"note":7}');
   check("a start's app is the registered window's", start({ app: "other" }).entry.app === "notes");
+  check("a start may ask to open the session once it has one", start({ open: true }).open === true
+    && start().open === false && start({ open: "yes" }).open === false);
   check("a request that is not an object of at most 8 KB is answered, never routed",
     [null, 3, "x", [1], { x: "y".repeat(8200) }].every((r) => refused(start({ request: r }))));
   check("none goes without an id to answer by", start({ id: undefined }) === null
@@ -153,6 +155,8 @@ suite("bridge — sessions: from a tap, for the app's own");
   check("nothing that acts goes without the mark", sm.indexOf("if (!acted)") >= 0
     && sm.indexOf("if (!acted)") < sm.indexOf('hostPost("app/sessions"'));
   check("a start goes only under sessions: true", sm.indexOf("sessionsAllowed") < sm.indexOf('hostPost("app/sessions"'));
+  check("a message to a session still starting waits for it, a minute at most",
+    /e\.status !== 409 \|\| Date\.now\(\) >= until/.test(sm) && /st\.state !== "starting"/.test(sm));
   check("every session call names the frame's app", /\{ app, request: r\.request \}/.test(sm)
     && /\{ app, text: r\.text \}/.test(sm) && /appQuery\(app\)/.test(sm));
 }

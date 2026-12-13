@@ -727,7 +727,7 @@
      "args": {
       "type": "object",
       "x-app-owned": true,
-      "description": "What the session passed, at most 8 KB; the source checks it against its own schema."
+      "description": "What the session passed, at most 4 MB; the source checks it against its own schema."
      }
     },
     "examples": [

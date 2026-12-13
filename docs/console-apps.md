@@ -127,7 +127,7 @@ source's own; `message` is the first turn.<!-- (A0346, cites-as-live) -->
 
 | Message (app → console) | Meaning |
 |---|---|
-| `{"thalamus": "session/start", "id", "request"}` | start a session for this; `request` is any JSON object of at most 8 KB, read only by the source |
+| `{"thalamus": "session/start", "id", "request", "open"?}` | start a session for this; `request` is any JSON object of at most 8 KB, read only by the source. With `"open": true`, the console then goes to the session's window once it has one (within 20 seconds) |
 
 It is accepted only while the console page carries a user's tap (the browser's user
 activation), and only from an app listed with `"sessions": true`.<!-- (A0343, cites-as-live) --> The page never writes a spec:
@@ -152,7 +152,7 @@ only when they carry the token, and 401 otherwise.<!-- (A0344, cites-as-live) --
 |---|---|
 | `GET /api/host` | `{"scopes": [...], "dirs": [...]}`: the scopes and directories a spec may name |
 | `POST /api/sessions {"app", "spec"}` | `{"handle", "state", "reused"}`; the session belongs to `app`, and `key` works as above |
-| `GET /api/sessions?app=&key=` | `{"sessions": [{"handle", "key", "state"}]}`, newest first |
+| `GET /api/sessions?app=&key=` or `?app=&key_prefix=` | `{"sessions": [{"handle", "key", "state"}]}`, newest first; with `key_prefix`, every session whose key starts with it |
 | `GET /api/sessions/<handle>?since=<cursor>` | the session now (below) |
 | `POST /api/sessions/<handle>/say {"text"}` | typed into the session; refused 409 while it waits on a prompt |
 | `POST /api/sessions/<handle>/stop` | closes it; it has ended |
@@ -164,7 +164,8 @@ only when they carry the token, and 401 otherwise.<!-- (A0344, cites-as-live) --
 - `state` is `starting`, `live`, `waiting` (it is held on a prompt; `waiting_text` says what),
   or `ended`. `working` is true while it is taking a turn.
 - `refusals` are the guard blocks it hit since `since`.
-- `items` are what happened since `cursor`, in order: `{"id", "t", "role": "user", "text"}`,
+- `items` are what happened since `cursor`, in order (the spec's `message` is the first `user`
+  item): `{"id", "t", "role": "user", "text"}`,
   `{"id", "t", "role": "assistant", "md"}`, and `{"id", "t", "role": "event", "tool", "event"}`
   for an event a tool call answered (below). Pass the returned `cursor` next time; `cursor` is
   opaque.
@@ -175,7 +176,7 @@ From the app:
 |---|---|
 | `{"thalamus": "session/watch", "handle"}` | keep me told about this session: the console at once sends `session/state` and a `session/items` with `"reset": true` holding every item so far, events included, then each change. No answer |
 | `{"thalamus": "session/unwatch", "handle"}` | stop; no answer |
-| `{"thalamus": "session/say", "id", "handle", "text"}` | type this into it (at most 2,000 characters); needs a tap |
+| `{"thalamus": "session/say", "id", "handle", "text"}` | type this into it (at most 2,000 characters); needs a tap. A session still starting takes it once it is live, within a minute |
 | `{"thalamus": "session/open", "id", "handle"}` | go to the console on this session; needs a tap |
 
 | Message (console → app) | Meaning |
@@ -204,7 +205,7 @@ the console relays the call to the source:
 
 `app` and `key` are the session's (`key` is `null` when the spec had none), so the source
 knows what the call is about. `args` is the
-JSON object the session passed, at most 8 KB. The console checks only that the tool was in the
+JSON object the session passed, at most 4 MB. The console checks only that the tool was in the
 spec and the size; the source checks `args` against its own schema and answers 400 when they do
 not fit.<!-- (A0341, cites-as-live) --> It answers
 

@@ -47,7 +47,7 @@ MAX_TOOLS = 12
 MAX_DESCRIPTION = 500
 MAX_SCHEMA = 4096
 MAX_REQUEST = 8192
-MAX_ARGS = 8192
+MAX_ARGS = 4 * 1024 * 1024
 MAX_RESULT = 2000
 MAX_EVENT = 4096
 MAX_SAY = 2000
@@ -388,10 +388,13 @@ def plan(host: Host, app: str, request: Any) -> dict:
     return start(host, app, body["spec"])
 
 
-def listing(host: Host, app: str, key: str | None = None, live_only: bool = False) -> dict:
+def listing(host: Host, app: str, key: str | None = None, live_only: bool = False,
+            key_prefix: str | None = None) -> dict:
     out = []
     for rec in all_sessions():
-        if rec.get("app") != app or (key is not None and rec.get("key") != key):
+        k = rec.get("key")
+        if (rec.get("app") != app or (key is not None and k != key)
+                or (key_prefix is not None and not (isinstance(k, str) and k.startswith(key_prefix)))):
             continue
         state = state_of(host, rec)
         if live_only and state == "ended":
@@ -531,7 +534,7 @@ def call_tool(host: Host, handle: str, name: str, args: Any) -> str:
     if name not in {t["name"] for t in rec.get("tools") or []}:
         raise Refused(404, f"{name} is not one of this session's tools")
     if not isinstance(args, dict) or len(json.dumps(args)) > MAX_ARGS:
-        raise Refused(400, "the arguments are not an object of at most 8 KB")
+        raise Refused(400, "the arguments are not an object of at most 4 MB")
     status, out = host.source("POST", f"sessions/{handle}/tools/{name}",
                               body={"app": rec["app"], "key": rec.get("key"), "args": args}, timeout=60)
     if status != 200 or not isinstance(out, dict):
