@@ -1,9 +1,9 @@
 """An app's page cannot drive the console, framed or navigated to.
 
-An app is *"a page a person or a program built, in a sandboxed frame; reads only what its grant
-allows"*. A page a **program** built is code nobody on this machine reviewed, and the console is
+An app is a page a person or a program built, shown in a sandboxed frame. A page a **program**
+built is code nobody on this machine reviewed, and the console is
 the thing that can type into every agent session on it (`/api/send` is `tmux send-keys`).
-The documented defence (`docs/console-app-source.md`) is that the source serves app files
+The documented defence (`docs/console-apps.md`) is that the source serves app files
 with `Content-Security-Policy: sandbox allow-scripts ...`, `app.html` frames them with
 `sandbox="allow-scripts"` and no `allow-same-origin`, and so any request the page sends
 carries `Origin: null` and the console's Origin gate refuses it.
@@ -82,10 +82,10 @@ def run_navigated() -> Finding | None:
     def responder(req):
         # A source answering HTML on a path that is not an app file: the console's
         # guarantee has to hold there too, since nothing stops a source doing it.
-        if req.path.split("?", 1)[0] == "/v1/console/apps/qe-app/api/report":
+        if req.path.split("?", 1)[0] == "/v2/console/apps/qe-app/api/report":
             return 200, {"Content-Type": "text/html; charset=utf-8", **state["headers"]}, \
                 _HTML.encode()
-        if req.path.split("?", 1)[0] == "/v1/console/apps/qe-app/api/a.js":
+        if req.path.split("?", 1)[0] == "/v2/console/apps/qe-app/api/a.js":
             return 200, {"Content-Type": "application/javascript", **state["headers"]}, \
                 state["js"].encode()
         return source_responder(app_html=_HTML, app_js=state["js"],

@@ -22,7 +22,10 @@ ids of four more. Then, in Chromium:
 2. `app.html#<app>` for an app with a hostile title: the same observer and scan over `#main`,
    and the document title carries the payload as a string;
 3. `app.html#<hostile id>` for each hostile id: no frame, no element from the id, the notice
-   is the page's own.
+   is the page's own;
+4. a source whose `GET version` answers each hostile shape as its contract: the console refuses it
+   and the page says why in a notice that carries the string (`the app source speaks contract
+   <string>`), which must be text too.
 
 **Driven red** by mutating a copy of `app.js` so `showNavApps` sets `innerHTML` for a title:
 the observer reports the inserted `<img>` / attribute, naming the payload.
@@ -126,9 +129,31 @@ def run() -> Finding | None:
                                        f"id={payload(i)!r} main={page.inner_text('#main')[:200]!r}", SITE)
                     if (f := _judge(page, "app page with a hostile id", "#main")):
                         return f
-            if not any(rq.path == "/v1/console/apps" for rq in src.requests):
+            if not any(rq.path == "/v2/console/apps" for rq in src.requests):
                 return collapsed("the source received no app-list request, so the console was not "
                                  "reading it", "src.requests lacks GET apps")
+    return _version_strings()
+
+
+def _version_strings() -> Finding | None:
+    """The contract string a refused source sent is printed in the console's own notice."""
+    resp = source_responder(apps=[app_entry("qe-t0", title="t")], app_html="<!doctype html><p>benign</p>",
+                            app_headers={"Content-Security-Policy": SANDBOX_CSP})
+    with app_source(responder=resp) as src:
+        with console_rig(extra_args=("--app-source", src.url, "--app-source-token-file", str(src.token_file))) as rig:
+            with browser(rig.base, init_script=XSS_WATCH) as (page, _w):
+                for n in range(7):
+                    src.version = payload(n)
+                    page.goto(rig.base + "/app.html#qe-t0")
+                    deadline = time.monotonic() + 8
+                    while time.monotonic() < deadline and "speaks contract" not in page.inner_text("#main"):
+                        time.sleep(0.2)
+                    text = page.inner_text("#main")
+                    if page.locator("#main iframe").count() or "speaks contract" not in text:
+                        return collapsed("the page did not print the refused source's contract, so 'nothing ran' says "
+                                         "nothing about it", f"payload {n}: main={text[:200]!r}", SITE)
+                    if (f := _judge(page, f"notice for a source whose contract is hostile string {n}", "#main")):
+                        return f
     return None
 
 

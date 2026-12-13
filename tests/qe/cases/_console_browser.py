@@ -158,7 +158,7 @@ def add_windows(rig, names: tuple[str, ...]) -> None:
 # the page and script an app serves, and the headers they come with.
 # ---------------------------------------------------------------------------
 
-PREFIX = "/v1/console/"
+PREFIX = "/v2/console/"
 APP = "qe-app"
 
 
@@ -182,13 +182,12 @@ SANDBOX_CSP = ("sandbox allow-scripts; default-src 'none'; script-src 'self' "
                "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'")
 
 
-def app_entry(app: str = APP, *, title: str = "qe", sessions: list[str] | None = None,
-              **extra) -> dict:
-    """One row of the source's app list; `sessions` is the grant's list of item kinds."""
-    grant: dict = {"read": [], "write": []}
+def app_entry(app: str = APP, *, title: str = "qe", sessions: bool = False, **extra) -> dict:
+    """One row of the source's app list; `sessions` lets the app start sessions."""
+    row: dict = {"id": app, "title": title, **extra}
     if sessions:
-        grant["sessions"] = sessions
-    return {"id": app, "title": title, "grant": grant, **extra}
+        row["sessions"] = True
+    return row
 
 
 def source_responder(*, apps: list[dict] | None = None, app_html: str = "",
@@ -199,7 +198,7 @@ def source_responder(*, apps: list[dict] | None = None, app_html: str = "",
     app's files are `apps/<app>/files/<path>`: `*.js` answers `app_js`, anything else
     `app_html`, both with `app_headers` (an app's script must be a file, not inline, under
     the documented `script-src 'self'` policy). `extra(req)` is asked first and answers
-    anything else (an app's API, an item route) or returns None.
+    anything else (an app's API, a session route) or returns None.
     """
     import json as _json
     from urllib.parse import urlsplit as _split
