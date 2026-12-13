@@ -1,9 +1,7 @@
 """A page an app source serves must not be able to run in the console's origin.
 
-The board's App widget is "a page a person or a program built, in a sandboxed frame; reads only
-what its binding grants" (board notes N2/N3), and the same note says plainly that it "needs
-a sandbox and a grant model before any program may publish one". The console is where that
-page's bytes arrive: the app source serves `apps/<name>/files/<file>` and the console
+An app is a page a person or a program built, shown in a sandboxed frame
+(docs/console-apps.md, "The frame"). The console is where that page's bytes arrive: the app source serves `apps/<name>/files/<file>` and the console
 relays them under `GET /api/source/apps/<name>/files/<file>`. That URL is on the console's own
 origin, and the console's origin can type into every tmux session
 (`/api/send`, `/api/key`) with the Origin gate passing it, because the request *is*

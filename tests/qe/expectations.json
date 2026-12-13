@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "app-sessions-message-is-a-turn-never-an-option",
+      "failure_class": "boundary-leak",
+      "witness_contains": "message='--dangerously-skip-permissions' -> agent argv=['--permission-mode', 'auto', '--dangerously-skip-permissions']",
+      "triaged_at_rev": "03807d8",
+      "note": "No issue filed yet. A spec's `message` is appended to the agent's argv as a bare argument (console windows.spawn kickoff), so a message that begins with a dash is parsed by the agent as one of its own flags: `--dangerously-skip-permissions`, `--mcp-config=<file>`, `--settings=<file>`. The message is written by the app source, and for a frame-started session the source builds it from the frame's request. The pin is the argv with the flag as its own element after `--permission-mode auto`; a fix that places the message after a `--` (or otherwise stops it being an option) makes the element follow a `--` and this entry goes stale."
     }
   ]
 }

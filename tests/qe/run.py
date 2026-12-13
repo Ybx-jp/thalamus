@@ -175,8 +175,8 @@ CASE_MODULES = (
     "qe.cases.console_browser_overlay_keys",
     "qe.cases.console_browser_media_fold",
     "qe.cases.app_surface",
-    "qe.cases.app_items_sessions",
-    "qe.cases.app_items_taps",
+    "qe.cases.app_sessions_source",
+    "qe.cases.app_sessions_frame",
     "qe.cases.console_browser_app_session_grant",
     "qe.cases.console_browser_app_token",
 )
