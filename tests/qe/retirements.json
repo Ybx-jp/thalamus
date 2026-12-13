@@ -94,6 +94,16 @@
       "module": "qe.cases.console_integ_jobs_app_sandbox",
       "reason": "renamed with the console's app source protocol; the cases live on as qe.cases.console_integ_source_app_sandbox",
       "removed_by": "src/thalamus_console/jobs_source.py"
+    },
+    {
+      "module": "qe.cases.app_items_sessions",
+      "reason": "the item sessions API (`/api/items/<kind>/<id>/sessions`, bindings, roles, the seven-day tap) left the console with the app host rewrite; the source-side properties (token, one app's sessions not another's, the directory a spec may name) live on in qe.cases.app_sessions_source and the frame's in qe.cases.app_sessions_frame",
+      "removed_by": "src/thalamus_console/app_items.py"
+    },
+    {
+      "module": "qe.cases.app_items_taps",
+      "reason": "taps, the tap record and `POST /api/app/items/<kind>/<id>/do` are gone; a session now starts from a spec the source writes, so the property that the console writes nothing the source did not authorise is asserted by qe.cases.app_sessions_frame (a refused plan starts nothing) and the proxy's refusal of source-only paths by console-source-proxy-keeps-the-token-and-the-origin-gate",
+      "removed_by": "src/thalamus_console/app_items.py"
     }
   ]
 }

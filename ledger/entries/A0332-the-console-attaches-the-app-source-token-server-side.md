@@ -35,5 +35,13 @@ none
 
 ## Verdicts
 
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_source.py § "forward" =sha256:f0d557ebed61bf3482b5efe43774fdf2e5c35e2366592b5f6c47917ec363b538
+  artifact: sha256:4df4578311fdfad54002fa22e3aa9f253384b554328f9fb32606a6b999e72e8b
+  note: propagated from a moved ground
+
+- 2026-12-13T13:40:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0347-the-console-attaches-the-app-source-token-on-the-v2-tree · supersedes
+  note: forward now sends to the source's /v2/console/ tree, which the assertion names as /v1/console/; where the token is attached and what is relayed are unchanged.
+
 ## References
-- docs/console.md · standing · cites-as-live

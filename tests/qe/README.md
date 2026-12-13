@@ -185,19 +185,22 @@ cloner meets and had no end-to-end check. Those cases descend from no record. Th
 green, they were driven red against poisoned fixtures before being trusted, and their
 docstrings say which mutation to repeat.
 
-## App sessions: item cards and the sessions API
+## App sessions: the host and its sessions API
 
-`cases/app_surface.py`, `app_items_taps.py`, `app_items_sessions.py`,
-`console_browser_app_token.py` and `console_browser_app_session_grant.py` are the oracle
-for the console's side of the design in which an app source's app taps item cards and, after the
-operator's tap, the source drives that item's sessions through `/api/items/<kind>/<id>/sessions`. What a source does on top of that is not the console's
-and has no case here.
+`cases/app_surface.py`, `app_sessions_source.py`, `app_sessions_frame.py`,
+`console_browser_app_token.py` and `console_browser_app_session_grant.py` are the oracle for the
+console's side of `docs/console-apps.md`: an app source writes the spec a session starts from, an
+app's frame asks for a start through the host page, and a session's tools are the ones its spec
+declares. The proxy cases (`console_integ_source_proxy.py`, `console_api_source_proxy_fuzz.py`,
+`console_integ_source_app_sandbox.py`) hold the forwarder, its token, its version check and its
+sandbox headers. What a source does on top of that is not the console's and has no case here.
 
-`cases/_app_rig.py` is the fixture: a console, a recording source on a loopback port that
-serves item blocks and answers a tap, two checkouts whose origins name `qe-rig/alpha` and
-`qe-rig/beta` (the console names a checkout by that URL; nothing is fetched), and a stand-in
-agent. A case reads the console's windows, its binding and tap records and the source's own
-request log, not the response alone. The fast cases need tmux; the browser cases also need
-playwright. `QE_THALAMUS_TREE=<checkout>` puts another checkout's core and hooks ahead of the
-installed ones, next to `QE_CONSOLE_SRC`, so the cases run against a build in another worktree.
+`cases/_app_rig.py` is the fixture: a console, a recording source on a loopback port that lists
+apps, serves their files, plans a session from a frame's request and answers a session's tool call,
+two checkouts whose origins name `qe-rig/alpha` and `qe-rig/beta` (the console names a checkout by
+that URL; nothing is fetched), and a stand-in agent. A case reads the console's windows, its
+session records and the source's own request log, not the response alone. The fast cases need
+tmux; the browser cases also need playwright. `QE_THALAMUS_TREE=<checkout>` puts another checkout's
+core and hooks ahead of the installed ones, next to `QE_CONSOLE_SRC`, so the cases run against a
+build in another worktree.
 

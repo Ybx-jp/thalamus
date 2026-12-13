@@ -105,6 +105,48 @@ none
 - 2026-12-10T14:26:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
   note: Only a comment in routeAppMessage changed, naming docs/console-app-source.md for an item's session where it named the old contract; no case, check or return changed. The assertion is unaffected.
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:59125ba1514101d74ae9aff04583059965a41ae953682f4711fb0d629463262f
+  artifact: sha256:62ad2b6e2bff862ac6628ab54bfe69378eb16870d5dac653729fa6122ec418ec
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "tapRequest" =sha256:565f6de43a5b3b575e589931837eac87246a12bbbe2cec7b4cdce0e1a0feac72
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "hostMessage" =sha256:d74f8f1aa44512b42dc24076c8af94c4b3b243113bc5dd3130f2fab46305e1ba
+  artifact: sha256:649cfa7c740cafa47ac635fb230623f7343cf7d514257981430c467c2ae06568
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "itemMessage" =sha256:1368dff500dfd8aecdcdbf209ac21eb559c78719b257b03e37ef978c366042b1
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:b0f3cb8b9b9e81f3ff52695458e5d62b317355c3d6875a70cf4decaf7eec79ae
+  artifact: sha256:db9f66f43024ef6954be376ba14cf2837d308b0571f6ac20e21a88f9d2cc5c27
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionWhere" =sha256:de8a5ccbdda0ea4316e937ccfde13bb97e2c46bb32a827c303631fbd1737df5c
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "userJustActed" =sha256:beea282d498fbfb47a712dfa1a4a87b342486bb73fc1129d43944ccb47ada94a
+  artifact: sha256:f712822a4668c834fc670be0a81b300a4442b943ee618e4c5488592b331c56e0
+  note: propagated from a moved ground
+
+- 2026-12-13T13:20:28-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionGranted" =sha256:7db76db42466e4c4e059e54f6c107297a365449ca51e95cf3fb052c4f69cdd27
+  artifact: absent
+  note: propagated from a withdrawn ground
+
+- 2026-12-13T13:40:00-08:00 · refuted · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "_ROUTES" =sha256:efaacf0e42a1a56945246c4659ae2cba46f1aef39dd3829e8b577a75021ba194
+  note: app/tap, the item's do route, the sessions grant for a kind of item and the check that a binding was started for the item named are removed with items; no route the page calls names an item. That start and open still go only from a tap is A0343.
 
 ## References
-- docs/console-app-source.md · standing · cites-as-live

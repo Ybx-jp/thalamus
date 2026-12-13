@@ -8,7 +8,7 @@ Scope: what the console promises about a source it knows nothing about — the t
 attached server-side and never leaves, a write is forwarded only past the console's own
 Origin gate, the reply (status, body, an app file's CSP and CORS headers) comes back
 verbatim, the browser reaches only the app operations and nothing outside the source's
-/v1/console/ tree, and a console with no source says so.
+/v2/console/ tree, and a console with no source says so.
 """
 
 import json
@@ -46,15 +46,15 @@ class _Source(BaseHTTPRequestHandler):
     def do_GET(self):
         _Source.seen.append({"method": "GET", "path": self.path,
                              "auth": self.headers.get("Authorization")})
-        if self.path.startswith("/v1/console/apps/x/files/"):
+        if self.path.startswith("/v2/console/apps/x/files/"):
             return self._reply(200, b"<!doctype html>", "text/html", [
                 ("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'"),
                 ("Access-Control-Allow-Origin", "*")])
-        if self.path == "/v1/console/apps/x/api/missing":
+        if self.path == "/v2/console/apps/x/api/missing":
             return self._reply(404, b'{"error": "no such job"}')
-        if self.path == "/v1/console/apps/x/api/redirect":
+        if self.path == "/v2/console/apps/x/api/redirect":
             return self._reply(302, b"", extra=[("Location", _Source.elsewhere + "/stolen")])
-        if self.path == "/v1/console/apps/x/api/short":
+        if self.path == "/v2/console/apps/x/api/short":
             # Declares 500 bytes, sends 7, and closes.
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -126,7 +126,7 @@ def _request(port, method, path, body=None, headers=None):
 def test_a_read_reaches_the_source_with_the_token_attached_server_side(console):
     status, headers, data = _request(console, "GET", "/api/source/apps/x/api/source/weekly-digest?run=abc")
     assert status == 200
-    assert json.loads(data) == {"path": "/v1/console/apps/x/api/source/weekly-digest?run=abc"}
+    assert json.loads(data) == {"path": "/v2/console/apps/x/api/source/weekly-digest?run=abc"}
     assert _Source.seen[-1]["auth"] == f"Bearer {TOKEN}"
     # The token is the source's second lock; the browser never holds it.
     assert TOKEN.encode() not in data and all(TOKEN not in v for v in headers.values())
@@ -152,7 +152,7 @@ def test_a_write_from_the_consoles_own_page_is_forwarded_with_its_body(console):
                                {"Content-Type": "application/json",
                                 "Origin": f"http://127.0.0.1:{console}"})
     assert status == 200 and json.loads(data) == {"ok": True}
-    assert _Source.seen[-1] == {"method": "POST", "path": "/v1/console/apps/x/api/findings/f1/label",
+    assert _Source.seen[-1] == {"method": "POST", "path": "/v2/console/apps/x/api/findings/f1/label",
                                 "body": {"label": "useful"}, "auth": f"Bearer {TOKEN}"}
 
 
@@ -160,11 +160,11 @@ def test_an_apps_own_api_is_forwarded_whole_with_the_token(console):
     """`app/call` from a frame becomes this request from the host page (bridge.js appCall)."""
     status, _, data = _request(console, "GET", "/api/source/apps/notes/api/app/items/kind-a/0a1b?scope=all")
     assert status == 200
-    assert json.loads(data) == {"path": "/v1/console/apps/notes/api/app/items/kind-a/0a1b?scope=all"}
+    assert json.loads(data) == {"path": "/v2/console/apps/notes/api/app/items/kind-a/0a1b?scope=all"}
     status, _, data = _request(console, "POST", "/api/source/apps/notes/api/rows/r1/rename", {"label": "x"},
                                {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{console}"})
     assert status == 200
-    assert _Source.seen[-1] == {"method": "POST", "path": "/v1/console/apps/notes/api/rows/r1/rename",
+    assert _Source.seen[-1] == {"method": "POST", "path": "/v2/console/apps/notes/api/rows/r1/rename",
                                 "body": {"label": "x"}, "auth": f"Bearer {TOKEN}"}
 
 

@@ -260,6 +260,12 @@ class AppSource:
     token_file: Path
     requests: list[SourceRequest] = field(default_factory=list)
     responder: object = None
+    # What `GET /v2/console/version` answers: the console asks it before it lists the apps
+    # (docs/console-apps.md). The ask is kept in `version_calls`, apart from `requests`, so a
+    # case counting what the console forwarded counts the forwarded calls and not the handshake;
+    # `version=None` hands the path to `responder` like any other.
+    version: object = "2.0"
+    version_calls: list[SourceRequest] = field(default_factory=list)
 
     @property
     def url(self) -> str:
@@ -294,8 +300,14 @@ def app_source(root: Path | None = None, responder=None) -> Iterator[AppSource]:
             n = int(self.headers.get("Content-Length") or 0)
             req = SourceRequest(self.command, self.path, dict(self.headers.items()),
                                 self.rfile.read(n) if n else b"")
-            src.requests.append(req)
-            status, headers, body = src.responder(req)
+            if (src.version is not None and self.command == "GET"
+                    and self.path.split("?", 1)[0] == "/v2/console/version"):
+                src.version_calls.append(req)
+                status, headers, body = 200, {"Content-Type": "application/json"}, json.dumps(
+                    {"contract": src.version}).encode()
+            else:
+                src.requests.append(req)
+                status, headers, body = src.responder(req)
             self.send_response(status)
             for k, v in headers.items():
                 self.send_header(k, v)
