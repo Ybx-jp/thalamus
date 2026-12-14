@@ -39,7 +39,7 @@ from thalamus.harness import promotions as promotions_mod
 from thalamus.harness import quick as quick_mod
 from thalamus.harness.bootstrap import bootstrap_project
 from thalamus.harness import pin
-from thalamus.harness.pin import resolve_forked_from, resolve_room
+from thalamus.harness.pin import resolve_forked_from, resolve_occasion, resolve_room
 from thalamus.substrate.snapshot import DEFAULT_SNAPSHOT_PATH, snapshot, snapshot_quietly
 from thalamus.substrate.writer import (
     DEFAULT_URL,
@@ -202,6 +202,13 @@ def _main():
         "outranks this shell because it records the launch rather than the re-extraction. "
         "Sessions sharing a room distilled one conversation, so their claims are "
         "correlated rather than independent.",
+    )
+    extract_parser.add_argument(
+        "--occasion",
+        default=None,
+        help="Which gathering in the room these sessions took part in (a meeting's id), "
+        "stamped on the Session. Default: $THALAMUS_OCCASION, else none. Sessions are "
+        "one conversation when they share room and occasion.",
     )
     extract_parser.add_argument(
         "--forked-from",
@@ -775,6 +782,16 @@ def _main():
         help="A thing the run's input names (a component, an opening, a project); repeat",
     )
     brief_parser.add_argument("--project", default=None, help="Filter threads to this project")
+    brief_parser.add_argument(
+        "--room", default="",
+        help="The room the run is held in: the scope's earlier sessions there come first, at most "
+             "three, ranked against the task and terms",
+    )
+    brief_parser.add_argument(
+        "--outline", action="store_true",
+        help="Open with a map of what the scope's memory holds (counts of sessions, decisions, "
+             "problems, solutions and open threads, and of sessions in the room) and when a lookup pays",
+    )
     brief_parser.add_argument("--url", default=DEFAULT_URL, help="Gremlin endpoint")
 
     preflight_parser = subparsers.add_parser(
@@ -893,7 +910,8 @@ def _cmd_brief(args):
 
     g = connect(args.url)
     try:
-        brief = job_brief.assemble(g, args.scope, args.task, args.about, args.project)
+        brief = job_brief.assemble(g, args.scope, args.task, args.about, args.project, args.room,
+                                   with_outline=args.outline)
     finally:
         close_connection(g)
     print(json.dumps(brief.as_dict()))
@@ -1550,6 +1568,8 @@ def _cmd_extract(args):
     # ledger never saw.
     env_room = resolve_room()
     env_forked_from = resolve_forked_from()
+    occasion = getattr(args, "occasion", None)
+    occasion = occasion if occasion is not None else resolve_occasion()
 
     # One resolution for the whole sweep, printed once. This line lands in
     # ~/.thalamus/logs/session-end-<session id>.log, which — since the graph records the
@@ -1637,7 +1657,7 @@ def _cmd_extract(args):
                 room=room,
                 forked_from=forked_from,
                 declared_project=getattr(args, "project", None) or "",
-            ).model_copy(update={"session_type": session_type})
+            ).model_copy(update={"session_type": session_type, "occasion": occasion})
 
             # The reference feed, read here rather than inside extraction: the
             # served set comes from the eval tap, and the harness layer does not

@@ -34,7 +34,7 @@ from fastmcp import FastMCP
 
 from thalamus.eval.rankers import record_ranker
 from thalamus.harness import consultation
-from thalamus.harness.pin import resolve_pin
+from thalamus.harness.pin import resolve_pin, resolve_room
 from thalamus.eval import policy as withhold
 from thalamus.eval.policy import WithholdPolicy
 from thalamus.substrate.reader import (
@@ -73,6 +73,13 @@ GRAPH_URL = os.environ.get("THALAMUS_GRAPH_URL", "ws://localhost:8182/gremlin")
 # threading, so the agent name is the signal that survives every launch channel
 # (harness/pin.resolve_pin; measured 2026-07-18).
 SCOPE = resolve_pin()
+
+# The room this session is in, from the same launch: memory_recall puts the scope's
+# earlier sessions from it ahead of its results (docs/meetings.md §Rooms), and
+# memory_query's description names it. THALAMUS_ROOM_RECALL=off turns the first off, so
+# a run can be compared with and without it.
+ROOM = resolve_room()
+ROOM_RECALL = os.environ.get("THALAMUS_ROOM_RECALL", "") != "off"
 
 # Expert knowledge subgraphs recall may consult alongside the pinned scope's episodic
 # memory. Server-side policy, same as SCOPE: derived from the expert manifests on
@@ -158,7 +165,10 @@ def memory_recall(query: str, limit: int = 5, ticket: str = "") -> str:
         if isinstance(grant, str):
             return grant
         scope, knowledge_scopes = grant
-        results = recall(g, query, limit, scope, knowledge_scopes=knowledge_scopes)
+        # The caller's own room comes first in its own memory; under a ticket the memory
+        # is another expert's, and this session's room is nothing to it.
+        room = ROOM if ROOM and ROOM_RECALL and not ticket else ""
+        results = recall(g, query, limit, scope, knowledge_scopes=knowledge_scopes, room=room)
         return _format_results(results, query=query, tool="memory_recall")
     finally:
         _close(g)
@@ -520,9 +530,15 @@ _QUERY_REACH = (
     "(consult_request)."
 )
 
+_QUERY_ROOM = (
+    f"\n\nThis session is in room `{ROOM}`. Its earlier sessions there: "
+    f"g.V().hasLabel('Session').has('room','{ROOM}').valueMap('session_id','occasion','summary')"
+    if ROOM else ""
+)
+
 _QUERY_TOOL_DESCRIPTION = f"""Run one read-only Gremlin traversal against the memory graph.
 
-{_QUERY_REACH}
+{_QUERY_REACH}{_QUERY_ROOM}
 
 Use for relational questions lexical recall cannot answer: provenance chains
 (DERIVED_FROM to retained Sources), evidence lineage (SUPERSEDES heads), the eval

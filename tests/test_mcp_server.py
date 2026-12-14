@@ -77,3 +77,22 @@ class TestTheGraphIsDown:
         monkeypatch.setattr(mcp_server, "GRAPH_URL", self.DEAD)
         assert "thalamus graph up" in mcp_server.memory_recall("anything")
         assert "thalamus graph up" in mcp_server.memory_open_threads()
+
+
+@pytest.mark.parametrize("room, recall_on, ticket, expected", [
+    ("retro", True, "", "retro"),
+    ("retro", False, "", ""),
+    ("retro", True, "t-1", ""),
+    ("", True, "", ""),
+])
+def test_recall_puts_the_sessions_own_room_first_unless_switched_off_or_under_a_ticket(
+        monkeypatch, room, recall_on, ticket, expected):
+    seen = {}
+    monkeypatch.setattr(mcp_server, "ROOM", room)
+    monkeypatch.setattr(mcp_server, "ROOM_RECALL", recall_on)
+    monkeypatch.setattr(mcp_server, "_connect", lambda: object())
+    monkeypatch.setattr(mcp_server, "_close", lambda g: None)
+    monkeypatch.setattr(mcp_server, "_granted_scope", lambda g, t: ("qe", []))
+    monkeypatch.setattr(mcp_server, "recall", lambda g, q, limit, scope, knowledge_scopes, room: seen.update(room=room) or [])
+    mcp_server.memory_recall("anything", ticket=ticket)
+    assert seen["room"] == expected

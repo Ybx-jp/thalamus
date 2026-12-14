@@ -22,7 +22,9 @@ design:
 - **A room does not.** A room hosts many turns, so it is not an event identifier;
   collapsing by it would trade a false-count error for a false-collapse error.
   Room-mates are *flagged* as correlated and left counted. Membership makes
-  correlation plausible, where a fork parent makes it certain.
+  correlation plausible, where a fork parent makes it certain. A room that meets
+  repeatedly is many conversations, so its sessions are grouped by room and
+  `occasion` (the meeting) together when an occasion was recorded.
 """
 
 from __future__ import annotations
@@ -32,11 +34,12 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Witness:
-    """One session that asserted a claim, with the two axes that can correlate it."""
+    """One session that asserted a claim, with the axes that can correlate it."""
 
     session_id: str
     room: str = ""
     forked_from: str = ""
+    occasion: str = ""
 
 
 @dataclass(frozen=True)
@@ -110,11 +113,14 @@ def corroboration(witnesses: list[Witness]) -> Corroboration:
 
     independent = {root(session_id) for session_id in ids}
 
-    counts: dict[str, int] = {}
+    # A room that meets more than once is many conversations: witnesses are grouped by
+    # room and occasion together, and by room alone when no occasion was recorded.
+    counts: dict[tuple[str, str], int] = {}
     for witness in by_id.values():
         if witness.room:
-            counts[witness.room] = counts.get(witness.room, 0) + 1
-    shared = tuple(sorted(room for room, n in counts.items() if n > 1))
+            key = (witness.room, witness.occasion)
+            counts[key] = counts.get(key, 0) + 1
+    shared = tuple(sorted({room for (room, _), n in counts.items() if n > 1}))
 
     return Corroboration(
         asserted=len(witnesses),

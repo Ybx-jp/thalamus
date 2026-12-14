@@ -36,6 +36,14 @@ none
 
 ## Verdicts
 
+- 2026-12-14T00:00:58-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/substrate/schema.py § "SessionGraph" =sha256:d26573c8afd09d77769e1bc25da28fe4e94db9af834f1fd4db3b9cae1dcaf6e1
+  artifact: sha256:43c07719e4bf494f0a50ff2edfaed865e08269501e1d1e4ddaf2ba385b3244f0
+  note: propagated from a moved ground
+- 2026-12-14T00:01:22-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: code: src/thalamus/substrate/schema.py § "SessionGraph" =sha256:43c07719e4bf494f0a50ff2edfaed865e08269501e1d1e4ddaf2ba385b3244f0
+  note: SessionGraph gained an occasion field; session_type, default_provenance and provenance_for are unchanged, so the tiering the assertion states is unaffected.
+
 ## References
 
 - docs/concepts.md · standing · cites-as-live

@@ -126,9 +126,9 @@ layers:
 - name: surfaces
   includes:
   - src/thalamus/growth.py
-# A meeting between a manager and the scopes that report to it: the agenda, the minutes
-# and the round loop, with the transport injected. Nothing below it knows experts meet,
-# and it reaches no graph: what a member knows arrives through the transport's turns.
+# A meeting of agent sessions in a room: the agenda, the minutes and the round loop, with
+# the transport injected. Nothing below it knows experts meet, and it reaches no graph:
+# what a participant knows arrives through the transport's turns.
 - name: meeting
   includes:
   - src/thalamus/meeting/**
@@ -180,8 +180,8 @@ rules:
                   extension]
 - layer: extension           # what a plugin is written against; it knows no plugin
   may_depend_on: []
-- layer: meeting             # stdlib today; vocabulary and harness for the ledger it will keep
-  may_depend_on: [vocabulary, harness]
+- layer: meeting             # stdlib only
+  may_depend_on: []
 # Nothing: the arch tool measures any repository and installs without thalamus.
 - layer: plugin-arch
   may_depend_on: []
@@ -292,10 +292,17 @@ deadends:
   exemptions:
   - reason: >-
       The meeting protocol's entry point. The caller supplies the transport that
-      carries each participant's turn, and no transport ships in this repository, so
-      nothing here calls it outside tests.
+      carries each participant's turn. The transports in this repository are the
+      example application's (examples/meeting/), which the scan does not cover, so
+      nothing under src calls it.
     path: src/thalamus/meeting/__init__.py
     symbol: conduct
+  - reason: >-
+      Part of the minutes an application reads (docs/meetings.md §Minutes): the
+      messages of one kind. Its callers are applications, which live outside this
+      repository's scan.
+    path: src/thalamus/meeting/__init__.py
+    symbol: Minutes.of
   - reason: >-
       Imported by the companion repo thalamus-eval, whose
       src/thalamus_eval/legibility.py re-exports the WCAG arithmetic from here and calls

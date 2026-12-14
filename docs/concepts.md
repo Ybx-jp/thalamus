@@ -498,27 +498,28 @@ transcript.<!-- (A0064, cites-as-live) -->
 
 ## Rooms
 
-A **room** is a private set of live sessions. Members see and message each other and
-nobody else, enforced by a per-room config directory and an outbound guard rather than
-by convention. Sessions are launched into a room with `--room`. Rooms are part of the
-console: their members are tmux windows, which is how a room can hold Claude Code,
-codex and Cursor sessions at once. The graph records only which room a session was in,
-and agreement between sessions that shared one is flagged as possibly one
-conversation.
+A **room** is a named set of sessions that witnessed the same conversation. A session
+joins one in either of two ways. Launched into a room from the console, it is a tmux
+window among the room's members, which see and message each other and nobody else,
+enforced by a per-room config directory and an outbound guard rather than by
+convention; that is how a room can hold Claude Code, codex and Cursor sessions at once.
+Or it takes part in a **meeting** held in the room. Either way the graph stamps the
+session with the room, and with the meeting it came from when there was one. Agreement
+between sessions of one room and one meeting is flagged as possibly one conversation.
+A session in a room is served its own earlier conclusions from that room: a capped
+section of its brief, and its room's sessions first in what `memory_recall` returns.
 
-A **meeting** is a manager and the scopes that report to it working through an agenda
-the meeting declares: phases in order, each one of six kinds — every member reports, the
-manager addresses the room, an exchange of information, members submit items in the
-caller's form, the manager decides, members respond. The exchange follows Contract Net
-(Smith 1980): a member announces a request to the room, a member whose memory holds the
-answer supplies it, and a member may offer what it knows to another whose work it bears
-on; the manager decides after each round whether to hold another, up to the phase's
-limit. Each phase also declares what the participants see of it: everything (`full`),
-Contract Net's routing of answers to their askers (`addressed`), the manager's summary
+A meeting is agent sessions working through an agenda their application declares:
+phases in order, in each of which every member speaks once, the chair speaks once, or
+the participants exchange information in rounds. The exchange follows Contract Net
+(Smith 1980): a participant requests information from the room, one whose memory holds
+it answers, and a participant may offer what it knows to another whose work it bears
+on. Each phase also declares what the participants read of it: everything (`full`),
+Contract Net's routing of answers to their askers (`addressed`), the chair's summary
 (`summarized`), or only their own (`blind`). `thalamus.meeting` runs the agenda and
-keeps the minutes, and launches nothing: the caller supplies how a turn reaches a
+records the minutes, and launches nothing: the application supplies how a turn reaches a
 participant, which for a scheduled meeting is a headless session per member, so a
-meeting needs no tmux.
+meeting needs no tmux. The contract is [meetings.md](meetings.md).
 
 ## Ingestion
 

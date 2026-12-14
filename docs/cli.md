@@ -359,8 +359,13 @@ text, the vertex ids it served, and how many items each term found):
 
 ```bash
 thalamus brief --scope <s> --task "<what the run does>" --about <term> [--about <term>...] \
-  [--project <p>]
+  [--project <p>] [--room <room>] [--outline]
 ```
+
+With `--room`, the brief opens with up to three of the scope's earlier sessions in that room
+that match the task and terms ([meetings.md](meetings.md#rooms)). With `--outline`, it opens
+with a map of what the scope's memory holds, in counts, and which lookup answers what; it
+serves no node.
 
 The launcher stores the JSON with the run and passes the text's path in
 `THALAMUS_JOB_BRIEF`, which the session-start hook serves as the job's whole context.
@@ -819,6 +824,8 @@ expert subgraphs the server grants.<!-- (A0171, cites-as-live) -->
 | Variable | Effect |
 |---|---|
 | `THALAMUS_SCOPE` | The session's pin. Read once at server startup |
+| `THALAMUS_ROOM` | The room the session is in, read once at server startup: `memory_recall` puts up to two of the scope's earlier sessions from it ahead of its results, and `memory_query`'s description names it ([meetings.md](meetings.md#rooms)) |
+| `THALAMUS_ROOM_RECALL` | `off` keeps `memory_recall` from putting the room's sessions first, and leaves the room's other effects in place |
 | `THALAMUS_CONFIG_DIR` | Where `experts/` and `mcp/` are read from, instead of the checkout's `config/` (or `~/.thalamus/config` for an installed wheel). The eval battery in the companion repo reads its own `tasks/` from the same variable |
 | `THALAMUS_GRAPH_URL` | The Gremlin endpoint, read by `status`, `init`, `init --check` and the MCP server. **Every other command ignores it** and takes `--url`, defaulting to `ws://localhost:8182/gremlin` — so setting this and running `ingest` or `extract` still writes to localhost ([#60](https://github.com/Ybx-jp/thalamus/issues/60)) |
 | `THALAMUS_ARCHIVE_DIR` | Where retained transcripts and their indexes live, instead of `~/.thalamus/archive`. The index follows the archive; it has no override of its own |

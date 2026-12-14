@@ -131,3 +131,11 @@ def test_a_corrupted_parent_cycle_terminates():
 
     assert result.asserted == 2
     assert result.independent >= 1
+
+
+def test_a_room_that_meets_repeatedly_is_one_conversation_per_meeting():
+    week1 = [Witness("a", room="retro", occasion="w1"), Witness("b", room="retro", occasion="w1")]
+    week2 = [Witness("c", room="retro", occasion="w2")]
+    assert corroboration(week1 + week2).rooms == ("retro",)
+    assert corroboration([week1[0], *week2]).rooms == ()
+    assert corroboration([Witness("a", room="lab"), Witness("b", room="lab")]).rooms == ("lab",)

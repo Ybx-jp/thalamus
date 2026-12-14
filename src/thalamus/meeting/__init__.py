@@ -1,123 +1,121 @@
-"""A meeting: a manager and the scopes that report to it, through an agenda it declares.
+"""A meeting: agent sessions working through an agenda their application declares, in a room.
 
-A meeting is how a manager and its reports exchange what each one's memory holds, so
-that each sees more of the work than its own scope does. The point is the exchange: a
-member that only answers the manager, and never hears another member, has held an
-independent run with extra steps.
+This module runs the agenda: it decides who speaks when and what each participant may
+read, and records the minutes. It launches nothing and knows nothing about what a meeting
+is for. The application supplies the agenda (phases, each saying who speaks and, in the
+application's own words, what about), a transport (`ask(turn) -> Reply`), and optionally a
+check per phase on the `body` a participant hands in. The contract is docs/meetings.md.
+
+## What this module reads
+
+A field is defined here only if this module reads it and acts on it. From an answer it
+reads the keys in `READS` for the turn's step, and inside exchange items the keys in
+`ITEM_READS`; everything else is noted on the turn as dropped. `body` is the
+application's: it is kept with the message and handed to the phase's check, and nothing
+in it is read here.
 
 ## The agenda
 
-A meeting declares its agenda as phases, in order. Each phase has a name, one of six
-kinds this module knows how to run, and what the participants see of it:
+A phase's `speakers` is one of three:
 
-- **report** — every member, once: what it has been doing (a standup).
-- **address** — the manager, once: its status and what has changed that the members
-  should know, which each keeps in its distilled memory; it may open the exchange with
-  requests.
-- **exchange** — Contract Net's dynamic distribution of information (Smith 1980,
-  §V), in rounds: a member announces a request for information to the room, a member
-  that holds it answers, citing what the answer rests on, and a member may offer what
-  it knows to one whose work it bears on. After each round the manager decides whether
-  to hold another, up to the phase's `rounds`; a round in which no one said anything
-  ends it without asking.
-- **submit** — every member, once: items in the application's form (bids), or a
-  decline. Each item is checked by the caller's `validate`.
-- **decide** — the manager, once, in the application's form.
-- **respond** — every member, once: what it makes of the decision, or nothing.
-  Dissent is recorded, so a point a member carried cannot be dropped at the fan-in
-  without a trace.
+- **each** — every present member, once;
+- **chair** — the chair, once;
+- **exchange** — Contract Net's distribution of information (Smith 1980, section V), in
+  rounds: a participant requests information from the room, one whose memory holds it
+  answers, citing what the answer rests on, and a participant may offer what it knows to
+  another whose work it bears on. With a chair, the chair decides after each round but
+  the last whether to hold another; without one, the exchange runs until a round in which
+  nobody says anything, or its round limit.
 
-Every turn of every phase is synchronous: no participant sees another's reply to the
-same turn, whatever order the transport runs them in. What a participant sees of a
-phase once its turns are over is the phase's **visibility**:
-
-- **full** — everything said, by everyone.
-- **addressed** — Contract Net's routing: a request reaches the room, an answer reaches
-  the member that asked, an offer reaches the member it names.
-- **summarized** — the manager reads what was said and the room reads the manager's
-  summary of it, one turn of the manager's per round.
-- **blind** — each member sees only what it said itself (sealed bids).
-
-The manager sees everything, and what the manager says reaches the room. A phase's
-default visibility is its kind's (`DEFAULT_VISIBILITY`): blind for submit, full for the
-rest.
+Turns within a phase are simultaneous: no participant reads another's answer to the same
+turn, whatever order the transport runs them in. What participants read of a phase once
+its turns are over is its **visibility** (`ALLOWED` says where each is allowed): `full`,
+`addressed` (Contract Net's routing: answers to their askers, offers to whom they name),
+`summarized` (the chair's summary), or `blind` (only one's own). The chair reads
+everything; what the chair says, a summary and an absence notice reach everyone.
 
 ## Transport
 
-This module runs the agenda and keeps the minutes; it launches nothing. A transport
-supplies one callable, `ask(turn) -> Reply`, which puts a turn to one participant and
-returns what came back: a headless runner launching the member's session, or a console
-delivering into a live window. `Turn.text` is the whole of what this module says on
-the turn; a transport whose participant keeps no context between turns renders
-`Turn.seen` instead of `Turn.new`, and a transport adds its own opening (what the
-meeting is about) to a participant's first turn.
-
-A reply is in one of four states: `answered`, `declined`, `timeout` or `failed`. A
-participant that times out or fails is absent from then on, and the room is told; the
-meeting goes on without it. A manager that is absent ends the meeting.
+`ask(turn) -> Reply` puts one turn to one participant. A reply is `answered` (with the
+participant's JSON object), `timeout` or `failed`; a participant that times out or fails
+is absent from then on and everyone is told, and an absent chair ends the meeting.
+`Turn.text` is the turn for a participant that keeps its context; `Turn.standalone` is
+the same turn for one that keeps nothing, carrying everything it may read so far.
 
 ## Minutes
 
-`conduct` returns the minutes as data: every message in order with who may read it,
-every turn with its state and the transport's reference for it, who attended, each
-submit phase's outcome per member, and why each exchange stopped. Writing them anywhere
-is the caller's.
+`conduct` returns the minutes as data and writes nothing; `keep` writes them under the
+room, refusing an id the room already kept.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
-KINDS = ("report", "address", "exchange", "submit", "decide", "respond")
+SPEAKERS = ("each", "chair", "exchange")
 VISIBILITY = ("full", "addressed", "summarized", "blind")
-DEFAULT_VISIBILITY = {"report": "full", "address": "full", "exchange": "full", "submit": "blind",
-                      "decide": "full", "respond": "full"}
-STATES = ("answered", "declined", "timeout", "failed")
+ALLOWED = {"each": ("full", "summarized", "blind"), "chair": ("full",),
+           "exchange": ("full", "addressed", "summarized")}
+STATES = ("answered", "timeout", "failed")
 ABSENT = ("timeout", "failed")
 ROOM = "room"
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ROUND_CEILING = 10
 TEXT_CAP = 2000
 CITES_CAP = 12
+CITE_CAP = 200
+
+# The keys this module reads from an answer, by the turn's step, and from an exchange item.
+# tests/test_meeting.py holds the parser to these lists: a key read that is not here fails.
+READS = {
+    "each": ("text", "cites", "body", "decline"),
+    "chair": ("text", "cites", "body", "decline", "requests"),
+    "exchange": ("answers", "offers", "requests"),
+    "control": ("another", "reason", "answers", "offers", "requests"),
+    "summary": ("text", "cites"),
+}
+ITEM_READS = {"answers": ("re", "text", "cites"), "offers": ("to", "text", "cites"),
+              "requests": ("need", "eligibility")}
 
 
 @dataclass(frozen=True)
 class Phase:
-    """One phase of an agenda. `instructions` replaces the kind's lead (what the turn asks
-    for); the answer's shape stays the kind's, since this module reads it. `form` is what
-    a submitted item or a decision contains, the application's, required for those two.
-    `rounds` bounds an exchange."""
+    """One phase of an agenda. `ask` is the application's own words for what the turn is
+    about, put into the turn exactly as written."""
 
     name: str
-    kind: str
-    instructions: str = ""
-    form: str = ""
-    visibility: str = ""
+    speakers: str
+    ask: str = ""
+    visibility: str = "full"
     rounds: int = 1
-
-    @property
-    def seen(self) -> str:
-        return self.visibility or DEFAULT_VISIBILITY.get(self.kind, "")
 
 
 @dataclass(frozen=True)
 class Meeting:
-    """One meeting: who chairs it, who attends, and its agenda."""
+    """One meeting: its id (the occasion), who attends, its agenda, its room (default: the
+    id) and its chair, if any."""
 
     id: str
-    manager: str
     members: tuple[str, ...]
     agenda: tuple[Phase, ...]
-    kind: str = "retrospective"
-    transport: str = ""
+    room: str = ""
+    chair: str | None = None
+
+    @property
+    def where(self) -> str:
+        return self.room or self.id
 
 
 @dataclass(frozen=True)
 class Message:
-    """One thing said in the meeting. `audience` is who besides the manager may read it;
-    None is everyone."""
+    """One thing said in the meeting. `audience` is who besides the chair may read it; None
+    is everyone. `check` is the phase's check on `body`: "ok", why it failed, or "" when
+    the phase has none."""
 
     id: str
     phase: str
@@ -129,46 +127,49 @@ class Message:
     re: str = ""
     cites: tuple[str, ...] = ()
     body: dict | None = None
+    check: str = ""
     audience: tuple[str, ...] | None = None
 
-    def visible_to(self, scope: str, manager: str) -> bool:
-        return scope == manager or self.audience is None or scope in self.audience
+    def visible_to(self, reader: str, chair: str | None) -> bool:
+        return reader == chair or self.audience is None or reader in self.audience
 
 
 @dataclass(frozen=True)
 class Turn:
-    """One turn put to one participant. `step` is what the turn asks for: its phase's kind,
-    or, for the manager inside an exchange or a summarized phase, `control` or `summary`.
-    `new` is what it may read that it has not seen; `seen` is everything it may read, in
-    order, `new` included."""
+    """One turn put to one participant. `step` is what the turn asks for: `each`, `chair`,
+    `exchange`, or for the chair inside an exchange or a summarized phase, `control` or
+    `summary`. `new` is what it may read that it has not seen; `seen` is everything it may
+    read, in order, `new` included."""
 
     meeting: str
+    room: str
     phase: str
-    kind: str
+    speakers: str
     step: str
     round: int
     member: str
     role: str
     first: bool
     text: str
+    standalone: str
     new: tuple[Message, ...]
     seen: tuple[Message, ...]
 
 
 @dataclass(frozen=True)
 class Reply:
-    """What a turn came back with. `parsed` is the JSON object the participant answered
-    with; a transport that could not read one returns `failed` with the reason."""
+    """What a turn came back with. `parsed` is the participant's JSON object; a transport
+    that could not read one returns `failed` with the reason. `ref` is the transport's own
+    reference for the turn."""
 
     state: str
     parsed: dict | None = None
-    text: str = ""
     reason: str = ""
     ref: str = ""
 
 
 Ask = Callable[[Turn], Reply]
-Validate = Callable[[str, str, dict], str]
+Check = Callable[[str, dict], str]
 
 
 @dataclass
@@ -185,19 +186,17 @@ class Minutes:
     def of(self, kind: str, phase: str | None = None) -> list[Message]:
         return [m for m in self.messages if m.kind == kind and (phase is None or m.phase == phase)]
 
-    def decision(self) -> dict | None:
-        found = self.of("decision")
-        return found[-1].body if found else None
-
-    def render(self, scope: str | None = None) -> str:
-        """The minutes as text, as `scope` may read them (the manager's when None)."""
-        viewer = scope or self.meeting.manager
-        lines = [f"Meeting {self.meeting.id}, chaired by {self.meeting.manager}. Attendance: "
-                 + ", ".join(f"{s} {a}" for s, a in self.attendance.items()) + "."]
+    def render(self, reader: str | None = None) -> str:
+        """The minutes as text, as `reader` may read them; with none, as the chair would, or
+        everything when there is no chair."""
+        mt = self.meeting
+        viewer = reader or mt.chair
+        head = f"Meeting {mt.id} in room {mt.where}" + (f", chaired by {mt.chair}" if mt.chair else "")
+        lines = [head + ". Attendance: " + ", ".join(f"{s} {a}" for s, a in self.attendance.items()) + "."]
         lines += [f"{p}: {self.rounds.get(p, 0)} round(s), stopped: {why}." for p, why in self.stopped.items()]
         if self.ended:
             lines.append(f"The meeting ended early: {self.ended}.")
-        lines += [render_message(m) for m in self.messages if m.visible_to(viewer, self.meeting.manager)]
+        lines += [render_message(m) for m in self.messages if viewer is None or m.visible_to(viewer, mt.chair)]
         return "\n\n".join(lines)
 
     def as_dict(self) -> dict:
@@ -211,162 +210,204 @@ def render_message(m: Message) -> str:
     head = (f"[{m.id}] {m.sender} · {m.phase} · {m.kind}" + (f" → {m.to}" if m.to != ROOM else "")
             + (f" · round {m.round}" if m.round else "") + (f" · answers {m.re}" if m.re else ""))
     if m.kind == "request":
-        body = (f"task: send this information: {m.text}\n"
-                f"eligibility: {(m.body or {}).get('eligibility') or 'anyone in the room who holds it'}\n"
-                "bid: an answer, citing the memory records it rests on\n"
-                f"expires: the end of round {m.round + 1}")
-    elif m.kind in ("submission", "decision") and m.body is not None:
-        body = (m.text + "\n" if m.text else "") + json.dumps(m.body, indent=1, ensure_ascii=False)
+        body = (f"needs: {m.text}\n"
+                f"who could know it: {(m.body or {}).get('eligibility') or 'anyone who holds it'}\n"
+                f"answer it with \"re\": \"{m.id}\", citing what the answer rests on")
     else:
         body = m.text
+        if m.body is not None:
+            body = (body + "\n" if body else "") + json.dumps(m.body, indent=1, ensure_ascii=False)
+        if m.check:
+            body += f"\ncheck: {m.check}"
     cites = f"\nrests on: {', '.join(m.cites)}" if m.cites else ""
     return f"{head}\n{body}{cites}"
 
 
-# --- what each kind of turn asks, and the shape of its answer ---------------------------
+# --- the protocol text: how to answer, never what about -----------------------------------
 
-_CITES = ('`cites` names the memory records (their ids) or job data the text rests on; say '
-          'nothing you cannot support. Each list may be empty.')
+_CITES = ('`cites` names the memory records (their ids) or the data the text rests on; say nothing '
+          'you cannot support. Every list may be empty.')
 _ITEMS = ('"answers": [{"re": "<request id>", "text": "...", "cites": ["..."]}], '
+          '"offers": [{"to": "<participant or room>", "text": "...", "cites": ["..."]}], '
           '"requests": [{"need": "...", "eligibility": "who could know it"}]')
-
-LEADS = {
-    "report": ("Report on your work since the last meeting: what ran, what you made of it, and what "
-               "you are watching. The facts are in your opening; say what you make of them, in a few "
-               "sentences."),
-    "address": ("You have heard the members. Give your own status, and tell the members what has "
-                "changed that they should know: the operator's intent, events, shifted priorities. It "
-                "is what each member should remember, not a direction for this meeting. You may ask "
-                "the room for information you need."),
-    "exchange": ("Other members may know things that bear on your work, and you may know things that "
-                 "bear on theirs. Answer the open requests you can serve from your own memory or your "
-                 "work's data; offer a member information it has not asked for when it bears on its "
-                 "work; and announce requests for what you need."),
-    "control": ("Decide whether to hold another round: hold one while a request is open that a member "
-                "could answer, or when an answer raised a question worth asking. You may answer "
-                "requests and announce your own."),
-    "summary": ("The members do not read what was said here; they read your summary of it. Say what "
-                "was asked, what was answered and by whom, what was offered, and what is still open, "
-                "keeping the record ids each point rests on."),
-    "submit": "Submit to {manager}, using what the meeting brought out, or decline.",
-    "decide": "Decide. Everything submitted, with its check, is in the minutes.",
-    "respond": ("{manager} has decided; the decision is above. If you disagree with what became of "
-                "what you submitted, or of a point you raised, say so: it is recorded, and {manager} "
-                "reads it at the next meeting."),
-}
-
-SHAPES = {
-    "report": '{"report": "..."}',
-    "address": ('{"status": "...", "updates": ["..."], "requests": [{"need": "...", "eligibility": "..."}]}'
-                ' Each list may be empty.'),
-    "exchange": '{' + _ITEMS + ', "offers": [{"to": "<scope>", "text": "...", "cites": ["..."]}]} ' + _CITES,
-    "control": '{"another": true or false, "reason": "...", ' + _ITEMS + '} ' + _CITES,
-    "summary": '{"summary": "...", "cites": ["..."]}',
-    "submit": '{"items": [...], "decline": "<when you submit nothing: why>"}',
-    "decide": "",
-    "respond": '{"response": "..."}, or {"response": null} when you have nothing to add',
+PROTOCOL = {
+    "each": ('Answer with one JSON object: {"text": "...", "cites": ["..."], "body": {...}}, giving a body '
+             'only when the question above asks for one; or {"decline": "<why>"} to decline. ' + _CITES),
+    "chair": ('Answer with one JSON object: {"text": "...", "cites": ["..."], "body": {...}, "requests": '
+              '[{"need": "...", "eligibility": "who could know it"}]}, giving a body only when the question '
+              'above asks for one and requests only for information you want the room to supply; or '
+              '{"decline": "<why>"} to decline. ' + _CITES),
+    "exchange": ("The participants may know things that bear on each other's work. Answer the open requests "
+                 "you can serve from your own memory, offer a participant information it has not asked for "
+                 "when it bears on its work, and request what you need. Answer with one JSON object: {"
+                 + _ITEMS + "}. " + _CITES),
+    "control": ("Decide whether to hold another round: hold one while a request is open that someone could "
+                "answer, or when an answer raised a question worth asking. You may also answer, offer and "
+                'request. Answer with one JSON object: {"another": true or false, "reason": "...", '
+                + _ITEMS + "}. " + _CITES),
+    "summary": ("The members do not read what was said here; they read your summary of it. Say what was "
+                "said, asked, answered and by whom, offered, and what is still open, keeping the message ids "
+                'each point rests on. Answer with one JSON object: {"text": "...", "cites": ["..."]}.'),
 }
 
 
-def _text(v, cap: int = TEXT_CAP) -> str:
-    return str(v).strip()[:cap] if isinstance(v, (str, int, float)) else ""
+def _cut(v, cap: int, what: str, dropped: list[str]) -> str:
+    if v is None:
+        return ""
+    if not isinstance(v, (str, int, float)) or isinstance(v, bool):
+        dropped.append(f"{what}: not text")
+        return ""
+    s = str(v).strip()
+    if len(s) > cap:
+        dropped.append(f"{what}: cut at {cap} characters")
+    return s[:cap]
 
 
-def _cites(v) -> tuple[str, ...]:
-    return tuple(_text(c, 200) for c in (v if isinstance(v, list) else []) if _text(c, 200))[:CITES_CAP]
+def _cites(v, what: str, dropped: list[str]) -> tuple[str, ...]:
+    if v is None:
+        return ()
+    if not isinstance(v, list):
+        dropped.append(f"{what}: not a list")
+        return ()
+    out = [c for i, x in enumerate(v) if (c := _cut(x, CITE_CAP, f"{what}[{i}]", dropped))]
+    if len(out) > CITES_CAP:
+        dropped.append(f"{what}: cut at {CITES_CAP} entries")
+    return tuple(out[:CITES_CAP])
 
 
-def _items(parsed: dict, key: str) -> list[dict]:
+def _unknown(parsed: Mapping, allowed: tuple[str, ...], where: str, dropped: list[str]) -> None:
+    for k in parsed:
+        if k not in allowed:
+            dropped.append(f"{where}unknown key {k!r}")
+
+
+def _list(parsed: Mapping, key: str, dropped: list[str]) -> list[dict]:
     v = parsed.get(key)
-    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    if v is None:
+        return []
+    if not isinstance(v, list):
+        dropped.append(f"{key}: not a list")
+        return []
+    out = []
+    for i, x in enumerate(v):
+        if isinstance(x, dict):
+            _unknown(x, ITEM_READS[key], f"{key}[{i}]: ", dropped)
+            out.append(x)
+        else:
+            dropped.append(f"{key}[{i}]: not an object")
+    return out
 
 
-def check_agenda(meeting: Meeting) -> None:
-    """Refuse an agenda this module cannot run, naming what is wrong."""
+def check_agenda(meeting: Meeting, validate: Mapping[str, Check] | None = None) -> None:
+    """Refuse a meeting this module cannot hold, naming what is wrong."""
+    mid = meeting.id
+    if not NAME.match(mid):
+        raise ValueError(f"meeting id {mid!r} must match {NAME.pattern}")
+    if not NAME.match(meeting.where):
+        raise ValueError(f"meeting {mid}: room {meeting.where!r} must match {NAME.pattern}")
     if not meeting.members:
-        raise ValueError(f"meeting {meeting.id} has no members")
-    if meeting.manager in meeting.members:
-        raise ValueError(f"{meeting.manager} chairs meeting {meeting.id} and cannot also be a member")
+        raise ValueError(f"meeting {mid} has no members")
+    if len(set(meeting.members)) != len(meeting.members):
+        raise ValueError(f"meeting {mid}: members repeat: {list(meeting.members)}")
+    if ROOM in meeting.members or meeting.chair == ROOM:
+        raise ValueError(f"meeting {mid}: {ROOM!r} names the whole room and cannot be a participant")
+    if meeting.chair is not None and meeting.chair in meeting.members:
+        raise ValueError(f"{meeting.chair} chairs meeting {mid} and cannot also be a member")
     if not meeting.agenda:
-        raise ValueError(f"meeting {meeting.id} has no agenda")
+        raise ValueError(f"meeting {mid} has no agenda")
     names = [p.name for p in meeting.agenda]
     if len(set(names)) != len(names):
-        raise ValueError(f"meeting {meeting.id}: phase names repeat: {names}")
+        raise ValueError(f"meeting {mid}: phase names repeat: {names}")
     for p in meeting.agenda:
-        if p.kind not in KINDS:
-            raise ValueError(f"phase {p.name}: unknown kind {p.kind!r}, one of {KINDS}")
-        if p.seen not in VISIBILITY:
+        if p.speakers not in SPEAKERS:
+            raise ValueError(f"phase {p.name}: unknown speakers {p.speakers!r}, one of {SPEAKERS}")
+        if p.visibility not in VISIBILITY:
             raise ValueError(f"phase {p.name}: unknown visibility {p.visibility!r}, one of {VISIBILITY}")
-        if p.kind in ("submit", "decide") and not p.form.strip():
-            raise ValueError(f"phase {p.name}: a {p.kind} phase must say what its answer contains (form)")
+        if p.visibility not in ALLOWED[p.speakers]:
+            raise ValueError(f"phase {p.name}: visibility {p.visibility!r} is not allowed on a {p.speakers} "
+                             f"phase, only {ALLOWED[p.speakers]}")
+        if meeting.chair is None and (p.speakers == "chair" or p.visibility == "summarized"):
+            raise ValueError(f"phase {p.name}: a {p.speakers if p.speakers == 'chair' else 'summarized'} "
+                             f"phase needs a chair, and meeting {mid} has none")
+        if p.speakers in ("each", "chair") and not p.ask.strip():
+            raise ValueError(f"phase {p.name}: an {p.speakers} phase must say what it asks (ask)")
         if not 1 <= p.rounds <= ROUND_CEILING:
             raise ValueError(f"phase {p.name}: rounds must be 1 to {ROUND_CEILING}")
+    by_name = {p.name: p for p in meeting.agenda}
+    for name in validate or {}:
+        if name not in by_name:
+            raise ValueError(f"validate names phase {name!r}, which is not in the agenda")
+        if by_name[name].speakers == "exchange":
+            raise ValueError(f"validate names phase {name!r}, an exchange, which has no body to check")
 
 
 class _Room:
-    def __init__(self, meeting: Meeting, ask: Ask, workers: int):
-        self.meeting, self.ask, self.workers = meeting, ask, max(1, workers)
-        self.minutes = Minutes(meeting, attendance={s: "present" for s in (meeting.manager, *meeting.members)})
+    def __init__(self, meeting: Meeting, ask: Ask, validate: Mapping[str, Check], workers: int):
+        self.meeting, self.ask, self.validate, self.workers = meeting, ask, validate, max(1, workers)
+        self.chair = meeting.chair
+        people = (*([meeting.chair] if meeting.chair else []), *meeting.members)
+        self.minutes = Minutes(meeting, attendance={s: "present" for s in people})
         self.read: dict[str, int] = {}
-        self.mgr = meeting.manager
 
     def present(self) -> list[str]:
         return [m for m in self.meeting.members if self.minutes.attendance[m] == "present"]
 
-    def say(self, phase: Phase, rnd: int, sender: str, kind: str, text: str, *, to: str = ROOM, re: str = "",
-            cites: tuple[str, ...] = (), body: dict | None = None, audience: tuple[str, ...] | None = None) -> Message:
-        m = Message(id=f"m{len(self.minutes.messages) + 1}", phase=phase.name, round=rnd, sender=sender, kind=kind,
-                    text=text, to=to, re=re, cites=cites, body=body, audience=audience)
+    def say(self, phase: Phase, rnd: int, sender: str, kind: str, text: str, **kw) -> Message:
+        m = Message(id=f"m{len(self.minutes.messages) + 1}", phase=phase.name, round=rnd, sender=sender,
+                    kind=kind, text=text, **kw)
         self.minutes.messages.append(m)
         return m
 
     def audience(self, phase: Phase, sender: str, kind: str, to: str = ROOM,
                  asker: str = "") -> tuple[str, ...] | None:
-        """Who besides the manager reads this message, by the phase's visibility."""
-        if sender == self.mgr or kind in ("absent", "summary"):
+        """Who besides the chair reads this message, by the phase's visibility."""
+        if sender == self.chair or kind in ("absent", "summary", "control"):
             return None
-        vis = phase.seen
+        vis = phase.visibility
         if vis == "full":
             return None
         if vis in ("blind", "summarized"):
             return (sender,)
         if kind == "answer":                     # addressed
-            return (sender, asker) if asker else (sender,)
+            return (sender, asker) if asker and asker != sender else (sender,)
         if kind == "offer" and to != ROOM:
             return (sender, to)
         return None
 
-    def instructions(self, phase: Phase, lead_kind: str, rnd: int = 0) -> str:
-        own = lead_kind == phase.kind
-        lead = (phase.instructions if phase.instructions and own else LEADS[lead_kind]).format(manager=self.mgr)
-        if lead_kind == "control":
+    def prompt(self, phase: Phase, step: str, rnd: int) -> str:
+        """The phase, what it asks, and how to answer."""
+        if step == "control":
             title = f"Round {rnd} of {phase.name.upper()} has ended (at most {phase.rounds})"
-        elif lead_kind == "summary":
+        elif step == "summary":
             title = f"SUMMARY of {phase.name.upper()}" + (f", round {rnd}" if rnd else "")
         else:
-            title = phase.name.upper() + (f", round {rnd} of at most {phase.rounds}" if phase.kind == "exchange" else "")
-        form = f" {phase.form.strip()}" if phase.form.strip() and own else ""
-        shape = SHAPES[lead_kind]
-        return f"{title}. {lead}{form}" + (f" Answer with one JSON object: {shape}" if shape else "")
+            title = phase.name.upper() + (f", round {rnd} of at most {phase.rounds}"
+                                          if phase.speakers == "exchange" else "")
+        ask = phase.ask.strip() if step == phase.speakers and phase.ask.strip() else ""
+        return f"{title}.\n\n" + (f"{ask}\n\n" if ask else "") + PROTOCOL[step]
 
     def turn(self, who: str, phase: Phase, step: str, rnd: int) -> Turn:
-        text = self.instructions(phase, step, rnd)
-        visible = tuple(m for m in self.minutes.messages if m.visible_to(who, self.mgr))
+        mt = self.meeting
+        visible = tuple(m for m in self.minutes.messages if m.visible_to(who, self.chair))
         start = self.read.get(who, -1)
         first = start < 0
         new = tuple(m for m in visible if int(m.id[1:]) > start)
-        intro = ""
-        if first:
-            others = [s for s in (self.mgr, *self.meeting.members) if s != who]
-            intro = (f"You are {who}, {'chairing' if who == self.mgr else 'a member of'} {self.mgr}'s meeting "
-                     f"(meeting {self.meeting.id}) with {', '.join(others)}.\n\n")
+        others = [s for s in self.minutes.attendance if s != who]
+        role = "chair" if who == self.chair else "member"
+        intro = (f"You are {who}, {'chairing' if role == 'chair' else 'a member of'} meeting {mt.id} in room "
+                 f"{mt.where}, with {', '.join(others) or 'no one else'}"
+                 + (f"; {self.chair} chairs" if self.chair and role == "member" else "") + ".\n\n")
+        body = self.prompt(phase, step, rnd)
         said = ("\n\nSAID SINCE YOUR LAST TURN:\n\n" + "\n\n".join(render_message(m) for m in new)) if new else ""
-        return Turn(meeting=self.meeting.id, phase=phase.name, kind=phase.kind, step=step, round=rnd, member=who,
-                    role="manager" if who == self.mgr else "member", first=first,
-                    text=intro + text + said, new=new, seen=visible)
+        whole = ("\n\nEVERYTHING YOU MAY READ SO FAR:\n\n" + "\n\n".join(render_message(m) for m in visible)
+                 if visible else "")
+        return Turn(meeting=mt.id, room=mt.where, phase=phase.name, speakers=phase.speakers, step=step,
+                    round=rnd, member=who, role=role, first=first, text=(intro if first else "") + body + said,
+                    standalone=intro + body + whole, new=new, seen=visible)
 
-    def put(self, phase: Phase, turns: list[Turn]) -> list[tuple[Turn, Reply, dict]]:
-        """Ask every turn; none sees another's reply, whatever order they run in."""
+    def put(self, phase: Phase, turns: list[Turn]) -> list[tuple[Turn, Reply, dict, dict]]:
+        """Ask every turn; none sees another's reply, whatever order they run in. Returns,
+        per turn, the turn, its reply, the parsed answer and the turn's record."""
         mark = len(self.minutes.messages)
 
         def one(t: Turn) -> Reply:
@@ -376,8 +417,8 @@ class _Room:
                 r = Reply(state="failed", reason=f"{type(e).__name__}: {e}"[:400])
             if r.state not in STATES:
                 r = Reply(state="failed", reason=f"the transport returned state {r.state!r}", ref=r.ref)
-            if r.state in ("answered", "declined") and not isinstance(r.parsed, dict):
-                r = Reply(state="failed", reason=r.reason or "no JSON object in the answer", text=r.text, ref=r.ref)
+            if r.state == "answered" and not isinstance(r.parsed, dict):
+                r = Reply(state="failed", reason=r.reason or "no JSON object in the answer", ref=r.ref)
             return r
 
         if self.workers > 1 and len(turns) > 1:
@@ -388,159 +429,223 @@ class _Room:
         out = []
         for t, r in zip(turns, replies):
             self.read[t.member] = mark
-            self.minutes.turns.append({"phase": t.phase, "step": t.step, "round": t.round, "member": t.member,
-                                       "state": r.state, "reason": r.reason, "ref": r.ref})
+            record = {"phase": t.phase, "step": t.step, "round": t.round, "member": t.member,
+                      "state": r.state, "reason": r.reason, "ref": r.ref, "dropped": []}
+            self.minutes.turns.append(record)
             if r.state in ABSENT:
                 self.minutes.attendance[t.member] = f"absent ({r.state} at {t.phase}: {r.reason})"
                 self.say(phase, t.round, t.member, "absent", f"{t.member} is absent from here on: its {t.phase} "
                          f"turn {r.state}" + (f" ({r.reason})" if r.reason else "") + ".")
-            out.append((t, r, r.parsed if isinstance(r.parsed, dict) else {}))
+            out.append((t, r, r.parsed if isinstance(r.parsed, dict) else {}, record))
         return out
 
-    def manager_turn(self, phase: Phase, lead_kind: str, rnd: int = 0) -> dict | None:
-        """One turn of the manager's; None when it is absent, which ends the meeting."""
-        ((_t, r, p),) = self.put(phase, [self.turn(self.mgr, phase, lead_kind, rnd)])
+    def chair_turn(self, phase: Phase, step: str, rnd: int = 0) -> tuple[dict, dict] | None:
+        """One turn of the chair's; None when it is absent, which ends the meeting."""
+        assert self.chair is not None
+        ((_t, r, p, rec),) = self.put(phase, [self.turn(self.chair, phase, step, rnd)])
         if r.state in ABSENT:
-            self.minutes.ended = f"{self.mgr} could not take its {phase.name} turn ({r.state}: {r.reason})"
+            self.minutes.ended = f"{self.chair} could not take its {phase.name} turn ({r.state}: {r.reason})"
             return None
-        return p
+        return p, rec
 
-    def members_turn(self, phase: Phase, rnd: int = 0) -> list[tuple[Turn, Reply, dict]]:
-        return [(t, r, p) for t, r, p in self.put(phase, [self.turn(m, phase, phase.kind, rnd) for m in self.present()])
-                if r.state not in ABSENT]
+    def members_turn(self, phase: Phase, rnd: int = 0) -> list[tuple[Turn, Reply, dict, dict]]:
+        return [x for x in self.put(phase, [self.turn(m, phase, phase.speakers, rnd) for m in self.present()])
+                if x[1].state not in ABSENT]
 
-    def exchange_items(self, phase: Phase, rnd: int, sender: str, parsed: dict) -> int:
-        """Answers, offers and requests from one reply; returns how many were said."""
-        participants = {self.mgr, *self.meeting.members}
-        # A request is answerable by whoever may read it; in a summarized phase the room reads
-        # the requests through the summary, which names them by id.
-        requests = {m.id: m.sender for m in self.minutes.messages if m.kind == "request"
-                    and (m.visible_to(sender, self.mgr) or (phase.seen == "summarized" and m.phase == phase.name))}
+    def requests_readable(self, phase: Phase, reader: str) -> dict[str, str]:
+        """Request id -> who asked, for every request `reader` may answer. In a summarized
+        phase the room reads that phase's requests through the summary, which names them."""
+        return {m.id: m.sender for m in self.minutes.messages if m.kind == "request"
+                and (m.visible_to(reader, self.chair) or (phase.visibility == "summarized" and m.phase == phase.name))}
+
+    def items(self, phase: Phase, rnd: int, sender: str, parsed: Mapping, dropped: list[str],
+              keys: tuple[str, ...] = ("answers", "offers", "requests")) -> int:
+        """The exchange items in one answer; returns how many were said."""
+        participants = set(self.minutes.attendance)
         said = 0
-        for a in _items(parsed, "answers"):
-            text, re = _text(a.get("text")), _text(a.get("re"), 20)
-            if text and re in requests:
-                self.say(phase, rnd, sender, "answer", text, re=re, cites=_cites(a.get("cites")), to=requests[re],
-                         audience=self.audience(phase, sender, "answer", asker=requests[re]))
+        if "answers" in keys:
+            requests = self.requests_readable(phase, sender)
+            for i, a in enumerate(_list(parsed, "answers", dropped)):
+                text = _cut(a.get("text"), TEXT_CAP, f"answers[{i}].text", dropped)
+                re_ = _cut(a.get("re"), 40, f"answers[{i}].re", dropped)
+                if re_ not in requests:
+                    dropped.append(f"answers[{i}]: {re_ or '(no re)'} is not a request {sender} can read")
+                    continue
+                if not text:
+                    dropped.append(f"answers[{i}]: no text")
+                    continue
+                self.say(phase, rnd, sender, "answer", text, re=re_, to=requests[re_],
+                         cites=_cites(a.get("cites"), f"answers[{i}].cites", dropped),
+                         audience=self.audience(phase, sender, "answer", asker=requests[re_]))
                 said += 1
-        for o in _items(parsed, "offers"):
-            text, to = _text(o.get("text")), _text(o.get("to"), 80)
-            if text:
-                to = to if to in participants - {sender} else ROOM
-                self.say(phase, rnd, sender, "offer", text, to=to, cites=_cites(o.get("cites")),
+        if "offers" in keys:
+            for i, o in enumerate(_list(parsed, "offers", dropped)):
+                text = _cut(o.get("text"), TEXT_CAP, f"offers[{i}].text", dropped)
+                to = _cut(o.get("to"), 80, f"offers[{i}].to", dropped) or ROOM
+                if to != ROOM and to not in participants - {sender}:
+                    dropped.append(f"offers[{i}]: {to!r} is not another participant of this meeting")
+                    continue
+                if not text:
+                    dropped.append(f"offers[{i}]: no text")
+                    continue
+                self.say(phase, rnd, sender, "offer", text, to=to,
+                         cites=_cites(o.get("cites"), f"offers[{i}].cites", dropped),
                          audience=self.audience(phase, sender, "offer", to=to))
                 said += 1
-        for q in _items(parsed, "requests"):
-            need = _text(q.get("need"))
-            if need:
-                self.say(phase, rnd, sender, "request", need, body={"eligibility": _text(q.get("eligibility"), 300)},
+        if "requests" in keys:
+            for i, q in enumerate(_list(parsed, "requests", dropped)):
+                need = _cut(q.get("need"), TEXT_CAP, f"requests[{i}].need", dropped)
+                if not need:
+                    dropped.append(f"requests[{i}]: no need")
+                    continue
+                self.say(phase, rnd, sender, "request", need,
+                         body={"eligibility": _cut(q.get("eligibility"), 300, f"requests[{i}].eligibility",
+                                                   dropped)},
                          audience=self.audience(phase, sender, "request"))
                 said += 1
         return said
 
+    def statement(self, phase: Phase, sender: str, parsed: Mapping, record: dict) -> str:
+        """An `each` or `chair` answer, said; returns the participant's state for the phase."""
+        dropped: list[str] = record["dropped"]
+        step = phase.speakers
+        _unknown(parsed, READS[step], "", dropped)
+        text = _cut(parsed.get("text"), TEXT_CAP, "text", dropped)
+        cites = _cites(parsed.get("cites"), "cites", dropped)
+        body = parsed.get("body")
+        if body is not None and not isinstance(body, dict):
+            dropped.append("body: not an object")
+            body = None
+        decline = _cut(parsed.get("decline"), TEXT_CAP, "decline", dropped)
+        audience = self.audience(phase, sender, "said")
+        if not text and body is None:
+            self.say(phase, 0, sender, "declined", decline or "(no answer and no reason)", audience=audience)
+            if step == "chair":
+                self.items(phase, 0, sender, parsed, dropped, keys=("requests",))
+            return "declined"
+        if decline:
+            dropped.append("decline: ignored, the answer has a text or a body")
+        check = ""
+        if phase.name in self.validate:
+            if body is None:
+                check = "no body"
+            else:
+                try:
+                    check = self.validate[phase.name](sender, body) or "ok"
+                except Exception as e:   # a check that raises fails the body, not the meeting
+                    check = f"the check raised {type(e).__name__}: {e}"[:400]
+        self.say(phase, 0, sender, "said", text, cites=cites, body=body, check=check, audience=audience)
+        if step == "chair":
+            self.items(phase, 0, sender, parsed, dropped, keys=("requests",))
+        return "invalid" if check not in ("", "ok") else "answered"
+
     def summarize(self, phase: Phase, rnd: int = 0) -> bool:
-        """The manager's summary of a summarized phase (or exchange round), for the room;
-        False when the manager is absent."""
-        p = self.manager_turn(phase, "summary", rnd)
-        if p is None:
+        """The chair's summary of a summarized phase (or exchange round), for the room; False
+        when the chair is absent."""
+        got = self.chair_turn(phase, "summary", rnd)
+        if got is None:
             return False
-        self.say(phase, rnd, self.mgr, "summary", _text(p.get("summary")) or "(no summary)",
-                 cites=_cites(p.get("cites")))
+        p, rec = got
+        _unknown(p, READS["summary"], "", rec["dropped"])
+        self.say(phase, rnd, self.chair or "", "summary", _cut(p.get("text"), TEXT_CAP, "text", rec["dropped"])
+                 or "(no summary)", cites=_cites(p.get("cites"), "cites", rec["dropped"]))
+        return True
+
+    def each(self, phase: Phase) -> bool:
+        states = self.minutes.states.setdefault(phase.name, {})
+        for t, r, p, rec in self.put(phase, [self.turn(m, phase, "each", 0) for m in self.present()]):
+            states[t.member] = r.state if r.state in ABSENT else self.statement(phase, t.member, p, rec)
+        for m in self.meeting.members:
+            states.setdefault(m, "absent")
+        if phase.visibility == "summarized" and any(m.phase == phase.name and m.kind in ("said", "declined")
+                                                    for m in self.minutes.messages):
+            return self.summarize(phase)
+        return True
+
+    def chair_phase(self, phase: Phase) -> bool:
+        got = self.chair_turn(phase, "chair")
+        states = self.minutes.states.setdefault(phase.name, {})
+        if got is None:
+            states[self.chair or ""] = self.minutes.turns[-1]["state"]
+            return False
+        p, rec = got
+        states[self.chair or ""] = self.statement(phase, self.chair or "", p, rec)
         return True
 
     def exchange(self, phase: Phase) -> bool:
-        """An exchange's rounds; False when the manager is absent."""
+        """An exchange's rounds; False when the chair is absent."""
         mins = self.minutes
         for rnd in range(1, phase.rounds + 1):
             if not self.present():
                 mins.stopped[phase.name] = "no member is present"
                 return True
             mins.rounds[phase.name] = rnd
-            said = sum(self.exchange_items(phase, rnd, t.member, p) for t, _r, p in self.members_turn(phase, rnd))
+            said = 0
+            for t, _r, p, rec in self.members_turn(phase, rnd):
+                _unknown(p, READS["exchange"], "", rec["dropped"])
+                said += self.items(phase, rnd, t.member, p, rec["dropped"])
             if not said:
                 mins.stopped[phase.name] = f"nothing was said in round {rnd}"
                 return True
-            if phase.seen == "summarized" and not self.summarize(phase, rnd):
+            if phase.visibility == "summarized" and not self.summarize(phase, rnd):
                 return False
             if rnd == phase.rounds:
                 mins.stopped[phase.name] = f"the round limit ({phase.rounds})"
                 return True
-            p = self.manager_turn(phase, "control", rnd)
-            if p is None:
+            if self.chair is None:
+                continue
+            got = self.chair_turn(phase, "control", rnd)
+            if got is None:
                 return False
-            self.exchange_items(phase, rnd, self.mgr, p)
-            reason = _text(p.get("reason"), 600)
+            p, rec = got
+            _unknown(p, READS["control"], "", rec["dropped"])
+            self.items(phase, rnd, self.chair, p, rec["dropped"])
+            reason = _cut(p.get("reason"), TEXT_CAP, "reason", rec["dropped"])
             another = p.get("another") is True
-            self.say(phase, rnd, self.mgr, "control", ("Another round. " if another else "The exchange ends. ") + reason)
+            self.say(phase, rnd, self.chair, "control",
+                     ("Another round. " if another else "The exchange ends. ") + reason)
             if not another:
-                mins.stopped[phase.name] = f"{self.mgr} ended it: {reason}" if reason else f"{self.mgr} ended it"
+                mins.stopped[phase.name] = f"{self.chair} ended it" + (f": {reason}" if reason else "")
                 return True
         return True
 
-    def submit(self, phase: Phase, validate: Validate | None) -> None:
-        states = self.minutes.states.setdefault(phase.name, {})
-        for t, _r, p in self.members_turn(phase):
-            items = _items(p, "items")
-            if not items:
-                states[t.member] = "decline"
-                self.say(phase, 0, t.member, "decline", _text(p.get("decline"), 600) or "(no reason given)",
-                         to=self.mgr, audience=self.audience(phase, t.member, "decline"))
-                continue
-            ok = 0
-            for item in items:
-                problem = (validate(phase.name, t.member, item) if validate else "") or ""
-                ok += not problem
-                self.say(phase, 0, t.member, "submission", "", to=self.mgr, body={"item": item, "check": problem or "ok"},
-                         audience=self.audience(phase, t.member, "submission"))
-            states[t.member] = "submitted" if ok else "invalid"
-        for m in self.meeting.members:
-            states.setdefault(m, "absent")
+
+def keep(minutes: Minutes, root: Path | str | None = None) -> Path:
+    """Write the minutes to `<root>/<room>/minutes/<id>.json` (root: ~/.thalamus/rooms) and
+    return the path. An id the room has already kept is refused (FileExistsError): kept
+    minutes are a record, and a second meeting under the same id would overwrite one."""
+    base = Path(root) if root else Path.home() / ".thalamus" / "rooms"
+    path = base / minutes.meeting.where / "minutes" / f"{minutes.meeting.id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("x", encoding="utf-8") as f:
+        json.dump(minutes.as_dict(), f, indent=1, ensure_ascii=False)
+    return path
 
 
-def conduct(meeting: Meeting, ask: Ask, *, validate: Validate | None = None, workers: int = 1) -> Minutes:
+def conduct(meeting: Meeting, ask: Ask, *, validate: Mapping[str, Check] | None = None,
+            workers: int = 1) -> Minutes:
     """Hold `meeting` through its agenda and return its minutes.
 
-    `validate(phase, member, item)` returns why a submitted item is not valid, or "" when
-    it is. `workers` is how many turns of one phase may run at once; it changes wall time
-    only.
+    `validate` maps a phase name to its check, `check(member, body)`, which returns why
+    the body is not valid, or "" when it is. `workers` is how many turns of one phase may
+    run at once; it changes wall time only, and `ask` must then be safe to call from
+    several threads.
     """
-    check_agenda(meeting)
-    room = _Room(meeting, ask, workers)
-    mins = room.minutes
+    check_agenda(meeting, validate)
+    room = _Room(meeting, ask, dict(validate or {}), workers)
     for phase in meeting.agenda:
-        if phase.kind in ("report", "exchange", "submit", "respond") and not room.present():
-            mins.stopped[phase.name] = "no member is present"
+        if phase.speakers == "chair":
+            ok = room.chair_phase(phase)
+        elif not room.present():
+            if phase.speakers == "exchange":
+                room.minutes.stopped[phase.name] = "no member is present"
+            else:
+                room.minutes.states[phase.name] = {m: "absent" for m in meeting.members}
             continue
-        if phase.kind == "report":
-            for t, _r, p in room.members_turn(phase):
-                room.say(phase, 0, t.member, "report", _text(p.get("report")) or "(nothing to report)",
-                         audience=room.audience(phase, t.member, "report"))
-        elif phase.kind == "address":
-            p = room.manager_turn(phase, "address")
-            if p is None:
-                return mins
-            room.say(phase, 0, room.mgr, "status", _text(p.get("status")) or "(no status)")
-            for u in p.get("updates") or []:
-                if _text(u):
-                    room.say(phase, 0, room.mgr, "update", _text(u))
-            room.exchange_items(phase, 0, room.mgr, {"requests": p.get("requests")})
-        elif phase.kind == "exchange":
-            if not room.exchange(phase):
-                return mins
-        elif phase.kind == "submit":
-            room.submit(phase, validate)
-        elif phase.kind == "decide":
-            p = room.manager_turn(phase, "decide")
-            if p is None:
-                return mins
-            room.say(phase, 0, room.mgr, "decision", _text(p.get("summary")), body=p)
-        elif phase.kind == "respond":
-            for t, _r, p in room.members_turn(phase):
-                if _text(p.get("response")):
-                    room.say(phase, 0, t.member, "response", _text(p.get("response")), to=room.mgr,
-                             audience=room.audience(phase, t.member, "response"))
-        if phase.kind in ("report", "submit", "respond") and phase.seen == "summarized" \
-                and any(m.phase == phase.name and m.sender != room.mgr for m in mins.messages):
-            if not room.summarize(phase):
-                return mins
-    return mins
+        elif phase.speakers == "each":
+            ok = room.each(phase)
+        else:
+            ok = room.exchange(phase)
+        if not ok:
+            break
+    return room.minutes

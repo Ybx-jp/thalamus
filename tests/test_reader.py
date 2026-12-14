@@ -986,6 +986,10 @@ class _RecallChain:
         self._value_keys = keys
         return self
 
+    def values(self, key):
+        self._values_key = key
+        return self
+
     @staticmethod
     def _satisfies(row, key, value):
         actual = str(row.get(key, ""))
@@ -1010,6 +1014,8 @@ class _RecallChain:
                     for row in rows if row.get("container")]
         if self._id_only:
             return [row["id"] for row in rows]
+        if getattr(self, "_values_key", None):
+            return [row.get(self._values_key, "") for row in rows]
         return [{key: [row.get(key, "")] for key in self._value_keys} for row in rows]
 
 
@@ -1378,3 +1384,38 @@ def test_rejected_options_render_under_their_decision_and_outcome_kind_beside_it
             "[scope:designer:claim:r1]") in lines
     assert "  - _outcome_kind:_ reversed" in lines
     assert "u3" not in text
+
+
+def test_a_room_puts_its_matched_sessions_first_outside_the_limit(monkeypatch):
+    """
+    Scenario: the caller is in a room, and one session the query matched was held there
+
+    Verifications:
+    - the room's matched session leads, labelled as the room's, and is not repeated
+      in the window below it
+    - the window below is the one the query gets without a room, less that session
+    - a session of the room the query did not match well enough is not added
+    - a room the query matched nothing from adds nothing and costs one lookup
+    - `room_only` returns the room's window alone
+
+    The room window ranks only what the query already matched, under the same floor, so
+    a room cannot put its conclusions in front of a query they do not answer.
+    """
+    _stub_loaders(monkeypatch)
+    from thalamus.substrate.reader import recall
+
+    rows = [{**r, "room": "lab"} if r.get("session_id") in ("s1", "s2") else r for r in _RECALL_ROWS]
+    graph = _RecallGraph(rows)
+    results = recall(graph, "tinkergraph retrieval", limit=4, knowledge_scopes=["literature"], room="lab")
+    assert results[0] == ("session", "s1", "from this room (`lab`), earlier · matched on: tinkergraph, retrieval")
+    assert [r for r in results[1:] if r[0] == "session"] == [], "s1 is not repeated; s2 is under the floor"
+    assert graph.traversals == 4 * 2 + 1
+    plain = recall(_RecallGraph(rows), "tinkergraph retrieval", limit=4, knowledge_scopes=["literature"])
+    assert results[1:] == [r for r in plain if r[0] != "session"], "the rest is the window without s1"
+
+    graph = _RecallGraph(rows)
+    elsewhere = recall(graph, "tinkergraph retrieval", limit=4, knowledge_scopes=["literature"], room="other")
+    assert ("session", "s1", "matched on: tinkergraph, retrieval") in elsewhere
+
+    graph = _RecallGraph(rows)
+    assert recall(graph, "tinkergraph retrieval", room="lab", room_only=True) == [results[0]]
