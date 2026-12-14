@@ -42,7 +42,7 @@ def ledger_row(sid, scope="main", cwd="/repo", pane="", ts="2026-08-09T00:00:00Z
 @pytest.mark.parametrize("cwd,slug", [
     ("/home/op/code/thalamus", "-home-op-code-thalamus"),
     ("/home/op/.claude/plugins", "-home-op--claude-plugins"),        # `.` and `/` both
-    ("/home/op/Documents/resume-workbench", "-home-op-Documents-resume-workbench"),
+    ("/home/op/Documents/notes-workbench", "-home-op-Documents-notes-workbench"),
     ("/tmp/a__b", "-tmp-a--b"),                                        # `_` too
 ])
 def test_project_slug_matches_claude_codes_flattening(cwd, slug):
