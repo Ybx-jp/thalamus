@@ -88,6 +88,7 @@ CASE_MODULES = (
     "qe.cases.console_host_gate_hostile_shapes",
     "qe.cases.console_host_gate_ambiguous_host",
     "qe.cases.bootstrap_list_crash",
+    "qe.cases.pin_room_from_env",
     "qe.cases.confined_scope_spawn",
     "qe.cases.extraction_hash_value_dropped",
     "qe.cases.extraction_empty_answer",
