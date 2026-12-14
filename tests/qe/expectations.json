@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "app-session-refusals-drop-same-second-block",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "block at 10:00:05Z after a poll at 10:00:05.200: refusals=[]",
+      "triaged_at_rev": "e4ebffa",
+      "note": "Issue #578. app_sessions.refusals keeps a guard row only when its whole-second ts sorts strictly after the cursor's second, so a block later in the previous poll's second is never reported. Including the cursor's own second makes this entry stale."
     }
   ]
 }
