@@ -2539,6 +2539,17 @@ def _no_real_tailscale(monkeypatch):
     ("", False),
     ("[::1", False),
     ("127.0.0.1:99999", False),
+    # Not `uri-host [ ":" port ]`, so naming no host: a URL parse would read each as
+    # the listed name, and a proxy reading it otherwise would route elsewhere (#532).
+    (f"evil.example@{PROXY}", False),
+    (f"{PROXY}/x", False),
+    (f"{PROXY}?x", False),
+    (f"{PROXY}#x", False),
+    (f"{PROXY} evil.example", False),
+    (f"evil.example@{TAILNET}", False),
+    ("evil.example@127.0.0.1", False),
+    # The field's own optional whitespace is not part of the value.
+    (f"  {PROXY}\t", True),
 ])
 def test_a_host_is_answered_only_when_it_is_the_consoles_own(host, expected):
     assert server.host_allowed(host, [PROXY], TAILNET) is expected
@@ -2645,6 +2656,37 @@ def test_a_rebound_write_is_refused_although_origin_matches_host(tmp_path):
                          {"Content-Type": "text/plain", "Host": PROXY,
                           "Origin": f"https://{PROXY}"})
     assert listed == 200
+
+
+def _get_with_host_lines(port: int, path: str, hosts: list[str]) -> int:
+    conn = HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.putrequest("GET", path, skip_host=True)
+    for host in hosts:
+        conn.putheader("Host", host)
+    conn.endheaders()
+    status = conn.getresponse().status
+    conn.close()
+    return status
+
+
+def test_a_second_host_line_is_refused_whichever_comes_first(tmp_path):
+    """Two `Host` lines name no single host (RFC 9112 §3.2). Reading only the first let
+    a proxy routing on the second reach the listed host's answer (#532)."""
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=[PROXY])
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        statuses = [_get_with_host_lines(post.port, "/api/panes", hosts) for hosts in (
+            [PROXY, "evil.example"], ["evil.example", PROXY], [PROXY, PROXY])]
+        assert not [c for c in post.fake.calls if "capture-pane" in c]
+        # The control: one line naming the listed host is answered.
+        single = _get_with_host_lines(post.port, "/api/panes", [PROXY])
+    assert statuses == [403, 403, 403]
+    assert single == 200
+
+
+def test_a_star_answers_a_request_with_two_host_lines(tmp_path):
+    cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=["*"])
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        assert _get_with_host_lines(post.port, "/api/panes", [PROXY, "evil.example"]) == 200
 
 
 def test_a_local_client_on_the_bound_socket_is_never_locked_out(tmp_path):

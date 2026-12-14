@@ -229,7 +229,11 @@ thalamus console --allow-host your.domain
 
 A refusal reads `403 {"error": "request addressed to a host this console does not
 answer to; add it with --allow-host", "host": "your.domain"}`, so the name to add is
-in the reply. `--allow-host '*'` answers every host and gives up this protection;
+in the reply. A request whose `Host` cannot be read as one name is refused the same
+way: two `Host` lines, or a value carrying userinfo, a path or a query
+(`evil.example@your.domain`, `your.domain/x`). A proxy that read such a field
+differently would otherwise route on a name the console never checked.
+`--allow-host '*'` answers every host and gives up this protection;
 the console prints a warning at startup when it is set. At startup it also prints
 the names it is answering to.
 

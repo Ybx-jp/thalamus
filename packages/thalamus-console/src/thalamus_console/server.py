@@ -2641,16 +2641,28 @@ def origin_key(origin: str) -> str | None:
 
 ANY_HOST = "*"
 
+# `Host` is `uri-host [ ":" port ]` (RFC 9112 §3.2, RFC 3986 §3.2.2): an IP literal in
+# brackets or a reg-name, then an optional port. Userinfo, a path, a query and spaces
+# are not part of it. `urlsplit` would read `evil.example@listed` and `listed/x` as
+# naming `listed`, so a field outside this shape is refused before it is parsed, and a
+# client or proxy that reads it another way never gets the listed host's answer.
+_HOST_FIELD = re.compile(
+    r"(?:\[[0-9A-Za-z:.%_~-]+\]|[A-Za-z0-9._~!$&'()*+,;=%-]*)(?::[0-9]*)?")
+
 
 def host_allowed(host_header: str, allowed: list[str], tailnet_name: str | None = None) -> bool:
     """May a request addressed to `host_header` be answered?
 
     `allowed` is `--allow-host`; `tailnet_name` is this machine's Tailscale name, or
     None when there is none. The port plays no part: a rebinding page reaches the
-    console on the console's own port, so the port never tells the two apart.
+    console on the console's own port, so the port never tells the two apart. A value
+    that is not `uri-host [ ":" port ]` names no host and is refused.
     """
     if ANY_HOST in allowed:
         return True
+    host_header = host_header.strip(" \t")  # the field's optional whitespace, RFC 9110 §5.5
+    if not _HOST_FIELD.fullmatch(host_header):
+        return False
     _, hostname, _ = _authority(f"//{host_header}") or ("", None, None)
     if not hostname:
         return False  # absent, empty, or unparseable: nothing to vouch for
@@ -2812,9 +2824,14 @@ class Handler(BaseHTTPRequestHandler):
 
         Tailscale is asked only for a name nothing else accounts for, and asked again
         before that name is refused, in case the machine's name arrived after the first
-        lookup.
+        lookup. A request with more than one `Host` line names no single host (RFC 9112
+        §3.2), and a proxy reading the other line would route on a name never checked
+        here, so it is refused unless every host is answered.
         """
-        host, allowed = self.headers.get("Host", ""), self.cfg.allowed_hosts
+        lines, allowed = self.headers.get_all("Host") or [""], self.cfg.allowed_hosts
+        if len(lines) > 1:
+            return ANY_HOST in allowed
+        host = lines[0]
         return (host_allowed(host, allowed)
                 or host_allowed(host, allowed, self.cfg.tailnet.get())
                 or host_allowed(host, allowed, self.cfg.tailnet.get(refresh=True)))

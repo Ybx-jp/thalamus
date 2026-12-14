@@ -38,6 +38,15 @@ none
 
 ## Verdicts
 
+- 2026-12-14T15:13:35-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "host_allowed" =sha256:7aafd77740aeea2fc80da46fd7b02ad8c8ca822ae066cefe075544afe1bdb94a
+  artifact: sha256:1b82191d473db224d2d2eb86233630152293d597e93fc27850c04bf78bd2e87f
+  note: propagated from a moved ground
+
+- 2026-12-14T15:16:00-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "host_allowed" =sha256:1b82191d473db224d2d2eb86233630152293d597e93fc27850c04bf78bd2e87f
+  note: host_allowed now refuses a Host value that is not uri-host [":" port] (userinfo, a path, a query, spaces) before parsing it, and strips the field's optional whitespace (#532). Every name the assertion says is answered still is, and every other name is still refused with 403; the change only refuses more malformed values.
+
 ## References
 
 - docs/console.md · standing · cites-as-live
