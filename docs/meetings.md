@@ -36,7 +36,7 @@ minutes = conduct(meeting, ask, validate={"blockers": check_blockers, "verdict":
 keep(minutes)
 ```
 
-`Meeting(id, members, agenda, room="", chair=None)`:
+`Meeting(id, members, agenda, room="", chair=None, limits=Limits(), speaker_limits={})`:
 
 | Field | Meaning |
 |---|---|
@@ -45,10 +45,11 @@ keep(minutes)
 | `agenda` | the phases, in order. Phase names do not repeat. |
 | `room` | the room the meeting is held in, same pattern as `id`. Default: `id`. |
 | `chair` | a scope that is not a member, or `None`. The chair takes the `chair` turns, reads everything, and decides whether an exchange holds another round. |
+| `limits`, `speaker_limits` | how much a participant may say per turn: `limits` for everyone, `speaker_limits` for the participants it names (§How much each participant says) |
 
 ## The agenda
 
-`Phase(name, speakers, ask="", visibility="full", rounds=1)`
+`Phase(name, speakers, ask="", visibility="full", rounds=1, limits=None, speaker_limits={})`
 
 | `speakers` | Who takes a turn |
 |---|---|
@@ -73,6 +74,30 @@ whose mechanics the module explains itself.
 Within one phase, turns are simultaneous: no participant reads another's answer to the same
 turn, whatever order the transport runs them in. The chair reads everything. What the chair
 says, a summary, and a notice that someone is absent reach everyone.
+
+### How much each participant says
+
+`Limits(text=2000, cites=12)` is how much one participant may say in one turn: the characters
+in each text it gives (its `text`, each answer, offer and request, a `reason` or a
+`decline`) and the records it may cite with each. Every turn states its participant's
+limits, and whatever goes past them is cut and noted as `dropped`.
+
+Limits shape what kind of meeting it is: a presentation where the chair says a lot and the
+members ask briefly, a review where the chair only decides, a standup where everyone says
+the same amount. A turn takes the most specific limits that name it: the phase's
+`speaker_limits` for that participant, then the phase's `limits`, then the meeting's
+`speaker_limits` for that participant, then the meeting's `limits`.
+
+```python
+Meeting(..., chair="lead", limits=Limits(text=1200),
+        agenda=(Phase("talk", "chair", ask="Present the design.", limits=Limits(text=8000, cites=40)),
+                Phase("questions", "exchange", rounds=2),
+                Phase("verdict", "chair", ask="Decide.", speaker_limits={"lead": Limits(text=600)})))
+```
+
+Each turn re-sends what was said since the participant's last turn, and the chair's
+summary and decision read everything, so the limits are also what bounds how large every
+later prompt grows.
 
 ### The exchange
 
@@ -144,7 +169,8 @@ as dropped:
   `answered`, `invalid` (its body failed the check), `declined`, `timeout`, `failed` or `absent`
   (absent before the phase began). A turn record's own `state` is the transport's: `answered`,
   `timeout` or `failed`.
-- Text is cut at 2000 characters, and `cites` at 12 entries of 200 characters. Whatever is cut
+- Text is cut at the participant's `limits.text` characters, and `cites` at its `limits.cites`
+  entries of 200 characters each (§How much each participant says). Whatever is cut
   or refused is noted on that turn's record in `dropped`, a list of sentences such as
   `"answers[0]: m99 is not a request bob can read"`. This covers an answer to a request the
   participant cannot read, an offer to someone not in the meeting, a malformed item and an
@@ -231,8 +257,8 @@ way the session is stamped with the room's name, and the graph treats both alike
   sessions, and the scope's confinement keeps them to the session's own.
 - **Minutes.** `keep(minutes, root=None)` writes `minutes.as_dict()` to
   `<root>/<room>/minutes/<id>.json`, with `root` defaulting to `~/.thalamus/rooms`, and returns
-  the path. It refuses an id the room has already kept (`FileExistsError`). `conduct` itself writes nothing. The minutes are the meeting's record, not
-  memory, and no brief serves them. A claim leads back to them: its session carries the room and
+  the path. It refuses an id the room has already kept (`FileExistsError`). `conduct` itself
+  writes nothing. The minutes are the meeting's record, not memory, and no brief serves them. A claim leads back to them: its session carries the room and
   the occasion, which name the file. The session's own transcript already holds the exact
   messages that member read.
 
@@ -271,6 +297,8 @@ read them; with no reader, as the chair would, or everything when there is no ch
 - a `chair` phase or a `summarized` phase has no chair;
 - an `each` or `chair` phase has no `ask`;
 - `rounds` is outside 1 to 10;
+- `speaker_limits` names someone who is not in the meeting, or a limit allows fewer than 1
+  character of text or fewer than 0 cites;
 - `validate` names a phase that is not in the agenda, or one that is an `exchange`.
 
 ## Prior work

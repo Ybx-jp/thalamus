@@ -66,9 +66,7 @@ ABSENT = ("timeout", "failed")
 ROOM = "room"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 ROUND_CEILING = 10
-TEXT_CAP = 2000
-CITES_CAP = 12
-CITE_CAP = 200
+CITE_CAP = 200          # one cited id's characters; an id, not prose, so not a speaker's limit
 
 # The keys this module reads from an answer, by the turn's step, and from an exchange item.
 # tests/test_meeting.py holds the parser to these lists: a key read that is not here fails.
@@ -84,31 +82,53 @@ ITEM_READS = {"answers": ("re", "text", "cites"), "offers": ("to", "text", "cite
 
 
 @dataclass(frozen=True)
+class Limits:
+    """How much one participant may say in one turn: characters in each text it gives (its
+    text, each answer, offer, request, reason or decline) and records it may cite with each.
+    Every turn states them, and whatever goes past them is cut and noted as dropped."""
+
+    text: int = 2000
+    cites: int = 12
+
+
+@dataclass(frozen=True)
 class Phase:
     """One phase of an agenda. `ask` is the application's own words for what the turn is
-    about, put into the turn exactly as written."""
+    about, put into the turn exactly as written. `limits` and `speaker_limits` (by
+    participant) override the meeting's for this phase."""
 
     name: str
     speakers: str
     ask: str = ""
     visibility: str = "full"
     rounds: int = 1
+    limits: Limits | None = None
+    speaker_limits: Mapping[str, Limits] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class Meeting:
     """One meeting: its id (the occasion), who attends, its agenda, its room (default: the
-    id) and its chair, if any."""
+    id), its chair, if any, and how much each participant may say per turn: `limits` for
+    everyone, `speaker_limits` for named participants."""
 
     id: str
     members: tuple[str, ...]
     agenda: tuple[Phase, ...]
     room: str = ""
     chair: str | None = None
+    limits: Limits = Limits()
+    speaker_limits: Mapping[str, Limits] = field(default_factory=dict)
 
     @property
     def where(self) -> str:
         return self.room or self.id
+
+    def limits_for(self, phase: Phase, who: str) -> Limits:
+        """The most specific limits that name this turn: the phase's for this participant,
+        the phase's, the meeting's for this participant, the meeting's."""
+        return (phase.speaker_limits.get(who) or phase.limits or self.speaker_limits.get(who)
+                or self.limits)
 
 
 @dataclass(frozen=True)
@@ -263,16 +283,22 @@ def _cut(v, cap: int, what: str, dropped: list[str]) -> str:
     return s[:cap]
 
 
-def _cites(v, what: str, dropped: list[str]) -> tuple[str, ...]:
+def _cites(v, cap: int, what: str, dropped: list[str]) -> tuple[str, ...]:
     if v is None:
         return ()
     if not isinstance(v, list):
         dropped.append(f"{what}: not a list")
         return ()
     out = [c for i, x in enumerate(v) if (c := _cut(x, CITE_CAP, f"{what}[{i}]", dropped))]
-    if len(out) > CITES_CAP:
-        dropped.append(f"{what}: cut at {CITES_CAP} entries")
-    return tuple(out[:CITES_CAP])
+    if len(out) > cap:
+        dropped.append(f"{what}: cut at {cap} entries")
+    return tuple(out[:cap])
+
+
+def _stated(lim: Limits) -> str:
+    """The limits as the turn states them, so a participant writes to fit them."""
+    return (f" Keep each text within {lim.text} characters and cite at most {lim.cites} records with "
+            "each; anything longer is cut.")
 
 
 def _unknown(parsed: Mapping, allowed: tuple[str, ...], where: str, dropped: list[str]) -> None:
@@ -333,6 +359,15 @@ def check_agenda(meeting: Meeting, validate: Mapping[str, Check] | None = None) 
             raise ValueError(f"phase {p.name}: an {p.speakers} phase must say what it asks (ask)")
         if not 1 <= p.rounds <= ROUND_CEILING:
             raise ValueError(f"phase {p.name}: rounds must be 1 to {ROUND_CEILING}")
+    people = {*meeting.members, *([meeting.chair] if meeting.chair else [])}
+    for where, limits, named in (("the meeting", meeting.limits, meeting.speaker_limits),
+                                 *((f"phase {p.name}", p.limits, p.speaker_limits) for p in meeting.agenda)):
+        for who in named:
+            if who not in people:
+                raise ValueError(f"{where}: speaker_limits names {who!r}, who is not in meeting {mid}")
+        for lim in (limits, *named.values()):
+            if lim is not None and (lim.text < 1 or lim.cites < 0):
+                raise ValueError(f"{where}: limits need text of at least 1 character and cites of at least 0")
     by_name = {p.name: p for p in meeting.agenda}
     for name in validate or {}:
         if name not in by_name:
@@ -374,8 +409,8 @@ class _Room:
             return (sender, to)
         return None
 
-    def prompt(self, phase: Phase, step: str, rnd: int) -> str:
-        """The phase, what it asks, and how to answer."""
+    def prompt(self, phase: Phase, step: str, rnd: int, who: str) -> str:
+        """The phase, what it asks, and how to answer, within `who`'s limits."""
         if step == "control":
             title = f"Round {rnd} of {phase.name.upper()} has ended (at most {phase.rounds})"
         elif step == "summary":
@@ -384,7 +419,8 @@ class _Room:
             title = phase.name.upper() + (f", round {rnd} of at most {phase.rounds}"
                                           if phase.speakers == "exchange" else "")
         ask = phase.ask.strip() if step == phase.speakers and phase.ask.strip() else ""
-        return f"{title}.\n\n" + (f"{ask}\n\n" if ask else "") + PROTOCOL[step]
+        return (f"{title}.\n\n" + (f"{ask}\n\n" if ask else "") + PROTOCOL[step]
+                + _stated(self.meeting.limits_for(phase, who)))
 
     def turn(self, who: str, phase: Phase, step: str, rnd: int) -> Turn:
         mt = self.meeting
@@ -397,7 +433,7 @@ class _Room:
         intro = (f"You are {who}, {'chairing' if role == 'chair' else 'a member of'} meeting {mt.id} in room "
                  f"{mt.where}, with {', '.join(others) or 'no one else'}"
                  + (f"; {self.chair} chairs" if self.chair and role == "member" else "") + ".\n\n")
-        body = self.prompt(phase, step, rnd)
+        body = self.prompt(phase, step, rnd, who)
         said = ("\n\nSAID SINCE YOUR LAST TURN:\n\n" + "\n\n".join(render_message(m) for m in new)) if new else ""
         whole = ("\n\nEVERYTHING YOU MAY READ SO FAR:\n\n" + "\n\n".join(render_message(m) for m in visible)
                  if visible else "")
@@ -461,12 +497,13 @@ class _Room:
     def items(self, phase: Phase, rnd: int, sender: str, parsed: Mapping, dropped: list[str],
               keys: tuple[str, ...] = ("answers", "offers", "requests")) -> int:
         """The exchange items in one answer; returns how many were said."""
+        lim = self.meeting.limits_for(phase, sender)
         participants = set(self.minutes.attendance)
         said = 0
         if "answers" in keys:
             requests = self.requests_readable(phase, sender)
             for i, a in enumerate(_list(parsed, "answers", dropped)):
-                text = _cut(a.get("text"), TEXT_CAP, f"answers[{i}].text", dropped)
+                text = _cut(a.get("text"), lim.text, f"answers[{i}].text", dropped)
                 re_ = _cut(a.get("re"), 40, f"answers[{i}].re", dropped)
                 if re_ not in requests:
                     dropped.append(f"answers[{i}]: {re_ or '(no re)'} is not a request {sender} can read")
@@ -475,12 +512,12 @@ class _Room:
                     dropped.append(f"answers[{i}]: no text")
                     continue
                 self.say(phase, rnd, sender, "answer", text, re=re_, to=requests[re_],
-                         cites=_cites(a.get("cites"), f"answers[{i}].cites", dropped),
+                         cites=_cites(a.get("cites"), lim.cites, f"answers[{i}].cites", dropped),
                          audience=self.audience(phase, sender, "answer", asker=requests[re_]))
                 said += 1
         if "offers" in keys:
             for i, o in enumerate(_list(parsed, "offers", dropped)):
-                text = _cut(o.get("text"), TEXT_CAP, f"offers[{i}].text", dropped)
+                text = _cut(o.get("text"), lim.text, f"offers[{i}].text", dropped)
                 to = _cut(o.get("to"), 80, f"offers[{i}].to", dropped) or ROOM
                 if to != ROOM and to not in participants - {sender}:
                     dropped.append(f"offers[{i}]: {to!r} is not another participant of this meeting")
@@ -489,12 +526,12 @@ class _Room:
                     dropped.append(f"offers[{i}]: no text")
                     continue
                 self.say(phase, rnd, sender, "offer", text, to=to,
-                         cites=_cites(o.get("cites"), f"offers[{i}].cites", dropped),
+                         cites=_cites(o.get("cites"), lim.cites, f"offers[{i}].cites", dropped),
                          audience=self.audience(phase, sender, "offer", to=to))
                 said += 1
         if "requests" in keys:
             for i, q in enumerate(_list(parsed, "requests", dropped)):
-                need = _cut(q.get("need"), TEXT_CAP, f"requests[{i}].need", dropped)
+                need = _cut(q.get("need"), lim.text, f"requests[{i}].need", dropped)
                 if not need:
                     dropped.append(f"requests[{i}]: no need")
                     continue
@@ -507,16 +544,17 @@ class _Room:
 
     def statement(self, phase: Phase, sender: str, parsed: Mapping, record: dict) -> str:
         """An `each` or `chair` answer, said; returns the participant's state for the phase."""
+        lim = self.meeting.limits_for(phase, sender)
         dropped: list[str] = record["dropped"]
         step = phase.speakers
         _unknown(parsed, READS[step], "", dropped)
-        text = _cut(parsed.get("text"), TEXT_CAP, "text", dropped)
-        cites = _cites(parsed.get("cites"), "cites", dropped)
+        text = _cut(parsed.get("text"), lim.text, "text", dropped)
+        cites = _cites(parsed.get("cites"), lim.cites, "cites", dropped)
         body = parsed.get("body")
         if body is not None and not isinstance(body, dict):
             dropped.append("body: not an object")
             body = None
-        decline = _cut(parsed.get("decline"), TEXT_CAP, "decline", dropped)
+        decline = _cut(parsed.get("decline"), lim.text, "decline", dropped)
         audience = self.audience(phase, sender, "said")
         if not text and body is None:
             self.say(phase, 0, sender, "declined", decline or "(no answer and no reason)", audience=audience)
@@ -547,8 +585,9 @@ class _Room:
             return False
         p, rec = got
         _unknown(p, READS["summary"], "", rec["dropped"])
-        self.say(phase, rnd, self.chair or "", "summary", _cut(p.get("text"), TEXT_CAP, "text", rec["dropped"])
-                 or "(no summary)", cites=_cites(p.get("cites"), "cites", rec["dropped"]))
+        lim = self.meeting.limits_for(phase, self.chair or "")
+        self.say(phase, rnd, self.chair or "", "summary", _cut(p.get("text"), lim.text, "text", rec["dropped"])
+                 or "(no summary)", cites=_cites(p.get("cites"), lim.cites, "cites", rec["dropped"]))
         return True
 
     def each(self, phase: Phase) -> bool:
@@ -600,7 +639,7 @@ class _Room:
             p, rec = got
             _unknown(p, READS["control"], "", rec["dropped"])
             self.items(phase, rnd, self.chair, p, rec["dropped"])
-            reason = _cut(p.get("reason"), TEXT_CAP, "reason", rec["dropped"])
+            reason = _cut(p.get("reason"), self.meeting.limits_for(phase, self.chair).text, "reason", rec["dropped"])
             another = p.get("another") is True
             self.say(phase, rnd, self.chair, "control",
                      ("Another round. " if another else "The exchange ends. ") + reason)
