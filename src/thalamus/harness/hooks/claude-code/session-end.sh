@@ -192,21 +192,34 @@ cli="$(thalamus_cli_quoted)"
 # twice, once as `Hook cancelled` and once as a fork whose staging never happened and
 # whose log stops after the first line. A few seconds of `uv run` in the foreground is
 # enough to lose the race.
+SE_SESSION_ID="$session_id" SE_SCOPE="$scope" SE_ROOM="$room" \
+SE_FORKED_FROM="$forked_from" SE_TRANSCRIPT="$transcript_path" \
+SE_PROJECT_DIR="$project_dir" SE_PROJECTS_DIR="$projects_dir" \
+SE_LOG="$log" SE_LOG_DIR="$log_dir" \
 nohup sh -c "
-  projects_dir='$projects_dir'
-  if [ -n '$forked_from' ] && [ -n '$transcript_path' ]; then
+  # Every value reaches this script through the environment and is only ever read
+  # as a quoted parameter (\"\$SE_SESSION_ID\"), never spliced into its text: the
+  # session id comes from the hook payload and the scope, room and fork parent from
+  # the pin ledger, and a quote in any of them would otherwise end the quoting and
+  # run the rest as shell (#335). The one spliced word is \$cli, which
+  # thalamus_cli_quoted single-quotes word by word.
+  projects_dir=\"\$SE_PROJECTS_DIR\"
+  if [ -n \"\$SE_FORKED_FROM\" ] && [ -n \"\$SE_TRANSCRIPT\" ]; then
     if delta_root=\$($cli quick delta \
-        --transcript '$transcript_path' --parent '$forked_from'); then
+        --transcript \"\$SE_TRANSCRIPT\" --parent \"\$SE_FORKED_FROM\"); then
       projects_dir=\"\$delta_root\"
-      echo \"fork of ${forked_from:0:8}: distilling delta only, from \$delta_root\"
+      printf 'fork of %.8s: distilling delta only, from %s\n' \"\$SE_FORKED_FROM\" \"\$delta_root\"
     else
       echo 'fork: delta staging failed — not distilling, since the whole transcript'
       echo 'would re-assert the parent episode as a second Session'
       exit 0
     fi
   fi
-  projects_arg=''
-  [ -n \"\$projects_dir\" ] && projects_arg=\"--projects-dir \$projects_dir\"
+  if [ -n \"\$projects_dir\" ]; then
+    set -- --projects-dir \"\$projects_dir\"
+  else
+    set --
+  fi
   # Two sequential commands with a status check between them, and a record when
   # either fails. Without the check a failed extraction still ran sync, against
   # whatever state existed, and the block exited 0 — distillation is the
@@ -226,15 +239,15 @@ nohup sh -c "
   # markup around a command name becomes a command this hook executes, and its
   # output is spliced into the script. tests/test_hook_scripts.py checks this.
   record_failure() {
-    mkdir -p '$log_dir' 2>/dev/null || return 0
+    mkdir -p \"\$SE_LOG_DIR\" 2>/dev/null || return 0
     now=\$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)
     printf '%s session-end.sh: %s exited %s for session %s — %s. See %s.\n' \
-      \"\$now\" \"\$1\" \"\$2\" '${session_id}' \"\$3\" '$log' \
-      >>'$log_dir/hook-failures.log' 2>/dev/null || true
+      \"\$now\" \"\$1\" \"\$2\" \"\$SE_SESSION_ID\" \"\$3\" \"\$SE_LOG\" \
+      >>\"\$SE_LOG_DIR/hook-failures.log\" 2>/dev/null || true
   }
   $cli extract --harness claude \
-    --session '$session_id' --scope '$scope' --room '$room' \
-    --forked-from '$forked_from' \$projects_arg --force --write -- '$project_dir'
+    --session \"\$SE_SESSION_ID\" --scope \"\$SE_SCOPE\" --room \"\$SE_ROOM\" \
+    --forked-from \"\$SE_FORKED_FROM\" \"\$@\" --force --write -- \"\$SE_PROJECT_DIR\"
   status=\$?
   if [ \$status -ne 0 ]; then
     record_failure 'thalamus extract' \$status 'this session was not distilled'
