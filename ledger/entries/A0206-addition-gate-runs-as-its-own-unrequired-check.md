@@ -48,7 +48,8 @@ none
 - 2026-11-24T01:57:36-08:00 · corroborated · grade: argued · author: main
   evidence: yaml: .github/workflows/qe-fast.yml § "jobs" =sha256:15a7990edc2ca1053112c21b07dbd3c168c722f18d960c3b3c88c340f5fee7d7
   note: the Install step now also installs tmux and the substrate step asserts tmux -V and import hypothesis; adversarial still runs the fast tier with --exclude expectation-additions-are-never-silent and mute-review still runs --only that case, so the assertion holds
+- 2026-12-13T16:00:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0350-addition-and-erosion-gates-run-as-their-own-unrequired-check · supersedes
+  note: case-erosion-is-never-silent now runs in mute-review beside the additions case and adversarial excludes both; the additions case's placement is unchanged
 
 ## References
-
-- CLAUDE.md · standing · cites-as-live

@@ -47,6 +47,18 @@ than semantic because "does this assert something weaker" is exactly the judgmen
 an agent doing the loosening would also be making, and asking the same kind of question
 to check it would buy nothing a reviewer's own read would not already have.
 
+## Where this runs
+
+This case executes in the `mute-review` CI status check (`qe-fast.yml`), alongside
+`expectation-additions-are-never-silent`, deliberately excluded from the `fast` tier's
+`adversarial` job and deliberately absent from the repo ruleset's required-checks list.
+It diffs against the pushed ref's prior tip or the PR base, so a PR that legitimately
+removes a `Finding(` site, a `classes=` member or a case stays red until it merges; as a
+required check that red would make the PR permanently unmergeable. As an unrequired one
+it still names the module or case, on the commit that introduces the removal, for a
+reader who is not the agent that made it. The merge decision is the operator reading
+that report.
+
 ## Declared retirements
 
 A case whose subject was deleted from `src/` has to leave, and a removal the operator
@@ -59,8 +71,9 @@ declaration never reaches them.
 
 A retirement is never silent. It turns a red into a non-red as a known-red entry does, so
 `expectation_additions.py` reports a retirement added since the base revision, and CI
-runs that case alone as the unrequired `mute-review` job. `adversarial` passes the
-removal; `mute-review` goes red naming the module, its reason and its pointer.
+runs that case in the unrequired `mute-review` job. `adversarial` passes the
+removal; `mute-review` goes red on the additions case naming the module, its reason and
+its pointer.
 
 The two-direction rule from `thalamus arch rules --gate` (an `accepted` entry that stops
 firing fails the build) applies in the form a base-relative check can state. A
