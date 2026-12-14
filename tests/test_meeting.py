@@ -172,7 +172,7 @@ def test_a_chair_turn_may_open_requests_a_later_exchange_answers():
     agenda = (mt.Phase("brief", "chair", ask="Brief the room."), mt.Phase("talk", "exchange"))
     meeting = mt.Meeting(id="m2", members=("ann",), agenda=agenda, chair="cy")
     script = {("cy", "chair"): {"text": "Hello.", "requests": [{"need": "Status of X?"}]},
-              ("ann", "exchange"): {"answers": [{"re": "m1", "text": "X is done."}]}}
+              ("ann", "exchange"): {"answers": [{"re": "m2", "text": "X is done."}]}}
     mins = mt.conduct(meeting, scripted(script))
     (answer,) = mins.of("answer")
     assert answer.to == "cy" and answer.text == "X is done."

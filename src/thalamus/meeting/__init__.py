@@ -517,11 +517,11 @@ class _Room:
             dropped.append("body: not an object")
             body = None
         decline = _cut(parsed.get("decline"), TEXT_CAP, "decline", dropped)
-        if step == "chair":
-            self.items(phase, 0, sender, parsed, dropped, keys=("requests",))
         audience = self.audience(phase, sender, "said")
         if not text and body is None:
             self.say(phase, 0, sender, "declined", decline or "(no answer and no reason)", audience=audience)
+            if step == "chair":
+                self.items(phase, 0, sender, parsed, dropped, keys=("requests",))
             return "declined"
         if decline:
             dropped.append("decline: ignored, the answer has a text or a body")
@@ -535,6 +535,8 @@ class _Room:
                 except Exception as e:   # a check that raises fails the body, not the meeting
                     check = f"the check raised {type(e).__name__}: {e}"[:400]
         self.say(phase, 0, sender, "said", text, cites=cites, body=body, check=check, audience=audience)
+        if step == "chair":
+            self.items(phase, 0, sender, parsed, dropped, keys=("requests",))
         return "invalid" if check not in ("", "ok") else "answered"
 
     def summarize(self, phase: Phase, rnd: int = 0) -> bool:
