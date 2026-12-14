@@ -83,6 +83,13 @@ none
 - 2026-11-30T20:38:21-08:00 · corroborated · grade: measured · author: main
   evidence: yaml: arch/model.yaml § "rules" =sha256:fd3529dcdb1c715b3755613f4241e23b8aac70d49f7f111744f2587996dd3a75
   note: the rules gained the meeting layer, which may depend on vocabulary and harness; the substrate rule is unchanged at [vocabulary, archive], so the assertion is unaffected
+- 2026-12-13T23:39:08-08:00 · contested · grade: measured · author: propagation
+  evidence: yaml: arch/model.yaml § "rules" =sha256:fd3529dcdb1c715b3755613f4241e23b8aac70d49f7f111744f2587996dd3a75
+  artifact: sha256:025169410c4f320bebe188e1370a07dc0db0c8bfa53060da3ede98ee898741cf
+  note: propagated from a moved ground
+- 2026-12-13T23:39:24-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: yaml: arch/model.yaml § "rules" =sha256:025169410c4f320bebe188e1370a07dc0db0c8bfa53060da3ede98ee898741cf
+  note: the meeting layer's rule now permits no dependency where it permitted vocabulary and harness; the substrate rule is unchanged at [vocabulary, archive], so the assertion is unaffected
 
 ## References
 

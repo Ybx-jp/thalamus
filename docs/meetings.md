@@ -94,9 +94,13 @@ The exchange ends at the first of:
 - no member present;
 - with a chair, the chair's answer `"another": false`. After every round except the last, the
   chair takes a turn: `another`, a `reason`, and any answers, offers or requests of its own. In
-  a `summarized` exchange the chair also summarizes each round.
+  a `summarized` exchange the chair also summarizes each round, before its `control` turn.
 
-A `chair` turn may announce requests too, which a later exchange can answer.
+Rounds count from 1, and a `summary` or `control` turn carries the number of the round it
+follows. A request is a message: its id (`m3`) is what an answer names in `re`, its `text` is
+the need, and its `body` holds `eligibility`. A `chair` turn may announce requests too, which a
+later exchange can answer. In a `summarized` `each` phase, the chair summarizes once after the
+members' turns (a `summary` turn in round 0) if any member answered.
 
 ## Turns and answers
 
@@ -108,10 +112,10 @@ The transport receives a `Turn`:
 | `phase`, `speakers`, `round` | where the meeting is (`round` is 0 outside an exchange) |
 | `step` | what the turn asks for: `each`, `chair`, `exchange`, `control` (the chair, between exchange rounds) or `summary` |
 | `member`, `role` | who the turn is for, and `chair` or `member` |
-| `first` | true on the participant's first turn of this meeting |
+| `first` | true on the participant's first turn of this meeting, whatever `workers` is: a participant has at most one turn at a time |
 | `text` | the turn as one prompt for a participant that keeps its context: on the first turn, who it is, the meeting, the room and the others; then the phase, the application's `ask`, the JSON shape to answer with, and what was said since its last turn |
 | `standalone` | the same turn for a participant that keeps nothing between turns: everything it may read so far instead of only what is new |
-| `new`, `seen` | the messages behind `text` and `standalone`, as data |
+| `new`, `seen` | the messages behind `text` and `standalone`, as tuples of `Message` (§Minutes) |
 
 A transport puts its own opening before the first turn: what the meeting is about and what the
 participant should know (see §Sessions).
@@ -130,15 +134,21 @@ as dropped:
 - `body` is any JSON object, and it belongs to the application. The module reads nothing in it.
   It keeps the body with the message and hands it to the phase's check:
   `validate[phase](member, body)` returns `""` when the body is fine, or why it is not. The
-  answer is then `answered` or `invalid`, and the check is kept on the message, where the sender
-  reads it along with everyone else who may read the message. A checked phase answered without
-  a body is `invalid`.
+  message's `check` is then `"ok"` or the reason (and `""` in a phase with no check). The sender
+  reads it along with everyone else who may read the message. A checked phase answered without a
+  body gets the check `"no body"`, and a check that raises fails the body with what it raised.
 - `decline` is a reason. An `each` or `chair` answer that has a decline and no `text` or `body`
-  is recorded as `declined`, with its reason.
+  is a `declined` message with that reason. An answer with none of them is declined with no
+  reason.
+- What became of each participant in an `each` or `chair` phase is in `minutes.states`:
+  `answered`, `invalid` (its body failed the check), `declined`, `timeout`, `failed` or `absent`
+  (absent before the phase began). A turn record's own `state` is the transport's: `answered`,
+  `timeout` or `failed`.
 - Text is cut at 2000 characters, and `cites` at 12 entries of 200 characters. Whatever is cut
-  or refused is noted on that turn's record as `dropped`, with why. This covers an answer to a
-  request the participant cannot read, an offer to someone not in the meeting, a malformed item
-  and an unknown key.
+  or refused is noted on that turn's record in `dropped`, a list of sentences such as
+  `"answers[0]: m99 is not a request bob can read"`. This covers an answer to a request the
+  participant cannot read, an offer to someone not in the meeting, a malformed item and an
+  unknown key.
 
 ## Transport
 
@@ -149,9 +159,10 @@ def ask(turn: Turn) -> Reply: ...
 `Reply(state, parsed=None, reason="", ref="")`:
 
 - `answered`: `parsed` is the participant's JSON object. A transport that cannot find one returns
-  `failed`, with the reason.
-- `timeout` or `failed`: the participant is absent from then on, and everyone is told. An absent
-  chair ends the meeting, and `minutes.ended` says why.
+  `failed`, with the reason; an `answered` reply without an object is recorded as `failed` ("no
+  JSON object in the answer"), and so is any other state.
+- `timeout` or `failed`: the participant is absent from then on, and everyone is told. A chair
+  absent from any of its turns ends the meeting, and `minutes.ended` says why.
 
 `ref` is the transport's own reference for the turn, such as a session id; the minutes keep it.
 An exception raised by `ask` is recorded as `failed`.
@@ -173,9 +184,11 @@ sessions carry memory in and out and the graph knows they met:
    environment of its own sets `THALAMUS_SCOPE` and `THALAMUS_ROOM` there too, because the
    server reads the room from its own environment (§Rooms).
 3. **Memory in.** Before the first turn, run `thalamus brief --scope <member> --task "<one
-   sentence>" --about <terms> --room <room>` and put its `text` in the opening. Store the
-   `served` list it returns with the meeting.
-4. **Memory out.** After the meeting, distil each session once with `thalamus extract --session
+   sentence>" --about <term> --about <term> … --room <room>`. It prints one JSON object:
+   `text`, `served` (the ids of what it served) and `terms`. Put `text` in the opening, and
+   keep `served` with the application's record of the meeting.
+4. **Memory out.** After `conduct` returns, the application distils every session that started,
+   including those of participants who went absent, once each, with `thalamus extract --session
    <id> --scope <member> --room <room> --occasion <meeting id> --write`; see the
    [CLI reference](cli.md) for its other flags. Left out, `--room` and `--occasion` default to
    `$THALAMUS_ROOM` and `$THALAMUS_OCCASION`.
@@ -211,9 +224,9 @@ way the session is stamped with the room's name, and the graph treats both alike
   the session's room when there is one, and its schema lists Session's `room` and `occasion`
   properties. `g.V().has('Session', 'room', '<room>')` then selects the room's earlier
   sessions, and the scope's confinement keeps them to the session's own.
-- **Minutes.** `keep(minutes)` writes `minutes.as_dict()` to
-  `~/.thalamus/rooms/<room>/minutes/<id>.json` and returns the path. It refuses an id the room
-  has already kept. `conduct` itself writes nothing. The minutes are the meeting's record, not
+- **Minutes.** `keep(minutes, root=None)` writes `minutes.as_dict()` to
+  `<root>/<room>/minutes/<id>.json`, with `root` defaulting to `~/.thalamus/rooms`, and returns
+  the path. It refuses an id the room has already kept (`FileExistsError`). `conduct` itself writes nothing. The minutes are the meeting's record, not
   memory, and no brief serves them. A claim leads back to them: its session carries the room and
   the occasion, which name the file. The session's own transcript already holds the exact
   messages that member read.
@@ -226,20 +239,21 @@ way the session is stamped with the room's name, and the graph treats both alike
 |---|---|
 | `meeting` | the `Meeting` |
 | `messages` | everything said, in order (below) |
-| `turns` | one record per turn: `phase`, `step`, `round`, `member`, `state`, `reason`, `ref`, `dropped` |
-| `attendance` | each participant: `present`, or why it is absent |
-| `states` | for each `each` and `chair` phase, each participant's `answered`, `invalid`, `declined`, `timeout`, `failed` or `absent` |
-| `rounds`, `stopped` | for each exchange, how many rounds it held and why it stopped |
+| `turns` | one dict per turn: `phase`, `step`, `round`, `member`, `state`, `reason`, `ref`, `dropped` |
+| `attendance` | each participant, the chair included: `present`, or `absent (<state> at <phase>: <reason>)` |
+| `states` | for each `each` phase, each member's outcome, and for each `chair` phase, the chair's (§Turns and answers) |
+| `rounds`, `stopped` | for each exchange, the last round it held (a silent round included) and why it stopped, in words for a reader |
 | `ended` | why the meeting ended early, or `""` |
 
-A message has `id` (`m1`, `m2`, …), `phase`, `round`, `sender`, `kind`, `text`, `to`, `re`,
-`cites`, `body`, `check` and `audience`, which is who besides the chair may read it (`None`:
-everyone). Its `kind` is one of `said`, `declined`, `request`, `answer`, `offer`, `control`,
-`summary` or `absent`.
+A message is a `Message` with the attributes `id` (`m1`, `m2`, …), `phase`, `round`,
+`sender`, `kind`, `text`, `to` (a participant, or `"room"`), `re`, `cites`, `body`, `check`
+and `audience`, which is who besides the chair may read it (`None`: everyone). Its `kind` is
+one of `said`, `declined`, `request`, `answer`, `offer`, `control`, `summary` or `absent`.
+`minutes.of(kind, phase=None)` lists the messages of a kind.
 
-`minutes.render(reader)` is the minutes as text, as `reader` may read them; with no reader, as
-the chair would, or everything when there is no chair. `minutes.as_dict()` is the JSON that
-`keep` writes.
+`minutes.render(reader)` is the minutes as text, bodies and checks included, as `reader` may
+read them; with no reader, as the chair would, or everything when there is no chair.
+`minutes.as_dict()` is the JSON that `keep` writes.
 
 ## Agendas the module refuses
 

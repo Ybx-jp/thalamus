@@ -1,13 +1,18 @@
 # Release review: a go/no-go meeting
 
-I used `thalamus.meeting` for a release go/no-go review: a release manager chairs, and
-backend, frontend and docs teams report readiness, cross-question each other about
-risks, submit blockers (sealed, checked by `validate`), and the manager decides. I chose
-it because the agenda kinds (report, exchange, sealed submit, decide, respond) map onto
-a review I already know.
+A release go/no-go review run with `thalamus.meeting` (contract: `docs/meetings.md`).
 
-    python3 run.py          # scripted meeting, prints the minutes
-    python3 -m unittest     # tests (HeadlessClaude is tested against a fake `claude`)
+- `review`: the release manager chairs; backend, frontend and docs report readiness, name
+  risks (the chair summarizes), question each other in three exchanges (`full`, `addressed`,
+  `summarized`), submit blockers blind (checked by `validate`), and the chair decides.
+- `retro`: the same release afterwards, with no chair.
 
-`transports.py` has `Scripted` (table-driven) and `HeadlessClaude` (`claude -p`, first
-turn `--session-id`, later turns `--resume`).
+```
+python3 run.py          # scripted meetings, prints the minutes (--keep writes the review's)
+python3 -m unittest     # tests; HeadlessClaude runs against a fake `claude` on PATH
+```
+
+`transports.py` has `Scripted` (table-driven) and `HeadlessClaude` (`claude -p`; first turn
+`--session-id`, later turns `--resume`, prompt after `--`; environment `THALAMUS_SCOPE`,
+`THALAMUS_ROOM`, `THALAMUS_OCCASION`). `close()` returns the `thalamus extract` command line
+for each session; run them after the meeting.
