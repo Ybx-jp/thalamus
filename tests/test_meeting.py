@@ -313,3 +313,42 @@ def test_importing_the_meeting_loads_no_graph_client():
                           "print(sorted(m for m in sys.modules if m.startswith(('thalamus.substrate', 'gremlin'))))"],
                          capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]"
+
+
+def test_every_turn_states_its_speakers_limits_and_the_most_specific_one_wins():
+    meeting = dataclasses.replace(
+        MEETING, limits=mt.Limits(text=1500, cites=8), speaker_limits={"cy": mt.Limits(text=6000, cites=30)},
+        agenda=tuple(dataclasses.replace(p, speaker_limits={"bob": mt.Limits(text=300, cites=2)})
+                     if p.name == "picks" else p for p in AGENDA))
+    turns: list = []
+    hold(meeting, turns=turns)
+    said = {(t.member, t.phase): t.text for t in turns}
+    assert "within 1500 characters and cite at most 8 records" in said[("ann", "opening")]
+    assert "within 300 characters and cite at most 2 records" in said[("bob", "picks")]
+    assert "within 1500 characters" in said[("ann", "picks")]
+    assert "within 6000 characters and cite at most 30 records" in said[("cy", "verdict")]
+    plain: list = []
+    hold(turns=plain)
+    assert all("within 2000 characters and cite at most 12 records" in t.text for t in plain)
+
+
+def test_a_speakers_limits_are_what_its_text_is_cut_at():
+    meeting = dataclasses.replace(MEETING, speaker_limits={"ann": mt.Limits(text=10, cites=1)})
+    script = {**FULL, ("ann", "opening"): {"text": "y" * 50, "cites": ["a", "b", "c"]}}
+    mins = hold(meeting, script)
+    (opening,) = [m for m in mins.of("said", "opening") if m.sender == "ann"]
+    assert opening.text == "y" * 10 and opening.cites == ("a",)
+    by = {(t["member"], t["phase"]): t["dropped"] for t in mins.turns}
+    assert by[("ann", "opening")] == ["text: cut at 10 characters", "cites: cut at 1 entries"]
+    (bob,) = [m for m in mins.of("said", "opening") if m.sender == "bob"]
+    assert bob.text == FULL[("bob", "opening")]["text"]
+
+
+@pytest.mark.parametrize("change, problem", [
+    ({"speaker_limits": {"zed": mt.Limits()}}, "speaker_limits names 'zed'"),
+    ({"limits": mt.Limits(text=0)}, "limits need text of at least 1"),
+    ({"agenda": (mt.Phase("a", "each", ask="x", limits=mt.Limits(cites=-1)),)}, "phase a: limits need"),
+])
+def test_limits_that_name_no_one_or_nothing_are_refused(change, problem):
+    with pytest.raises(ValueError, match=problem):
+        mt.conduct(dataclasses.replace(MEETING, **change), lambda t: None, validate={})
