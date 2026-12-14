@@ -197,9 +197,12 @@ way the session is stamped with the room's name, and the graph treats both alike
   every other brief item, and labelled as the room's earlier conclusions. The section is capped
   because a room reading its own conclusions back reinforces them.
 - **Room recall during a session.** When the memory server's environment has `THALAMUS_ROOM`,
-  each `memory_recall` also returns up to two of the scope's claims from sessions stamped with
-  that room, ranked against the query and labelled as the room's. They are recorded as served,
-  like every recalled item. `THALAMUS_ROOM_RECALL=off` in the server's environment turns this off
+  each `memory_recall` puts up to two of the scope's sessions from that room ahead of its usual
+  results, each shown with its claims that match the query and labelled as the room's. They are
+  the best-scoring room sessions among those the query already matched, under the same scoring
+  and match floor, so a query that matches nothing from the room gets nothing extra. They come
+  on top of the recall's `limit`, and the usual results leave them out so nothing appears twice.
+  They are recorded as returned, like every recalled item. `THALAMUS_ROOM_RECALL=off` in the server's environment turns this off
   and leaves the room's other effects in place, so a run can be compared with and without it.
   This applies to every room, whether the session joined it through a meeting or through the
   console.
