@@ -206,6 +206,11 @@ way the session is stamped with the room's name, and the graph treats both alike
   and leaves the room's other effects in place, so a run can be compared with and without it.
   This applies to every room, whether the session joined it through a meeting or through the
   console.
+- **Room queries.** `memory_query` runs a traversal exactly as written, so the room changes
+  nothing in its results. It makes the room selectable instead. The tool's description names
+  the session's room when there is one, and its schema lists Session's `room` and `occasion`
+  properties. `g.V().has('Session', 'room', '<room>')` then selects the room's earlier
+  sessions, and the scope's confinement keeps them to the session's own.
 - **Minutes.** `keep(minutes)` writes `minutes.as_dict()` to
   `~/.thalamus/rooms/<room>/minutes/<id>.json` and returns the path. It refuses an id the room
   has already kept. `conduct` itself writes nothing. The minutes are the meeting's record, not
