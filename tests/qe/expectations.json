@@ -194,6 +194,13 @@
       "witness_contains": "items=[] raised=AttributeError",
       "triaged_at_rev": "ef28530",
       "note": "Issue #541. Feed.refresh advances its offset before ingesting and lets a shape error raise, so later records in the chunk are never read. Skipping a record it cannot ingest makes this entry stale."
+    },
+    {
+      "case": "app-session-stop-while-starting-strands-window",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "stop while starting, then stop once pinned: closed=[] open=['%1']",
+      "triaged_at_rev": "e4ebffa",
+      "note": "Issue #580. app_sessions.stop finds the window only through resolve, which answers not live before the ledger row exists and for any record already closed, so a session stopped while starting keeps its window for good. Resolving the window regardless of closed_ms in stop makes this entry stale."
     }
   ]
 }
