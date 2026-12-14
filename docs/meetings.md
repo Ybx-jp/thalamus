@@ -169,7 +169,9 @@ sessions carry memory in and out and the graph knows they met:
 2. **Its environment** sets `THALAMUS_SCOPE` to the member, `THALAMUS_ROOM` to the room and
    `THALAMUS_OCCASION` to the meeting's id. `THALAMUS_SCOPE` gives the session that scope's
    memory and hooks. `THALAMUS_ROOM` also arms the room's message guard, so the session can
-   message only its room-mates.
+   message only its room-mates. A transport that launches the Thalamus memory server with an
+   environment of its own sets `THALAMUS_SCOPE` and `THALAMUS_ROOM` there too, because the
+   server reads the room from its own environment (§Rooms).
 3. **Memory in.** Before the first turn, run `thalamus brief --scope <member> --task "<one
    sentence>" --about <terms> --room <room>` and put its `text` in the opening. Store the
    `served` list it returns with the meeting.
@@ -194,6 +196,13 @@ way the session is stamped with the room's name, and the graph treats both alike
   that match the run's `--about` terms come first, then the most recent. They are served like
   every other brief item, and labelled as the room's earlier conclusions. The section is capped
   because a room reading its own conclusions back reinforces them.
+- **Room recall during a session.** When the memory server's environment has `THALAMUS_ROOM`,
+  each `memory_recall` also returns up to two of the scope's claims from sessions stamped with
+  that room, ranked against the query and labelled as the room's. They are recorded as served,
+  like every recalled item. `THALAMUS_ROOM_RECALL=off` in the server's environment turns this off
+  and leaves the room's other effects in place, so a run can be compared with and without it.
+  This applies to every room, whether the session joined it through a meeting or through the
+  console.
 - **Minutes.** `keep(minutes)` writes `minutes.as_dict()` to
   `~/.thalamus/rooms/<room>/minutes/<id>.json` and returns the path. It refuses an id the room
   has already kept. `conduct` itself writes nothing. The minutes are the meeting's record, not
