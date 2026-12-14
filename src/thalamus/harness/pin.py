@@ -178,6 +178,14 @@ def resolve_room(env: os._Environ | dict[str, str] | None = None) -> str:
     return env.get("THALAMUS_ROOM", "")
 
 
+def resolve_occasion(env: os._Environ | dict[str, str] | None = None) -> str:
+    """Which gathering in its room this process takes part in (a meeting's id), empty
+    when there is none. Set by the launcher with `THALAMUS_ROOM`, for the same reason."""
+    if env is None:
+        env = os.environ
+    return env.get("THALAMUS_OCCASION", "")
+
+
 # The Claude Code entrypoints a headless run reports (`claude -p` and the Agent SDK
 # both export `sdk-*`); `cli` is a terminal session. An entrypoint outside both reads
 # as attended, which keeps a harness exporting none resolving as before. The same

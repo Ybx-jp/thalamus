@@ -70,3 +70,23 @@ def test_recalled_items_are_capped(monkeypatch):
     fakes(monkeypatch, threads={}, memory=many)
     brief = job_brief.assemble(None, "writer", "Check the drafts", list(many))
     assert len(brief.served) == job_brief.ITEMS
+
+
+def test_a_room_puts_its_own_earlier_sessions_first_and_capped(monkeypatch):
+    asked = []
+
+    def recall(g, query, limit=5, scope="main", room="", room_limit=2, room_only=False):
+        asked.append((query, scope, room, room_limit, room_only))
+        if room_only:
+            return [item("s7", "SESSION last week's retro in this room")]
+        return [item("s7", "SESSION last week's retro in this room")] if "voice" in query else []
+
+    monkeypatch.setattr(job_brief, "recall_open_threads", lambda *a: [])
+    monkeypatch.setattr(job_brief, "recall", recall)
+    brief = job_brief.assemble(None, "writer", "Review this week's drafts", ["passive voice"], room="retro")
+    assert asked[0] == ("Review this week's drafts passive voice", "writer", "retro", 3, True)
+    assert brief.served == ["s7"] and brief.text.count("last week's retro") == 1
+    assert brief.text.index("What this room concluded before (room `retro`)") < brief.text.index("SESSION")
+    assert "about what this run is about" not in brief.text, "the room's session is not served twice"
+    plain = job_brief.assemble(None, "writer", "Review this week's drafts", ["passive voice"])
+    assert "What this room concluded before" not in plain.text and all(not a[4] for a in asked[1:])

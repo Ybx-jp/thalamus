@@ -41,6 +41,13 @@ none
 - 2026-10-16T17:55:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: src/thalamus/harness/mcp_server.py § "SCOPE" =sha256:5f1664a6409820aad355a35d58176038e6b3b2fde3e687f9673693f4f7101118
   note: Only wording in the section changed: #342 retires "roster" where it meant the set of experts or the console's tmux windows. The assertion is unaffected.
+- 2026-12-14T00:00:58-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/mcp_server.py § "SCOPE" =sha256:5f1664a6409820aad355a35d58176038e6b3b2fde3e687f9673693f4f7101118
+  artifact: sha256:3213150e0a14894a59fe2d86730d22df877479f54a279d140327777f0dd16672
+  note: propagated from a moved ground
+- 2026-12-14T00:01:22-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: code: src/thalamus/harness/mcp_server.py § "SCOPE" =sha256:3213150e0a14894a59fe2d86730d22df877479f54a279d140327777f0dd16672
+  note: SCOPE = resolve_pin() and its comment are unchanged; the section now runs on over two new module bindings after it, ROOM (resolve_room) and ROOM_RECALL, which are separate names. The served scope is still bound once at import from the environment, so the assertion is unaffected.
 
 ## References
 

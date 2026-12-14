@@ -204,11 +204,12 @@ way the session is stamped with the room's name, and the graph treats both alike
   as possibly one conversation, not counted as independent. Sessions that also carry an occasion
   are grouped by room and occasion together, so a room that meets every week does not flag a
   claim merely because it was repeated in a later meeting.
-- **Room recall.** `thalamus brief --room <room>` adds a section of at most three claims from
-  this member's own memory that were distilled from its earlier sessions in this room. Claims
-  that match the run's `--about` terms come first, then the most recent. They are served like
-  every other brief item, and labelled as the room's earlier conclusions. The section is capped
-  because a room reading its own conclusions back reinforces them.
+- **Room recall.** `thalamus brief --room <room>` puts a section first: at most three of this
+  member's own earlier sessions in this room that match the run's task and `--about` terms,
+  each shown with what it concluded that matches. A session that matches none of them is not
+  served. They are served like every other brief item, and labelled as the room's earlier
+  conclusions. The section is capped because a room reading its own conclusions back
+  reinforces them.
 - **Room recall during a session.** When the memory server's environment has `THALAMUS_ROOM`,
   each `memory_recall` puts up to two of the scope's sessions from that room ahead of its usual
   results, each shown with its claims that match the query and labelled as the room's. They are

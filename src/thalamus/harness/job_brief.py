@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 
 from gremlin_python.process.graph_traversal import GraphTraversalSource
 
-from thalamus.substrate.reader import recall, recall_open_threads
+from thalamus.substrate.reader import ROOM_BRIEF, recall, recall_open_threads
 
 THREADS = 3          # open threads per queue
 PER_TERM = 2         # recalled items per term the run is about
@@ -53,9 +53,10 @@ class Brief:
 
 
 def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
-             project: str | None = None) -> Brief:
-    """The brief for one run: open threads in the scope ranked against the task, then
-    for each term the run is about, what the scope's memory holds about it."""
+             project: str | None = None, room: str = "") -> Brief:
+    """The brief for one run: with a room, the scope's earlier sessions in it first;
+    then open threads in the scope ranked against the task, then for each term the run
+    is about, what the scope's memory holds about it."""
     sections: list[str] = []
     served: dict[str, None] = {}
     topic = " ".join([task, *about])
@@ -65,6 +66,16 @@ def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
         for r in fresh:
             served.setdefault(r.node_id)
         return fresh
+
+    if room:
+        earlier = keep(recall(g, topic, scope=scope, room=room, room_limit=ROOM_BRIEF, room_only=True))
+        if earlier:
+            sections.append(
+                f"## What this room concluded before (room `{room}`)\n\n"
+                "_Your own earlier sessions in this room that match this run, with what you "
+                "concluded there. They are the room's own conclusions read back to it, so "
+                "weigh them as one earlier view, not as settled._\n\n"
+                + "\n\n".join(r.format() for r in earlier))
 
     def norm(text: str) -> str:
         return " ".join(text.lower().replace("_", " ").replace("-", " ").split())
@@ -95,8 +106,8 @@ def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
     terms: dict[str, int] = {}
     found: list = []
     for term in about:
-        room = max(0, ITEMS - len(found))
-        hits = keep([r for r in recall(g, term, PER_TERM, scope) if r.node_id not in served][:room])
+        space = max(0, ITEMS - len(found))
+        hits = keep([r for r in recall(g, term, PER_TERM, scope) if r.node_id not in served][:space])
         terms[term] = len(hits)
         found += hits
     if found:

@@ -610,14 +610,12 @@ class _Room:
         return True
 
 
-ROOMS = Path.home() / ".thalamus" / "rooms"
-
-
 def keep(minutes: Minutes, root: Path | str | None = None) -> Path:
     """Write the minutes to `<root>/<room>/minutes/<id>.json` (root: ~/.thalamus/rooms) and
     return the path. An id the room has already kept is refused (FileExistsError): kept
     minutes are a record, and a second meeting under the same id would overwrite one."""
-    path = Path(root or ROOMS) / minutes.meeting.where / "minutes" / f"{minutes.meeting.id}.json"
+    base = Path(root) if root else Path.home() / ".thalamus" / "rooms"
+    path = base / minutes.meeting.where / "minutes" / f"{minutes.meeting.id}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8") as f:
         json.dump(minutes.as_dict(), f, indent=1, ensure_ascii=False)

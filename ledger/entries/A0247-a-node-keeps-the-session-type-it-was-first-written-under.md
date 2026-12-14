@@ -35,6 +35,14 @@ none
 
 ## Verdicts
 
+- 2026-12-14T00:00:58-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/substrate/writer.py § "_upsert_session_vertex" =sha256:a9a759501a231e17b39efc14c422b7bca238dc1c92128b6fee7ab3c34757b6b2
+  artifact: sha256:f7876ccf1567bdbf5bf499cb1876a7f42ee359a8e6c3dd43b30c1a65bfe5d85b
+  note: propagated from a moved ground
+- 2026-12-14T00:01:22-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: code: src/thalamus/substrate/writer.py § "_upsert_session_vertex" =sha256:f7876ccf1567bdbf5bf499cb1876a7f42ee359a8e6c3dd43b30c1a65bfe5d85b
+  note: _upsert_session_vertex now also writes the session's occasion property beside room; the read of the held session_type and the SessionTypeConflict raise are unchanged, so the assertion is unaffected.
+
 ## References
 
 - docs/concepts.md · standing · cites-as-live

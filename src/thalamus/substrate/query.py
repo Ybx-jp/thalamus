@@ -470,7 +470,9 @@ def schema_summary() -> str:
     edges = "; ".join(f"{e.label} ({e.note})" if e.note else e.label for e in CORE_EDGES)
     return (
         f"Node labels: {nodes}. Vertex IDs are `scope:<scope>:<prefix>:<local>`; "
-        "every node carries scope/tier/source properties. "
+        "every node carries scope/tier/source properties. A Session also carries "
+        "session_id, timestamp, project, room (the room it was in) and occasion (the "
+        "meeting in that room), each empty when there was none. "
         f"Edges: {edges}."
     )
 

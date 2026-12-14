@@ -471,6 +471,7 @@ def _upsert_session_vertex(g: GraphTraversalSource, session: SessionGraph) -> st
         "cwd": session.cwd,
         "repo_root": session.repo_root,
         "room": session.room,
+        "occasion": session.occasion,
         "forked_from": session.forked_from,
         "summary": session.summary,
         **_provenance_properties(provenance, session.session_type),
