@@ -52,8 +52,8 @@ review on the default branch, which lives in repo settings and not in this tree.
 
 ## Where this runs
 
-This case executes as its own CI status check (`mute-review` in `qe-fast.yml`),
-deliberately excluded from the `fast` tier's `adversarial` job and deliberately absent
+This case executes in the `mute-review` CI status check (`qe-fast.yml`), alongside
+`case-erosion-is-never-silent`, deliberately excluded from the `fast` tier's `adversarial` job and deliberately absent
 from the repo ruleset's required-checks list. `adversarial` gates every other FAST case
 and blocks a merge on its own red; this one cannot, on the same reasoning as the
 authorization field above — a required check that this case could fail forever would be
