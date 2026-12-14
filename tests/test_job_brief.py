@@ -90,3 +90,71 @@ def test_a_room_puts_its_own_earlier_sessions_first_and_capped(monkeypatch):
     assert "about what this run is about" not in brief.text, "the room's session is not served twice"
     plain = job_brief.assemble(None, "writer", "Review this week's drafts", ["passive voice"])
     assert "What this room concluded before" not in plain.text and all(not a[4] for a in asked[1:])
+
+
+class _Graph:
+    """Rows as dicts; a chain of has_label/has filters ending in values, count or
+    group_count().by(key) — the outline's whole read."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def V(self):
+        return _Chain(self.rows)
+
+
+class _Chain:
+    def __init__(self, rows):
+        self.rows, self.key = rows, None
+
+    def has_label(self, label):
+        return _Chain([r for r in self.rows if r["label"] == label])
+
+    def has(self, key, value=None):
+        return _Chain([r for r in self.rows if key in r and (value is None or r[key] == value)])
+
+    def values(self, key):
+        self.key = key
+        return self
+
+    def to_list(self):
+        return [r[self.key] for r in self.rows if self.key in r]
+
+    def count(self):
+        return SimpleNamespace(next=lambda: len(self.rows))
+
+    def group_count(self):
+        return SimpleNamespace(by=lambda key: SimpleNamespace(next=lambda: {
+            k: sum(1 for r in self.rows if r.get(key) == k) for k in {r.get(key) for r in self.rows}}))
+
+
+ROWS = [
+    {"label": "Session", "scope": "writer", "timestamp": "2026-11-29T18:30:00", "room": "retro", "occasion": "w1"},
+    {"label": "Session", "scope": "writer", "timestamp": "2026-12-06T18:30:00", "room": "retro", "occasion": "w2"},
+    {"label": "Session", "scope": "writer", "timestamp": "2026-10-01T09:00:00"},
+    {"label": "Session", "scope": "other", "timestamp": "2026-01-01T09:00:00"},
+    {"label": "Claim", "scope": "writer", "kind": "decision"},
+    {"label": "Claim", "scope": "writer", "kind": "decision"},
+    {"label": "Claim", "scope": "writer", "kind": "problem"},
+    {"label": "Thread", "scope": "writer", "status": "open"},
+    {"label": "Thread", "scope": "writer", "status": "closed"},
+]
+
+
+def test_an_outline_maps_what_the_scopes_memory_holds_and_when_a_lookup_pays():
+    text = job_brief.outline(_Graph(ROWS), "writer", room="retro")
+    assert text.startswith("## What your memory holds")
+    assert ("holds 3 earlier sessions, from 2026-10-01 to 2026-12-06, with 2 decisions, 1 problem and "
+            "0 solutions recorded in them, and 1 open thread.") in text
+    assert "2 of those were in this room (`retro`), over 2 meetings." in text
+    assert "`memory_recall`" in text and "cite the ids" in text
+    assert "in this room" not in job_brief.outline(_Graph(ROWS), "writer")
+    assert job_brief.outline(_Graph(ROWS), "empty") == ""
+
+
+def test_the_outline_leads_the_brief_only_when_asked_and_serves_no_node(monkeypatch):
+    fakes(monkeypatch, threads={}, memory={"passive voice": [item("s1", "SESSION opening review")]})
+    monkeypatch.setattr(job_brief, "outline", lambda g, scope, room="": "## What your memory holds\n\nMAP")
+    brief = job_brief.assemble(None, "writer", "Review drafts", ["passive voice"], with_outline=True)
+    assert brief.text.index("MAP") < brief.text.index("SESSION opening review") and brief.served == ["s1"]
+    assert "MAP" not in job_brief.assemble(None, "writer", "Review drafts", ["passive voice"]).text

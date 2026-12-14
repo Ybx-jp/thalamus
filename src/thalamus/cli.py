@@ -787,6 +787,11 @@ def _main():
         help="The room the run is held in: the scope's earlier sessions there come first, at most "
              "three, ranked against the task and terms",
     )
+    brief_parser.add_argument(
+        "--outline", action="store_true",
+        help="Open with a map of what the scope's memory holds (counts of sessions, decisions, "
+             "problems, solutions and open threads, and of sessions in the room) and when a lookup pays",
+    )
     brief_parser.add_argument("--url", default=DEFAULT_URL, help="Gremlin endpoint")
 
     preflight_parser = subparsers.add_parser(
@@ -905,7 +910,8 @@ def _cmd_brief(args):
 
     g = connect(args.url)
     try:
-        brief = job_brief.assemble(g, args.scope, args.task, args.about, args.project, args.room)
+        brief = job_brief.assemble(g, args.scope, args.task, args.about, args.project, args.room,
+                                   with_outline=args.outline)
     finally:
         close_connection(g)
     print(json.dumps(brief.as_dict()))

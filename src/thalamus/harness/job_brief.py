@@ -52,14 +52,48 @@ class Brief:
         return {"text": self.text, "served": self.served, "terms": self.terms}
 
 
+def outline(g: GraphTraversalSource, scope: str, room: str = "") -> str:
+    """What the scope's memory holds, as counts, and when looking something up pays: a map
+    of the memory rather than any of its content, so a run knows there is something to
+    look up. Serves no node."""
+    def n(count: int, noun: str) -> str:
+        return f"{count} {noun}" + ("" if count == 1 else "s")
+
+    stamps = sorted(str(t)[:10] for t in g.V().has_label("Session").has("scope", scope).values("timestamp").to_list())
+    if not stamps:
+        return ""
+    kinds = g.V().has_label("Claim").has("scope", scope).has("kind").group_count().by("kind").next()
+    open_threads = g.V().has_label("Thread").has("scope", scope).has("status", "open").count().next()
+    held = (f"Your memory (scope `{scope}`) holds {n(len(stamps), 'earlier session')}, from {stamps[0]} to "
+            f"{stamps[-1]}, with {n(kinds.get('decision', 0), 'decision')}, {n(kinds.get('problem', 0), 'problem')} "
+            f"and {n(kinds.get('solution', 0), 'solution')} recorded in them, and "
+            f"{n(open_threads, 'open thread')}.")
+    if room:
+        count = g.V().has_label("Session").has("scope", scope).has("room", room).count().next()
+        if count:
+            meetings = len({o for o in g.V().has_label("Session").has("scope", scope).has("room", room)
+                            .values("occasion").to_list() if o})
+            held += (f" {count} of those were in this room (`{room}`)"
+                     + (f", over {n(meetings, 'meeting')}." if meetings else "."))
+    return ("## What your memory holds\n\n" + held + "\n\n"
+            "A lookup is one tool call, and it returns records with ids you can cite: `memory_recall` for "
+            "what you concluded about something, `memory_search_kind` with `decision` for what was decided, "
+            "`memory_open_threads` for what is still open, and `memory_query` for how records connect. Look "
+            "something up before you state what happened earlier or what was decided, and cite the ids it "
+            "returns: a statement with a record behind it can be checked, and one without cannot.")
+
+
 def assemble(g: GraphTraversalSource, scope: str, task: str, about: list[str],
-             project: str | None = None, room: str = "") -> Brief:
-    """The brief for one run: with a room, the scope's earlier sessions in it first;
-    then open threads in the scope ranked against the task, then for each term the run
-    is about, what the scope's memory holds about it."""
+             project: str | None = None, room: str = "", with_outline: bool = False) -> Brief:
+    """The brief for one run: with `with_outline`, a map of what the scope's memory holds;
+    with a room, the scope's earlier sessions in it; then open threads in the scope ranked
+    against the task, then for each term the run is about, what the scope's memory holds
+    about it."""
     sections: list[str] = []
     served: dict[str, None] = {}
     topic = " ".join([task, *about])
+    if with_outline and (held := outline(g, scope, room)):
+        sections.append(held)
 
     def keep(results) -> list:
         fresh = [r for r in results if r.node_id and r.node_id not in served]

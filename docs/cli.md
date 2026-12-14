@@ -359,11 +359,13 @@ text, the vertex ids it served, and how many items each term found):
 
 ```bash
 thalamus brief --scope <s> --task "<what the run does>" --about <term> [--about <term>...] \
-  [--project <p>] [--room <room>]
+  [--project <p>] [--room <room>] [--outline]
 ```
 
 With `--room`, the brief opens with up to three of the scope's earlier sessions in that room
-that match the task and terms ([meetings.md](meetings.md#rooms)).
+that match the task and terms ([meetings.md](meetings.md#rooms)). With `--outline`, it opens
+with a map of what the scope's memory holds, in counts, and which lookup answers what; it
+serves no node.
 
 The launcher stores the JSON with the run and passes the text's path in
 `THALAMUS_JOB_BRIEF`, which the session-start hook serves as the job's whole context.

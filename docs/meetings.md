@@ -184,9 +184,13 @@ sessions carry memory in and out and the graph knows they met:
    environment of its own sets `THALAMUS_SCOPE` and `THALAMUS_ROOM` there too, because the
    server reads the room from its own environment (§Rooms).
 3. **Memory in.** Before the first turn, run `thalamus brief --scope <member> --task "<one
-   sentence>" --about <term> --about <term> … --room <room>`. It prints one JSON object:
-   `text`, `served` (the ids of what it served) and `terms`. Put `text` in the opening, and
-   keep `served` with the application's record of the meeting.
+   sentence>" --about <term> --about <term> … --room <room> --outline`. It prints one JSON
+   object: `text`, `served` (the ids of what it served) and `terms`. Put `text` in the
+   opening, and keep `served` with the application's record of the meeting. `--outline`
+   opens the brief with a map of what the member's memory holds (how many sessions,
+   decisions, problems, solutions and open threads, and how many sessions in this room over
+   how many meetings) and when a lookup pays, so a participant knows there is something to
+   look up.
 4. **Memory out.** After `conduct` returns, the application distils every session that started,
    including those of participants who went absent, once each, with `thalamus extract --session
    <id> --scope <member> --room <room> --occasion <meeting id> --write`; see the
@@ -204,9 +208,9 @@ way the session is stamped with the room's name, and the graph treats both alike
   as possibly one conversation, not counted as independent. Sessions that also carry an occasion
   are grouped by room and occasion together, so a room that meets every week does not flag a
   claim merely because it was repeated in a later meeting.
-- **Room recall.** `thalamus brief --room <room>` puts a section first: at most three of this
-  member's own earlier sessions in this room that match the run's task and `--about` terms,
-  each shown with what it concluded that matches. A session that matches none of them is not
+- **Room recall.** `thalamus brief --room <room>` adds a section ahead of the recalled items:
+  at most three of this member's own earlier sessions in this room that match the run's task
+  and `--about` terms, each shown with what it concluded that matches. A session that matches none of them is not
   served. They are served like every other brief item, and labelled as the room's earlier
   conclusions. The section is capped because a room reading its own conclusions back
   reinforces them.
@@ -278,3 +282,9 @@ that the procedure here belongs to the application, and the module carries none 
 `full` visibility is a blackboard (as in arXiv 2507.01701), but the agenda chooses who speaks
 rather than the board's contents, because each turn is a paid session and the order has to be
 replayable.
+
+The brief's outline describes memory to the agent rather than showing it examples, after the
+finding that documentation of a tool supports zero-shot tool use as well as or better than
+few-shot demonstrations (Hsieh et al., arXiv 2308.00675). That work measured whether a model
+used a tool correctly, not whether it chose to use one; whether an outline of what memory
+holds raises how often a participant looks something up is not measured.
