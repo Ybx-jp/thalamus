@@ -803,3 +803,27 @@ session, and `eval sync` fills it in on the Trace instead). Seeds are unique acr
 ledger. `policy.load()` keys every row by `(response_sha256, ts)`. `sync.py` joins on
 `response_sha256` alone, which pairs a repeated response with its last record (open in
 #328); `policy_seed` is unique per row.
+
+## This room's earlier sessions, and what each concluded
+**Question it answered:** "I am in a room (`memory_query`'s description names it): what
+did my scope's earlier sessions there conclude, meeting by meeting?"
+**Surface:** gremlin-lang (`memory_query`)
+**Validated:** 2026-12-13 against the live graph from an `architect` pin: rooms
+`atlas`, `switchboard` and `semiring` held one session each; `atlas` returned its
+session's claims, with `occasion` empty (it predates the field).
+
+```
+g.V().hasLabel('Session').has('room','<room>').as('s')
+  .out('CONTAINS').hasLabel('Claim')
+  .project('session','occasion','claim')
+    .by(select('s').values('session_id'))
+    .by(select('s').coalesce(values('occasion'), constant('')))
+    .by(values('description'))
+```
+
+**Notes.** `occasion` is absent on sessions written before the field existed, so read it
+through `coalesce(..., constant(''))`: with a bare `values('occasion')` inside `by()` the
+row comes back without the `occasion` key at all (measured the same day). Under a non-`main` pin the traversal
+already sees only the pinned scope's sessions, so it returns your own earlier sessions in
+the room and never another member's. Add `.has('occasion','<id>')` after the room to read
+one meeting.

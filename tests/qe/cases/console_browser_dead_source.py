@@ -7,7 +7,12 @@ config's own contract is "Empty — the default — means no apps; nothing is in
 listed, paints nothing at all, or paints the app's own screen over an unreachable source reads
 as a working screen on dead data.
 
-The case starts three real consoles and reads `app.html#qe-app`:
+The source's contract version counts too (docs/console-apps.md, "Connecting a source"): the console
+asks `GET version` whenever it lists the apps and refuses a source whose major is not 2, saying so on
+the app page. A source that lists the app and serves its page but speaks another major is not a
+working app either.
+
+The case starts four real consoles and reads `app.html#qe-app`:
 
 - **A**: a source that lists `qe-app` and serves its page. The control: the app's frame is
   there and the page's own notice is not, so "no frame" in B and C is the source, not the
@@ -15,6 +20,9 @@ The case starts three real consoles and reads `app.html#qe-app`:
 - **B**: a source on a closed port. No frame, and the page says in words that the app is not
   listed or the source could not be reached, with a way back to the console.
 - **C**: no source configured. The same.
+- **D**: a source that lists `qe-app` and serves its page, and answers `GET version` with
+  contract 1.4. The same as B: no frame, the page says the source could not be used and
+  names the contract, with a way back.
 
 A screen that paints nothing in B or C (empty `#main`) is a collapsed sentinel: it cannot be
 told from a page still loading.
@@ -40,6 +48,7 @@ from ._console_rig import console_rig, dead_port, app_source
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/apppage.js bootAppPage"
 _NOTICE = re.compile(r"lists no app|could not be reached|names no app", re.I)
+_D_WORDS = re.compile(r"contract", re.I)
 
 
 def _read(base: str, page) -> tuple[str, int, bool]:
@@ -72,13 +81,21 @@ def run() -> Finding | None:
         read("B dead source", ("--app-source", f"http://127.0.0.1:{dead_port()}",
                                "--app-source-token-file", str(tokfile)))
         read("C no source", ())
+        with app_source(responder=resp) as old:
+            old.version = "1.4"
+            read("D wrong contract", ("--app-source", old.url, "--app-source-token-file", str(old.token_file)))
+            asked_apps = [r for r in old.requests if r.path.startswith("/v2/console/apps")]
 
-    a, b, c = seen["A live source"], seen["B dead source"], seen["C no source"]
+    a, b, c, d = seen["A live source"], seen["B dead source"], seen["C no source"], seen["D wrong contract"]
     if a[1] != 1 or _NOTICE.search(a[0]):
         return collapsed("the control did not frame the app it lists, so a missing frame in B or C "
                          "says nothing about the source", f"A text={a[0]!r} frames={a[1]}", SITE)
     bad = []
-    for label, (text, frames, back) in (("B dead source", b), ("C no source", c)):
+    if asked_apps:
+        bad.append(f"D asked the source of contract 1.4 for its apps anyway: {[r.path for r in asked_apps]}")
+    if d[1] == 0 and d[0] and not _D_WORDS.search(d[0]):
+        bad.append(f"D does not say the source's contract is not the console's: {d[0]!r}")
+    for label, (text, frames, back) in (("B dead source", b), ("C no source", c), ("D wrong contract", d)):
         if frames:
             bad.append(f"{label} framed the app: {frames} iframe(s)")
         elif not text:

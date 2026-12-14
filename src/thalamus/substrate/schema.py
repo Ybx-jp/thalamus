@@ -569,6 +569,14 @@ class SessionGraph(BaseModel):
         "distinguishes three sessions that agreed from three that were in the room "
         "together.",
     )
+    occasion: str = Field(
+        default="",
+        description="Which gathering in `room` this session took part in (a meeting's "
+        "id), empty when the room had none. A room that meets every week is one room "
+        "and many conversations: sessions are one conversation when they share room and "
+        "occasion, so a claim restated in a later meeting is not flagged merely for "
+        "having been said in the same room before.",
+    )
     forked_from: str = Field(
         default="",
         description="The session this one was forked from (`claude --resume <id> "

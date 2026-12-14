@@ -84,7 +84,7 @@ class Surface:
 
 SURFACES = {
     "app-source-api": Surface("app-source-api", "N1 — the console has no app source API; the proxy "
-                                    "/api/source/ -> <source>/v1/console/"),
+                                    "/api/source/ -> <source>/v2/console/"),
     "repos": Surface("repos", "page 1, frames 01–59; redlines at 08"),
 }
 

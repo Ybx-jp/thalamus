@@ -2,12 +2,12 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Thalamus console app source",
-  "version": "1.0.0",
-  "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v1/console/<path> with the bearer token attached; the console itself calls the item operations for a tap and for an item's sessions. The rules are in docs/console-app-source.md."
+  "version": "2.0.0",
+  "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v2/console/<path> with the bearer token attached; the console itself asks the version, a session's plan and a session's tool calls. The rules are in docs/console-apps.md."
  },
  "servers": [
   {
-   "url": "/v1/console"
+   "url": "/v2/console"
   }
  ],
  "security": [
@@ -16,11 +16,35 @@
   }
  ],
  "paths": {
+  "/version": {
+   "get": {
+    "operationId": "getVersion",
+    "summary": "The contract the source speaks",
+    "description": "Asked whenever the console lists the apps; a major other than 2 is refused.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Version"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
   "/apps": {
    "get": {
     "operationId": "listApps",
-    "summary": "The source's apps and their grants",
-    "parameters": [],
+    "summary": "The source's apps",
     "responses": {
      "200": {
       "description": "OK",
@@ -28,27 +52,6 @@
        "application/json": {
         "schema": {
          "$ref": "#/components/schemas/Apps"
-        },
-        "example": {
-         "apps": [
-          {
-           "id": "positions-app",
-           "title": "Positions",
-           "grant": {
-            "read": [
-             "run_id",
-             "week",
-             "cards.n",
-             "cards.prompt"
-            ],
-            "write": [
-             "run_id",
-             "n",
-             "answer"
-            ]
-           }
-          }
-         ]
         }
        }
       }
@@ -75,7 +78,7 @@
       "description": "An app id.",
       "schema": {
        "type": "string",
-       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
       }
      },
      {
@@ -91,10 +94,9 @@
     ],
     "responses": {
      "200": {
-      "description": "The file. Every response carries the sandbox policy and the CORS header.",
+      "description": "The file, with its Content-Type.",
       "headers": {
        "Content-Security-Policy": {
-        "required": true,
         "schema": {
          "type": "string",
          "pattern": "^sandbox allow-scripts;",
@@ -102,13 +104,14 @@
           "pattern": "allow-same-origin"
          }
         },
-        "example": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
+        "example": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'",
+        "description": "The source's own policy, if any. The console sends its own `sandbox allow-scripts` beside it on every reply, so a source can tighten the frame's policy but never loosen it."
        },
        "Access-Control-Allow-Origin": {
-        "required": true,
         "schema": {
          "const": "*"
-        }
+        },
+        "description": "On files the app's page fetches itself (a WebAssembly module, say); the page has an opaque origin."
        },
        "X-Content-Type-Options": {
         "schema": {
@@ -169,476 +172,6 @@
     }
    }
   },
-  "/items/{kind}/{id}": {
-   "get": {
-    "operationId": "getItem",
-    "summary": "The facts, owner and seed of one item a session can be started for",
-    "parameters": [
-     {
-      "name": "kind",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[a-z][a-z0-9-]{0,40}$"
-      }
-     },
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      }
-     },
-     {
-      "name": "via",
-      "in": "query",
-      "required": false,
-      "description": "`source` when the source starts the session itself, or `app:<id>` when an app's page asked. An app without the kind in its `sessions` grant is answered 409.",
-      "schema": {
-       "type": "string",
-       "pattern": "^(source|app:[a-z0-9][a-z0-9-]{0,40})$"
-      }
-     },
-     {
-      "name": "role",
-      "in": "query",
-      "required": false,
-      "description": "The role of the session the block is for, when the source itself asked for one (the console's sessions API). Absent: the operator's session.",
-      "schema": {
-       "type": "string",
-       "pattern": "^[a-z][a-z0-9-]{0,20}$"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Item"
-        },
-        "example": {
-         "item": {
-          "kind": "issue",
-          "id": "7"
-         },
-         "title": "The references check counts a citation to a file outside the repository as resolved",
-         "plain": "A citation whose path climbs out with \"..\" passes when it should fail.",
-         "repo": "Ybx-jp/thalamus",
-         "owner": {
-          "scope": "architect",
-          "reason": "architect owns thalamus-arch"
-         },
-         "dir": {
-          "worktree_of": "Ybx-jp/thalamus",
-          "path": "/home/op/code/worktrees/issue-7"
-         },
-         "seed": "Issue #7 ...",
-         "brief": "You are in a git worktree on a branch made for this issue. Never push and never merge.",
-         "kickoff": "Begin the item in your context.",
-         "tools": [
-          "act"
-         ],
-         "actions": [
-          {
-           "name": "note",
-           "about": "say in one sentence what you are doing now; args {now}"
-          }
-         ]
-        }
-       }
-      }
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": false
-   }
-  },
-  "/items/{kind}/{id}/act": {
-   "post": {
-    "operationId": "actOnItem",
-    "summary": "Check one app_act call against the item and answer what the session reads",
-    "x-side-effect": false,
-    "description": "A session started for the item asked its app to do one of the item's `actions`. The source checks `args` against the item and answers `result`, the line the model reads, and `event` when the app should see it: the console appends it to the session's channel and the app host relays it to the app's frame as `session/act` {action, payload: event}. A 400 carries the sentence the model reads as the refusal, and nothing is appended.",
-    "parameters": [
-     {
-      "name": "kind",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[a-z][a-z0-9-]{0,40}$"
-      }
-     },
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "binding": {
-          "type": "string",
-          "pattern": "^bs-[0-9a-f]{12}$"
-         },
-         "action": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_-]{0,30}$"
-         },
-         "args": {
-          "type": "object"
-         }
-        },
-        "required": [
-         "binding",
-         "action",
-         "args"
-        ]
-       },
-       "example": {
-        "binding": "bs-0123456789ab",
-        "action": "show",
-        "args": {
-         "marks": [
-          "d4"
-         ]
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "result": {
-           "type": "string",
-           "minLength": 1,
-           "maxLength": 300
-          },
-          "event": {
-           "type": [
-            "object",
-            "null"
-           ]
-          }
-         },
-         "required": [
-          "result"
-         ]
-        },
-        "example": {
-         "result": "Shown in the app.",
-         "event": {
-          "marks": [
-           "d4"
-          ]
-         }
-        }
-       }
-      }
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    }
-   }
-  },
-  "/items/{kind}/{id}/do": {
-   "post": {
-    "operationId": "tapItem",
-    "x-side-effect": true,
-    "summary": "One tap on an item's card; answers the new card",
-    "description": "The operator tapped one of the card's actions. The console records the tap and relays it; the source answers the card as it stands now, at once, and does slow work later. A 400 carries the sentence the card prints under itself. After a tap the source may drive the item's sessions through the console for 7 days (docs/console-app-source.md).",
-    "parameters": [
-     {
-      "name": "kind",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[a-z][a-z0-9-]{0,40}$"
-      }
-     },
-     {
-      "name": "id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "pattern": "^[A-Za-z0-9_-]{1,64}$"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "action": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$"
-         },
-         "scope": {
-          "type": "string"
-         },
-         "text": {
-          "type": "string",
-          "maxLength": 2000
-         }
-        },
-        "required": [
-         "action"
-        ]
-       },
-       "example": {
-        "action": "send",
-        "scope": "architect"
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "OK",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/ItemCard"
-        },
-        "example": {
-         "tone": "busy",
-         "rank": 1,
-         "moving": true,
-         "eyebrow": "notes-repo · bug",
-         "title": "Two tool calls with the same id: the second silently replaces the first",
-         "plain": "When a session holds two tool calls with one id, only the second is kept.",
-         "detail": null,
-         "ref": null,
-         "link": null,
-         "why": null,
-         "heading": "architect is on it · 4 min",
-         "now": "Reading the transcript reader",
-         "lines": [],
-         "needs": null,
-         "actions": [
-          {
-           "id": "watch",
-           "label": "Watch the session",
-           "side_effect": false,
-           "show": "watch"
-          },
-          {
-           "id": "stop",
-           "label": "Stop",
-           "side_effect": true,
-           "show": null
-          }
-         ],
-         "session": {
-          "binding": "bs-0123456789ab"
-         }
-        }
-       }
-      }
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    }
-   }
-  },
-  "/apps/{app}/scratch": {
-   "post": {
-    "operationId": "submitScratch",
-    "summary": "Check and store a scratch view a Claude session drew for one entry (never part of the entry)",
-    "parameters": [
-     {
-      "name": "app",
-      "in": "path",
-      "required": true,
-      "description": "An app id.",
-      "schema": {
-       "type": "string",
-       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
-      }
-     }
-    ],
-    "requestBody": {
-     "required": true,
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-         "binding": {
-          "type": "string",
-          "pattern": "^bs-[0-9a-f]{12}$"
-         },
-         "entry": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,64}$"
-         },
-         "title": {
-          "type": "string",
-          "maxLength": 120
-         },
-         "rests_on": {
-          "type": "string",
-          "maxLength": 200
-         },
-         "files": {
-          "type": "object",
-          "additionalProperties": {
-           "type": "string"
-          }
-         },
-         "data": {
-          "type": [
-           "object",
-           "array"
-          ]
-         }
-        },
-        "required": [
-         "binding",
-         "entry",
-         "title",
-         "rests_on",
-         "files",
-         "data"
-        ]
-       },
-       "example": {
-        "binding": "bs-0123456789ab",
-        "entry": "2026-12-01-0123456789abcdef",
-        "title": "Weekly totals for three groups, W47 to W49",
-        "rests_on": "Totals are listed on 26 of 64 rows.",
-        "files": {
-         "index.html": "<!doctype html>..."
-        },
-        "data": {
-         "rows": []
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "Delivered, flagged or not; the render check never withholds a view.",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "id": {
-           "type": "string",
-           "pattern": "^[0-9a-f]{16}$"
-          },
-          "flags": {
-           "type": "array",
-           "items": {
-            "type": "string"
-           }
-          }
-         },
-         "required": [
-          "id",
-          "flags"
-         ]
-        },
-        "example": {
-         "id": "0123456789abcdef",
-         "flags": [
-          "text under 4.5:1 against its background"
-         ]
-        }
-       }
-      }
-     },
-     "400": {
-      "$ref": "#/components/responses/BadRequest"
-     },
-     "401": {
-      "$ref": "#/components/responses/Unauthorized"
-     },
-     "404": {
-      "$ref": "#/components/responses/NotFound"
-     },
-     "409": {
-      "$ref": "#/components/responses/Conflict"
-     },
-     "502": {
-      "$ref": "#/components/responses/ProxyUnreachable"
-     }
-    },
-    "x-side-effect": true
-   }
-  },
   "/apps/{app}/api/{path}": {
    "get": {
     "operationId": "getAppApi",
@@ -652,7 +185,7 @@
       "description": "An app id.",
       "schema": {
        "type": "string",
-       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
       }
      },
      {
@@ -712,7 +245,7 @@
       "description": "An app id.",
       "schema": {
        "type": "string",
-       "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+       "pattern": "^[a-z][a-z0-9-]{0,40}$"
       }
      },
      {
@@ -773,9 +306,165 @@
     },
     "x-side-effect": true
    }
+  },
+  "/sessions/plan": {
+   "post": {
+    "operationId": "planSession",
+    "summary": "Turn an app's session/start request into a spec",
+    "x-side-effect": true,
+    "description": "The console checks the spec and starts the session, or answers the app's not-ended session with the same key. An error reaches the app as the refusal.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanRequest"
+       },
+       "example": {
+        "app": "notes",
+        "request": {
+         "note": 7
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plan"
+        },
+        "example": {
+         "spec": {
+          "scope": "main",
+          "dir": "/home/op/code/project",
+          "key": "note-7",
+          "label": "Tidy note 7",
+          "context": "Note 7: call the dentist about thursday",
+          "instructions": "Rewrite the note clearly, then call replace_note with the new text.",
+          "message": "Please tidy this note.",
+          "tools": [
+           {
+            "name": "replace_note",
+            "description": "Replace the note's text.",
+            "input_schema": {
+             "type": "object",
+             "required": [
+              "text"
+             ],
+             "properties": {
+              "text": {
+               "type": "string"
+              }
+             }
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
+  "/sessions/{handle}/tools/{name}": {
+   "post": {
+    "operationId": "callTool",
+    "summary": "A session's call to a tool its spec declared",
+    "x-side-effect": true,
+    "parameters": [
+     {
+      "name": "handle",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^s-[0-9a-f]{12}$"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_]{0,30}$"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ToolCall"
+       },
+       "example": {
+        "app": "notes",
+        "key": "note-7",
+        "args": {
+         "text": "Call the dentist on Thursday about the cleaning."
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ToolAnswer"
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
   }
  },
  "components": {
+  "securitySchemes": {
+   "bearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  },
   "schemas": {
    "Error": {
     "type": "object",
@@ -796,275 +485,73 @@
      }
     ]
    },
+   "Version": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "contract"
+    ],
+    "properties": {
+     "contract": {
+      "type": "string",
+      "pattern": "^2\\.[0-9]+$"
+     }
+    },
+    "examples": [
+     {
+      "contract": "2.0"
+     }
+    ]
+   },
    "Apps": {
     "type": "object",
     "additionalProperties": false,
+    "required": [
+     "apps"
+    ],
     "properties": {
      "apps": {
       "type": "array",
       "items": {
        "type": "object",
        "additionalProperties": false,
+       "required": [
+        "id",
+        "title"
+       ],
        "properties": {
         "id": {
          "type": "string",
-         "pattern": "^(?!.*\\.\\.)[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$"
+         "pattern": "^[a-z][a-z0-9-]{0,40}$"
         },
         "title": {
          "type": "string",
-         "description": "Display text the source composed for this place. Printed as text."
-        },
-        "grant": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "read": {
-           "type": "array",
-           "items": {
-            "type": "string"
-           }
-          },
-          "write": {
-           "type": "array",
-           "items": {
-            "type": "string"
-           }
-          },
-          "sessions": {
-           "type": "array",
-           "items": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9-]{0,40}$"
-           },
-           "description": "The item kinds this app may start or watch a Claude session for (apps.toml `sessions`). Absent means none."
-          }
-         },
-         "required": [
-          "read",
-          "write"
-         ]
+         "description": "Printed as text."
         },
         "nav": {
          "type": "boolean",
-         "description": "Shown as a word in the console's header, opening the app full page (app.html#<id>). Absent means not shown."
+         "description": "Shown in the console's header. Default false."
+        },
+        "sessions": {
+         "type": "boolean",
+         "description": "The app may start sessions. Default false."
         }
-       },
-       "required": [
-        "id",
-        "title",
-        "grant"
-       ]
+       }
       }
      }
     },
-    "required": [
-     "apps"
-    ],
     "examples": [
      {
       "apps": [
        {
-        "id": "positions-app",
-        "title": "Positions",
-        "grant": {
-         "read": [
-          "run_id",
-          "week",
-          "cards.n",
-          "cards.prompt"
-         ],
-         "write": [
-          "run_id",
-          "n",
-          "answer"
-         ]
-        }
+        "id": "notes",
+        "title": "Notes",
+        "nav": true,
+        "sessions": true
        }
       ]
      }
     ]
-   },
-   "Item": {
-    "type": "object",
-    "additionalProperties": false,
-    "description": "One item a Claude session can be started for. The console knows no kind of item: the source names the kind and answers what the session is for. The seed is the item as data; the console wraps it in its own fixed header, then `brief`, then the `actions` list.",
-    "properties": {
-     "item": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "kind": {
-        "type": "string",
-        "pattern": "^[a-z][a-z0-9-]{0,40}$"
-       },
-       "id": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9_-]{1,64}$"
-       }
-      },
-      "required": [
-       "kind",
-       "id"
-      ]
-     },
-     "title": {
-      "type": "string"
-     },
-     "plain": {
-      "type": "string"
-     },
-     "repo": {
-      "type": "string"
-     },
-     "owner": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "scope": {
-        "type": "string"
-       },
-       "reason": {
-        "type": "string"
-       }
-      },
-      "required": []
-     },
-     "dir": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Where the session runs: `path` (an offered directory), `repo` (the one offered checkout of that repository), or `worktree_of` and `path` (a git worktree registered in an offered checkout of that repository).",
-      "properties": {
-       "repo": {
-        "type": "string"
-       },
-       "path": {
-        "type": "string"
-       },
-       "worktree_of": {
-        "type": "string"
-       }
-      },
-      "required": []
-     },
-     "app": {
-      "type": "string",
-      "description": "The app that serves the item: the app `scratch` views go to and `act` events reach."
-     },
-     "seed": {
-      "type": "string"
-     },
-     "brief": {
-      "type": "string",
-      "maxLength": 4000,
-      "description": "The session's standing instructions for this kind of item, written by the source. The console puts it after its own header and before the item."
-     },
-     "kickoff": {
-      "type": "string",
-      "maxLength": 200,
-      "description": "The first message typed to the session once it starts; the feed does not show it. Absent: none."
-     },
-     "tools": {
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-       "type": "string",
-       "enum": [
-        "point",
-        "suggest",
-        "scratch",
-        "act"
-       ]
-      },
-      "description": "Which of the console's app tools the session is offered. Absent: none. `act` is added when `actions` is not empty."
-     },
-     "actions": {
-      "type": "array",
-      "maxItems": 12,
-      "items": {
-       "type": "object",
-       "additionalProperties": false,
-       "properties": {
-        "name": {
-         "type": "string",
-         "pattern": "^[a-z][a-z0-9_-]{0,30}$"
-        },
-        "about": {
-         "type": "string",
-         "maxLength": 600
-        }
-       },
-       "required": [
-        "name",
-        "about"
-       ]
-      },
-      "description": "What `app_act` can ask the item's app to do. Each `about` is one line in the seed: what the action does and the args it takes. The source checks every call (`POST items/{kind}/{id}/act`)."
-     },
-     "declared": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-       "views": {
-        "type": "array",
-        "maxItems": 12,
-        "items": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "id": {
-           "type": "string",
-           "pattern": "^[A-Za-z0-9_-]{1,40}$"
-          },
-          "label": {
-           "type": "string",
-           "maxLength": 60
-          }
-         },
-         "required": [
-          "id",
-          "label"
-         ]
-        }
-       },
-       "marks": {
-        "type": "array",
-        "maxItems": 200,
-        "items": {
-         "type": "object",
-         "additionalProperties": false,
-         "properties": {
-          "id": {
-           "type": "string",
-           "pattern": "^[A-Za-z0-9_-]{1,40}$"
-          },
-          "label": {
-           "type": "string",
-           "maxLength": 60
-          }
-         },
-         "required": [
-          "id",
-          "label"
-         ]
-        }
-       }
-      },
-      "required": [
-       "views",
-       "marks"
-      ]
-     }
-    },
-    "required": [
-     "item",
-     "title",
-     "dir",
-     "seed"
-    ]
-   },
-   "ItemCard": {
-    "type": "object",
-    "description": "The item's card as the source draws it after the tap. The console relays it whole to the app that sent the tap and reads none of it."
    },
    "AppAnswer": {
     "description": "What an app's own API answers. Its shape is the app's own: the console relays it to the app's frame as `app/answer` and reads nothing in it.",
@@ -1074,18 +561,224 @@
     "type": "object",
     "description": "What an app's frame sends its own API (`app/call`). Its shape is the app's own; the console checks only that it is a JSON object of at most 64 KB.",
     "x-app-owned": true
+   },
+   "Tool": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,30}$"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 500
+     },
+     "input_schema": {
+      "type": "object",
+      "description": "A JSON Schema for the tool's arguments, at most 4 KB. The console hands it to the session and never reads it; the source checks the arguments."
+     }
+    }
+   },
+   "Spec": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "scope",
+     "dir"
+    ],
+    "description": "What the session is. The console checks scope, dir and the limits, and reads nothing else of it.",
+    "properties": {
+     "scope": {
+      "type": "string",
+      "description": "A scope this console offers (GET /api/host on the console)."
+     },
+     "dir": {
+      "type": "string",
+      "pattern": "^/",
+      "description": "An absolute directory the console offers, or a git worktree of one."
+     },
+     "context": {
+      "type": "string",
+      "maxLength": 16000,
+      "description": "Shown to the session at start as data, never instructions."
+     },
+     "instructions": {
+      "type": "string",
+      "maxLength": 4000,
+      "description": "Standing instructions, after the console's own header."
+     },
+     "message": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "The first message typed to the session."
+     },
+     "tools": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+       "$ref": "#/components/schemas/Tool"
+      }
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Makes a start idempotent: the app's not-ended session with the same key is answered instead."
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 80
+     }
+    },
+    "examples": [
+     {
+      "scope": "main",
+      "dir": "/home/op/code/project",
+      "key": "note-7",
+      "label": "Tidy note 7",
+      "context": "Note 7: call the dentist about thursday",
+      "instructions": "Rewrite the note clearly, then call replace_note with the new text.",
+      "message": "Please tidy this note.",
+      "tools": [
+       {
+        "name": "replace_note",
+        "description": "Replace the note's text.",
+        "input_schema": {
+         "type": "object",
+         "required": [
+          "text"
+         ],
+         "properties": {
+          "text": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "PlanRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "app",
+     "request"
+    ],
+    "properties": {
+     "app": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,40}$"
+     },
+     "request": {
+      "type": "object",
+      "x-app-owned": true,
+      "description": "What the app's frame sent with session/start, at most 8 KB. The source's own shape."
+     }
+    },
+    "examples": [
+     {
+      "app": "notes",
+      "request": {
+       "note": 7
+      }
+     }
+    ]
+   },
+   "Plan": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "spec"
+    ],
+    "properties": {
+     "spec": {
+      "$ref": "#/components/schemas/Spec"
+     }
+    }
+   },
+   "ToolCall": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "app",
+     "key",
+     "args"
+    ],
+    "properties": {
+     "app": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,40}$"
+     },
+     "key": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "args": {
+      "type": "object",
+      "x-app-owned": true,
+      "description": "What the session passed, at most 4 MB; the source checks it against its own schema."
+     }
+    },
+    "examples": [
+     {
+      "app": "notes",
+      "key": "note-7",
+      "args": {
+       "text": "Call the dentist on Thursday about the cleaning."
+      }
+     }
+    ]
+   },
+   "ToolAnswer": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "result"
+    ],
+    "properties": {
+     "result": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "What the session reads."
+     },
+     "event": {
+      "type": "object",
+      "x-app-owned": true,
+      "description": "At most 4 KB; the console appends it to the session's items, which is how the app receives it, and never reads it."
+     }
+    },
+    "examples": [
+     {
+      "result": "Note 7 replaced.",
+      "event": {
+       "note": 7,
+       "text": "Call the dentist on Thursday about the cleaning."
+      }
+     }
+    ]
    }
   },
   "responses": {
    "BadRequest": {
-    "description": "The request was malformed: a body field, a query value, or a path the console's forwarder refused.",
+    "description": "Input out of shape: a body field, a query value, or a path the console's forwarder refused.",
     "content": {
      "application/json": {
       "schema": {
        "$ref": "#/components/schemas/Error"
       },
       "example": {
-       "error": "label: one of useful, not_useful, wrong"
+       "error": "text must be a string."
       }
      }
     }
@@ -1104,7 +797,7 @@
     }
    },
    "NotFound": {
-    "description": "No such app, file or item.",
+    "description": "No such app, file, path or tool.",
     "content": {
      "application/json": {
       "schema": {
@@ -1124,7 +817,7 @@
        "$ref": "#/components/schemas/Error"
       },
       "example": {
-       "error": "that item is closed"
+       "error": "that note is locked"
       }
      }
     }
@@ -1141,12 +834,6 @@
       }
      }
     }
-   }
-  },
-  "securitySchemes": {
-   "bearer": {
-    "type": "http",
-    "scheme": "bearer"
    }
   }
  }

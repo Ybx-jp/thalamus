@@ -7,31 +7,21 @@
 // console's. It reaches the console only by postMessage, and the host identifies a message
 // by the window that posted it (`registry`), never by anything the message says about itself.
 //
-// What a frame may ask (`routeAppMessage`):
-// - `app/call {id, method, path, query?, body?}`: a request to the app's own API,
-//   `apps/<app>/api/<path>` on the source. The host attaches nothing but what the proxy
-//   attaches (the source's token, server-side) and answers `app/answer {id, ok, status,
-//   data | error}`; a call out of shape is answered 400 with no request made. What the
-//   call means is the app's and the source's.
-// - `app/navigate {view}`: the view it now shows, kept in the page's address so a reload, a
-//   deep link and the back button land on it.
-// - `app/close`: back to the roster.
-// - `app/link {url}`: an https link, opened in a new tab.
-// - `session/watch|unwatch|console|ask {item, ...}`: a Claude session for one of the app's
-//   items, under the app's `sessions` grant.
-// - `app/tap {id, item, action, scope?, text?}`, `session/start {id, item, scope?, open?}` and
-//   `session/open {id, item, binding}` (under the same grant): a tap on an
-//   item's card, a session started for an item, and the console's window for one. Each goes
-//   only while this page carries a tap's activation when the message arrives (`userJustActed`),
-//   and is answered `app/answer` like a call.
-// - `app/scopes {id}`: the scopes a session may be started in.
+// What a frame may ask (`routeAppMessage`) is docs/console-apps.md, "The frame" and "Sessions":
+// - `app/call`, `app/navigate`, `app/close`, `app/link`, `app/scopes`: the app's own API and the
+//   page around it.
+// - `session/start {id, request}`: a session the source plans from `request`; `session/list`,
+//   `session/watch|unwatch {handle}`, `session/say {id, handle, text}` and `session/open {id,
+//   handle}` for the app's own sessions. start, say and open go only while this page carries a
+//   tap's activation when the message arrives (`userJustActed`), and only for an app the source
+//   lists with `"sessions": true`.
 "use strict";
 
 const APP_ID = /^[A-Za-z0-9._-]+$/;
 // A path below the app's API, whole segments only: what the console's forwarder forwards
 // (app_source._REST) with no `..`, no `//` and no leading slash.
 const APP_PATH = /^(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._:-]{1,80}(\/[A-Za-z0-9._:-]{1,80}){0,11}$/;
-const APP_QUERY = /^[A-Za-z0-9._:=&-]{0,512}$/;
+const APP_QUERY = /^[A-Za-z0-9._:=&,%+-]{0,512}$/;
 // A view is the full page's hash after the app id: the same characters as a path.
 const APP_VIEW = APP_PATH;
 const CALL_BODY_BYTES = 65536;
@@ -87,8 +77,8 @@ async function ensureAppList() {
 /**
  * Did a person just act on this page or a frame inside it? A click or a key in a frame marks
  * every frame above it as activated (HTML's activation notification), and the mark lasts a few
- * seconds; a message a frame's script sends on its own carries none. So a question is sent,
- * and a session started, only when he has just tapped (contract 4.2).
+ * seconds; a message a frame's script sends on its own carries none. So a session is started,
+ * messaged or opened only when he has just tapped.
  */
 function userJustActed(nav) {
   return !!(nav && nav.userActivation && nav.userActivation.isActive);
@@ -156,6 +146,7 @@ function routeAppMessage(registry, source, data) {
   if (!entry) return null;
   if (!data || typeof data !== "object" || typeof data.thalamus !== "string") return null;
   const id = (typeof data.id === "string" && data.id.length <= 64) || Number.isFinite(data.id) ? data.id : null;
+  const handle = typeof data.handle === "string" && HANDLE.test(data.handle) ? data.handle : null;
   switch (data.thalamus) {
     case "app/link": {
       const url = httpsUrl(data.url);
@@ -171,105 +162,47 @@ function routeAppMessage(registry, source, data) {
       const req = callRequest(data);
       return req ? Object.assign({ entry, act: "call", id }, req) : { entry, act: "call-refused", id };
     }
-    // An item's session (docs/console-app-source.md). The item is checked for shape
-    // here and the app's grant for its kind by the caller, and the console's source checks
-    // both again.
-    case "app/tap": {
-      if (id === null) return null;
-      const tap = tapRequest(data);
-      return tap ? Object.assign({ entry, act: "tap", id }, tap) : { entry, act: "refused", id };
-    }
     case "app/scopes": return id !== null ? { entry, act: "scopes", id } : null;
+    case "session/list": return id !== null ? { entry, act: "session-list", id } : null;
     case "session/start": {
       if (id === null) return null;
-      const item = sessionItem(data.item);
-      const scope = data.scope == null ? null : data.scope;
-      if (!item || (scope !== null && !(typeof scope === "string" && SCOPE.test(scope)))) return { entry, act: "refused", id };
-      return { entry, act: "session-start", id, item, scope, open: data.open === true };
+      const request = startRequest(data.request);
+      return request ? { entry, act: "session-start", id, request, open: data.open === true } : { entry, act: "refused", id };
     }
-    case "session/open": {
+    case "session/say": {
       if (id === null) return null;
-      const item = sessionItem(data.item);
-      const ok = item && typeof data.binding === "string" && BINDING.test(data.binding);
-      return ok ? { entry, act: "session-open", id, item, binding: data.binding } : { entry, act: "refused", id };
+      const text = typeof data.text === "string" ? data.text.trim() : "";
+      return handle && text && text.length <= SAY_MAX_CHARS ? { entry, act: "session-say", id, handle, text }
+        : { entry, act: "refused", id };
     }
+    case "session/open":
+      if (id === null) return null;
+      return handle ? { entry, act: "session-open", id, handle } : { entry, act: "refused", id };
     case "session/watch":
     case "session/unwatch":
-    case "session/console":
-    case "session/ask": {
-      const item = sessionItem(data.item);
-      if (!item) return null;
-      const act = "session-" + data.thalamus.slice("session/".length);
-      if (act !== "session-ask") return { entry, act, item };
-      const text = typeof data.text === "string" ? data.text.trim() : "";
-      if (!text || text.length > ASK_MAX_CHARS) return null;
-      return { entry, act, item, text, context: sessionContext(data.context) };
-    }
+      return handle ? { entry, act: data.thalamus === "session/watch" ? "session-watch" : "session-unwatch", handle } : null;
     default: return null;
   }
 }
 
-// The shape of an item's kind and id, matched whole so neither can carry a path
-// (contract 1). Which kinds exist is the app source's, and the console's check is the same
-// (app_sessions.KIND, ITEM_ID).
-const SESSION_KIND = /^[a-z][a-z0-9-]{0,40}$/;
-const SESSION_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const ASK_MAX_CHARS = 2000;
-// The console's own shapes for a tap's action, a scope and a session binding
-// (app_items.DO_ACTION, app_sessions.BINDING); the console checks them again.
-const TAP_ACTION = /^[a-z][a-z0-9_-]{0,30}(:[0-9]{1,2})?$/;
-const SCOPE = /^[a-z][a-z0-9-]{0,40}$/;
-const BINDING = /^bs-[0-9a-f]{12}$/;
-const POINT_ID = /^[A-Za-z0-9_-]{1,40}$/;
+// The console's own shapes for a handle, and the limits docs/console-apps.md gives; the console
+// checks them again (app_sessions.HANDLE, MAX_REQUEST, MAX_SAY).
+const HANDLE = /^s-[0-9a-f]{12}$/;
+const SAY_MAX_CHARS = 2000;
+const REQUEST_MAX_BYTES = 8192;
 
-/** {kind, id} when both have an item's shape, else null. */
-function sessionItem(v) {
-  if (!v || typeof v !== "object" || typeof v.kind !== "string" || typeof v.id !== "string") return null;
-  return SESSION_KIND.test(v.kind) && SESSION_ID.test(v.id) ? { kind: v.kind, id: v.id } : null;
+/** A `session/start` request: any JSON object of at most 8 KB, or null. Only the source reads it. */
+function startRequest(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  let bytes;
+  try { bytes = new TextEncoder().encode(JSON.stringify(v)).length; } catch (_) { return null; }
+  return bytes <= REQUEST_MAX_BYTES ? v : null;
 }
 
-/** An `app/tap` as {item, body}, or null when any part is outside its shape. */
-function tapRequest(data) {
-  const item = sessionItem(data.item);
-  if (!item || typeof data.action !== "string" || !TAP_ACTION.test(data.action)) return null;
-  const body = { action: data.action };
-  if (data.scope != null) {
-    if (typeof data.scope !== "string" || !SCOPE.test(data.scope)) return null;
-    body.scope = data.scope;
-  }
-  if (data.text != null) {
-    if (typeof data.text !== "string" || data.text.length > ASK_MAX_CHARS) return null;
-    body.text = data.text;
-  }
-  return { item, body };
-}
-
-/** What he was looking at when he asked: declared ids only, never a selector or a value. */
-function sessionContext(v) {
-  if (!v || typeof v !== "object") return null;
-  const out = {};
-  if (typeof v.view === "string" && POINT_ID.test(v.view)) out.view = v.view;
-  if (typeof v.mark === "string" && POINT_ID.test(v.mark)) out.mark = v.mark;
-  return Object.keys(out).length ? out : null;
-}
-
-/** Does `app` hold the `sessions` grant for `kind` (contract 4.7)? No grant, no session. */
-function sessionGranted(appList, app, kind) {
+/** Does the source list `app` with `"sessions": true`? No listing, no sessions. */
+function sessionsAllowed(appList, app) {
   const a = (Array.isArray(appList) ? appList : []).find((x) => x && x.id === app);
-  const kinds = a && a.grant && Array.isArray(a.grant.sessions) ? a.grant.sessions : [];
-  return kinds.indexOf(kind) >= 0;
-}
-
-/**
- * The sheet's state: the feed's own `state` once there is a feed (contract, change 7), else from
- * find: "none" with no binding, "live" or "waiting" with a window, and without one "starting"
- * for a session this page started less than `startWaitMs` ago, else "ended".
- */
-function sessionState(find, feedState, startedMs, nowMs, startWaitMs) {
-  if (!find || !find.binding) return "none";
-  if (["starting", "live", "waiting", "ended"].indexOf(feedState) >= 0) return feedState;
-  if (find.live) return find.waiting ? "waiting" : "live";
-  return startedMs != null && nowMs - startedMs < startWaitMs ? "starting" : "ended";
+  return !!(a && a.sessions === true);
 }
 
 // ---------------------------------------------------------------- frames
@@ -337,57 +270,6 @@ async function appScopes(win, r) {
   }
 }
 
-const OPEN_WAIT_MS = 10000;
-
-/**
- * Where `binding`'s session is: its id once the console knows it, waiting up to `waitMs`. The
- * console answers only when the binding was started for `item`.
- */
-async function sessionWhere(binding, item, waitMs) {
-  const until = Date.now() + waitMs;
-  const q = "?kind=" + encodeURIComponent(item.kind) + "&id=" + encodeURIComponent(item.id);
-  for (;;) {
-    const st = await hostApi("app/session/" + encodeURIComponent(binding) + "/where" + q);
-    if (st && typeof st.session_id === "string" && st.session_id) return st.session_id;
-    if (Date.now() >= until) return null;
-    await new Promise((res) => setTimeout(res, 1000));
-  }
-}
-
-/**
- * A tap on an item's card, a session started for an item, or the console's window for one.
- * Each changes something outside the frame, so each goes only from a tap (`acted`, read when
- * the message arrived) and only under the app's `sessions` grant for the item's kind. A tap
- * goes through the console's /do, which records it before relaying it to the source.
- */
-async function itemMessage(win, r, acted) {
-  if (!acted) return answer(win, r.id, 403, null, "Not sent: this goes only when you tap.");
-  if (!sessionGranted(await ensureAppList(), r.entry.app, r.item.kind)) {
-    return answer(win, r.id, 403, null, "This page has no sessions grant for " + r.item.kind + ".");
-  }
-  const at = encodeURIComponent(r.item.kind) + "/" + encodeURIComponent(r.item.id);
-  try {
-    if (r.act === "tap") return answer(win, r.id, 200, await hostPost("app/items/" + at + "/do", r.body));
-    if (r.act === "session-start") {
-      const body = { item: r.item, via: "app:" + r.entry.app };
-      if (r.scope) body.scope = r.scope;
-      const st = await hostPost("app/session", body);
-      answer(win, r.id, 200, { binding: st.binding || null, state: st.state || null });
-      if (r.open && st.binding) {
-        const sid = await sessionWhere(st.binding, r.item, OPEN_WAIT_MS);
-        location.href = sid ? consoleLink(sid) : "./";
-      }
-      return;
-    }
-    const sid = await sessionWhere(r.binding, r.item, 0);
-    if (!sid) return answer(win, r.id, 409, null, "That session is not running.");
-    answer(win, r.id, 200, { session_id: sid });
-    location.href = consoleLink(sid);
-  } catch (e) {
-    answer(win, r.id, e.status || 0, null, e.message || String(e));
-  }
-}
-
 /**
  * The one message listener's body, for a page that hosts frames. The host's own acts (a call,
  * a link, a session) are handled here; the rest go to `hooks[act](win, r)` when the page
@@ -406,7 +288,6 @@ async function hostMessage(ev, hooks) {
   }
   if (r.act === "refused") return answer(win, r.id, 400, null, "The message is out of shape.");
   if (r.act === "scopes") return appScopes(win, r);
-  if (r.act === "tap" || r.act === "session-start" || r.act === "session-open") return itemMessage(win, r, acted);
   if (r.act === "link") { window.open(r.url, "_blank", "noopener,noreferrer"); return; }
   if (r.act.startsWith("session-")) return sessionMessage(win, r, acted);
   const fn = hooks && hooks[r.act];
@@ -415,198 +296,144 @@ async function hostMessage(ev, hooks) {
 
 function post(win, msg) { try { win.postMessage(msg, "*"); } catch (_) { /* frame gone */ } }
 
-// ------------------------------------------- an item's session (contract 2-4)
+// ------------------------------------------- the app's sessions (docs/console-apps.md, "Sessions")
 //
-// An app asks about the session for one of its items; the hosting page asks the
-// console, and relays what it learns back to that frame. A frame never calls the console.
-//
-// Decisions the contract leaves to the page, taken here:
-// - The sheet's states (none, starting, live, waiting, ended) come from find; "starting" is a
-//   session this page started in the last minute that has no window yet (sessionState).
-// - A refusal reaches the frame as `session/state` with `error`, the console's own sentence,
-//   so the sheet can say why a question did not go.
-// - A point command is relayed once per item id for the life of the page, so reopening the
-//   sheet over an old conversation does not replay what the session pointed at then.
+// The page asks the console on a frame's behalf, always naming the frame's app, so the console
+// answers only for that app's sessions; a frame never calls the console itself.
 
-const SHEET_POLL_MS = 1500;
+const WATCH_POLL_MS = 1500;
+const watches = new Map();   // "<app> <handle>" -> {app, handle, wins, cursor, items, last, timer, busy}
+
+function appQuery(app) { return "app=" + encodeURIComponent(app); }
+
+async function sessionMessage(win, r, acted) {
+  const app = r.entry.app;
+  if (r.act === "session-watch") return watch(win, app, r.handle);
+  if (r.act === "session-unwatch") {
+    const w = watches.get(app + " " + r.handle);
+    if (w) {
+      w.wins.delete(win);
+      if (!w.wins.size) { clearTimeout(w.timer); watches.delete(app + " " + r.handle); }
+    }
+    return;
+  }
+  try {
+    if (r.act === "session-list") return answer(win, r.id, 200, await hostApi("app/sessions?" + appQuery(app)));
+    if (!acted) return answer(win, r.id, 403, null, "Not sent: this goes only when you tap.");
+    if (r.act === "session-start") {
+      if (!sessionsAllowed(await ensureAppList(), app)) {
+        return answer(win, r.id, 403, null, "The app source does not let this app start sessions.");
+      }
+      const st = await hostPost("app/sessions", { app, request: r.request });
+      answer(win, r.id, 200, st);
+      // The tap that started it is spent by the time the session has an id, so `open` rides the
+      // start rather than following it.
+      if (r.open && st.handle) {
+        const sid = await sessionId(app, st.handle, OPEN_WAIT_MS);
+        if (sid) location.href = consoleLink(sid);
+      }
+      return;
+    }
+    if (r.act === "session-say") {
+      // A session that is still starting takes the message once it is live (within START_WAIT_MS),
+      // so a tap that starts and asks at once does not lose the question.
+      const until = Date.now() + START_WAIT_MS;
+      for (;;) {
+        try {
+          return answer(win, r.id, 200, await hostPost("app/sessions/" + r.handle + "/say", { app, text: r.text }));
+        } catch (e) {
+          if (e.status !== 409 || Date.now() >= until) throw e;
+          const st = await hostApi("app/sessions/" + r.handle + "?" + appQuery(app));
+          if (st.state !== "starting") throw e;
+          await new Promise((res) => setTimeout(res, 1000));
+        }
+      }
+    }
+    if (r.act === "session-open") {
+      const sid = await sessionId(app, r.handle, 0);
+      if (!sid) return answer(win, r.id, 409, null, "That session is not running.");
+      answer(win, r.id, 200, {});
+      location.href = consoleLink(sid);
+    }
+  } catch (e) {
+    answer(win, r.id, e.status || 0, null, e.message || String(e));
+  }
+}
+
+const OPEN_WAIT_MS = 20000;
 const START_WAIT_MS = 60000;
-const watches = new Map();   // "<kind>:<id>" -> {item, wins, binding, cursor, items, find, started, timer, busy, error}
-const relayed = new Set();   // point item ids already sent to a frame
 
-function watchFor(item) {
-  const key = item.kind + ":" + item.id;
+/** The Claude session id behind `handle`, once the console knows it, waiting up to `waitMs`. */
+async function sessionId(app, handle, waitMs) {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const st = await hostApi("app/sessions/" + handle + "/where?" + appQuery(app));
+    if (st && typeof st.session_id === "string" && st.session_id) return st.session_id;
+    if (Date.now() >= until) return null;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+}
+
+function watch(win, app, handle) {
+  const key = app + " " + handle;
   let w = watches.get(key);
   if (!w) {
-    w = { key, item, wins: new Set(), binding: null, cursor: null, items: [], find: null, started: null, timer: 0,
-          busy: false, error: null };
+    w = { key, app, handle, wins: new Set(), cursor: "", items: [], last: null, timer: 0, busy: false };
     watches.set(key, w);
   }
-  return w;
+  const fresh = !w.wins.has(win);
+  w.wins.add(win);
+  if (fresh && w.last) {
+    post(win, stateMsg(w));
+    post(win, { thalamus: "session/items", handle, items: w.items, reset: true });
+  }
+  return pollWatch(w);
 }
 
 function stateMsg(w) {
-  const f = w.find || {};
-  const fd = w.feed || {};
-  const msg = { thalamus: "session/state", item: w.item, state: sessionState(f, fd.state, w.started, Date.now(), START_WAIT_MS),
-                scope: fd.scope || f.scope || null, working: (fd.working != null ? fd.working : f.working) === true };
-  if (w.error) msg.error = w.error;
-  return msg;
+  const s = w.last || {};
+  return { thalamus: "session/state", handle: w.handle, state: s.state || "starting",
+           working: s.working === true, scope: s.scope || null };
 }
 
 function tellWatchers(w, msg) { for (const win of w.wins) post(win, msg); }
 
-async function sessionMessage(win, r, acted) {
-  const app = r.entry.app;
-  const list = await ensureAppList();
-  if (!sessionGranted(list, app, r.item.kind)) {
-    if (r.act !== "session-unwatch") {
-      post(win, { thalamus: "session/state", item: r.item, state: "none", scope: null, working: false,
-                  error: "This page has no grant to start a session; its sessions grant is waiting for approval." });
-    }
-    return;
-  }
-  const w = watchFor(r.item);
-  if (r.act === "session-watch") {
-    w.wins.add(win);
-    post(win, { thalamus: "session/items", item: w.item, items: w.items, reset: true });
-    if (w.find) post(win, stateMsg(w));
-    return pollWatch(w);
-  }
-  if (r.act === "session-unwatch") {
-    w.wins.delete(win);
-    if (!w.wins.size) { clearTimeout(w.timer); watches.delete(w.key); }
-    return;
-  }
-  if (r.act === "session-console") {
-    // Leaving the app for the console goes from a tap, as session/open does.
-    if (acted && w.find && w.find.live && w.find.session_id) location.href = consoleLink(w.find.session_id);
-    return;
-  }
-  // session-ask: only from a tap, never from a frame's script alone (userJustActed).
-  if (!acted) {
-    post(win, Object.assign(stateMsg(w), { error: "Not sent: a question goes only when you tap Send." }));
-    return;
-  }
-  w.wins.add(win);
-  w.error = null;
-  try {
-    if (!w.find || !w.find.live) {
-      const st = await hostPost("app/session", { item: r.item, via: "app:" + app });
-      w.binding = st.binding || w.binding;
-      w.started = Date.now();
-      tellWatchers(w, stateMsg(w));
-      await untilLive(w);
-    }
-    const body = { text: r.text };
-    if (r.context) body.context = r.context;
-    await hostPost("app/session/" + encodeURIComponent(w.binding) + "/say", body);
-  } catch (e) {
-    w.error = e.message || String(e);
-  }
-  tellWatchers(w, stateMsg(w));
-  pollWatch(w);
-}
-
-// A session that was just started has no window for a few seconds (contract 2, step 9).
-async function untilLive(w) {
-  const until = Date.now() + START_WAIT_MS;
-  while (Date.now() < until) {
-    await refreshFind(w);
-    if (w.find && w.find.live) return;
-    tellWatchers(w, stateMsg(w));
-    await new Promise((res) => setTimeout(res, 1000));
-  }
-  throw new Error("The session did not start within a minute; it may be waiting in the console.");
-}
-
-async function refreshFind(w) {
-  const f = await hostApi("app/session?kind=" + encodeURIComponent(w.item.kind) + "&id=" + encodeURIComponent(w.item.id));
-  if (f.binding && f.binding !== w.binding) {
-    // A new session on this item: its conversation starts over.
-    w.binding = f.binding;
-    w.cursor = null;
-    w.feed = null;
-    w.items = [];
-    tellWatchers(w, { thalamus: "session/items", item: w.item, items: [], reset: true });
-  }
-  w.find = f;
-}
-
-// Single-flight, and only while some frame is watching (contract 3: every 1.5 s while a sheet
-// is open, never otherwise).
+// Single-flight, and only while some frame is watching. The first answer goes to every watcher
+// as a reset list; after that, only what is new.
 async function pollWatch(w) {
   clearTimeout(w.timer);
   for (const win of w.wins) if (!apps.has(win)) w.wins.delete(win);
   if (!w.wins.size) { watches.delete(w.key); return; }
   if (w.busy) return;
   w.busy = true;
+  const first = w.last === null;
   try {
-    await refreshFind(w);
-    if (w.binding) {
-      const feed = await hostApi("app/session/" + encodeURIComponent(w.binding) + "/feed"
-        + (w.cursor ? "?after=" + encodeURIComponent(w.cursor) : ""));
-      if (feed.cursor != null) w.cursor = String(feed.cursor);
-      w.feed = feed;
-      const fresh = Array.isArray(feed.items) ? feed.items.filter((x) => x && typeof x === "object") : [];
-      if (fresh.length) {
-        w.items = w.items.concat(fresh);
-        tellWatchers(w, { thalamus: "session/items", item: w.item, items: fresh });
-        for (const cmd of pointCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/command", item: w.item }, cmd));
-        for (const act of actCommands(fresh, relayed)) tellWatchers(w, Object.assign({ thalamus: "session/act", item: w.item }, act));
-      }
+    const st = await hostApi("app/sessions/" + w.handle + "?" + appQuery(w.app)
+      + (w.cursor ? "&since=" + encodeURIComponent(w.cursor) : ""));
+    const changed = !w.last || w.last.state !== st.state || w.last.working !== st.working;
+    w.last = st;
+    if (typeof st.cursor === "string") w.cursor = st.cursor;
+    const fresh = Array.isArray(st.items) ? st.items.filter((x) => x && typeof x === "object") : [];
+    w.items = w.items.concat(fresh);
+    if (first) {
+      tellWatchers(w, stateMsg(w));
+      tellWatchers(w, { thalamus: "session/items", handle: w.handle, items: w.items, reset: true });
+    } else {
+      if (changed) tellWatchers(w, stateMsg(w));
+      if (fresh.length) tellWatchers(w, { thalamus: "session/items", handle: w.handle, items: fresh });
     }
   } catch (e) {
-    // A poll that failed is retried; the sheet keeps what it has. Only a refusal of his
-    // question is shown to him (sessionMessage).
+    if (e && e.status === 404) {
+      // Unknown, or another app's: say so once and stop watching it.
+      tellWatchers(w, { thalamus: "session/state", handle: w.handle, state: "unknown", working: false, scope: null });
+      watches.delete(w.key);
+      w.busy = false;
+      return;
+    }
+    // Anything else is retried; the app keeps what it has.
   } finally {
     w.busy = false;
   }
-  tellWatchers(w, stateMsg(w));
-  if (watches.get(w.key) === w && w.wins.size) w.timer = setTimeout(() => pollWatch(w), SHEET_POLL_MS);
-}
-
-/**
- * The point commands among `items` not yet relayed, each {view?, mark?} with declared-id
- * shapes only; their ids are added to `seen`. `mark: null` clears a selection.
- */
-function pointCommands(items, seen) {
-  const out = [];
-  for (const it of items) {
-    if (!it || it.role !== "point" || it.id == null || seen.has(String(it.id))) continue;
-    seen.add(String(it.id));
-    const cmd = {};
-    if (typeof it.view === "string" && POINT_ID.test(it.view)) cmd.view = it.view;
-    // `app_point(mark="-")` clears a selection (contract, change 6); so does null.
-    if (it.mark === null || it.mark === "-") cmd.mark = null;
-    else if (typeof it.mark === "string" && POINT_ID.test(it.mark)) cmd.mark = it.mark;
-    if (Object.keys(cmd).length) out.push(cmd);
-  }
-  return out;
-}
-
-
-
-const ACT_NAME = /^[a-z][a-z0-9_-]{0,30}$/;
-const ACT_MAX_BYTES = 4096;
-
-/**
- * The app actions among `items` not yet relayed, each {action, payload}. The app source checked
- * the payload against the item when the session asked for it, and the app it goes to is the
- * source's own, so the page checks only the envelope: an action's name, a plain object, at most
- * 4 KB. Ids are added to `seen`.
- */
-function actCommands(items, seen) {
-  const out = [];
-  for (const it of items) {
-    if (!it || it.role !== "act" || it.id == null || seen.has("a" + String(it.id))) continue;
-    seen.add("a" + String(it.id));
-    const p = it.payload;
-    if (typeof it.action !== "string" || !ACT_NAME.test(it.action)) continue;
-    if (!p || typeof p !== "object" || Array.isArray(p)) continue;
-    let size;
-    try { size = JSON.stringify(p).length; } catch (e) { continue; }
-    if (size > ACT_MAX_BYTES) continue;
-    out.push({ action: it.action, payload: p });
-  }
-  return out;
+  if (w.last && w.last.state === "ended") { watches.delete(w.key); return; }
+  if (watches.get(w.key) === w && w.wins.size) w.timer = setTimeout(() => pollWatch(w), WATCH_POLL_MS);
 }

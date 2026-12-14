@@ -45,9 +45,9 @@ def _resolve(node: dict) -> dict:
     return node
 
 
-def test_it_is_an_openapi_3_1_document_for_the_v1_console_tree():
+def test_it_is_an_openapi_3_1_document_for_the_v2_console_tree():
     assert SPEC["openapi"] == "3.1.0"
-    assert SPEC["servers"] == [{"url": "/v1/console"}]
+    assert SPEC["servers"] == [{"url": "/v2/console"}]
     assert SPEC["components"]["securitySchemes"]["bearer"] == {"type": "http", "scheme": "bearer"}
     assert SPEC["security"] == [{"bearer": []}]
 
@@ -112,12 +112,12 @@ def test_every_post_has_a_closed_body():
         body = op["requestBody"]["content"]["application/json"]
         schema = _resolve(body["schema"])
         assert "example" in body, path
-        # A row an app writes is the app's own shape (`x-app-owned`): the source checks it against the grant.
+        # What an app writes to its own API is the app's own shape (`x-app-owned`).
         if "oneOf" not in schema and not schema.get("x-app-owned"):
             assert schema.get("additionalProperties") is False, path
 
 
-SIDE_EFFECTS = {"submitScratch", "tapItem", "callAppApi"}
+SIDE_EFFECTS = {"planSession", "callTool", "callAppApi"}
 
 
 def test_every_write_that_starts_real_work_is_marked():
@@ -195,8 +195,8 @@ BROWSER_OPS = {("get", "/apps"), ("get", "/apps/{app}/files/{path}"), ("get", "/
 
 
 def test_the_proxy_forwards_exactly_the_specs_app_operations():
-    """The browser's reach is the app list, files and API; the console's own item and scratch
-    calls go out server-side and are not forwarded for a page."""
+    """The browser's reach is the app list, files and API; the console's own calls (the version,
+    a session's plan, a session's tool calls) go out server-side and are not forwarded for a page."""
     for path, method, _ in OPERATIONS:
         sample = re.sub(r"\{[^}]+\}", "x", path.lstrip("/"))
         assert app_source.proxied(method.upper(), sample) == ((method, path) in BROWSER_OPS), (method, path)

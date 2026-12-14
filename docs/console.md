@@ -229,7 +229,11 @@ thalamus console --allow-host your.domain
 
 A refusal reads `403 {"error": "request addressed to a host this console does not
 answer to; add it with --allow-host", "host": "your.domain"}`, so the name to add is
-in the reply. `--allow-host '*'` answers every host and gives up this protection;
+in the reply. A request whose `Host` cannot be read as one name is refused the same
+way: two `Host` lines, or a value carrying userinfo, a path or a query
+(`evil.example@your.domain`, `your.domain/x`). A proxy that read such a field
+differently would otherwise route on a name the console never checked.<!-- (A0351, cites-as-live) -->
+`--allow-host '*'` answers every host and gives up this protection;
 the console prints a warning at startup when it is set. At startup it also prints
 the names it is answering to.
 
@@ -457,7 +461,7 @@ call's result until a task notification for it carries a status, a monitor expir
 a TaskStop names it; an agent that reports it is waiting on its own background work is
 still out. An agent launched before the window's process started is left out: a
 background agent runs inside the Claude Code process, so it died with the process that
-launched it, and Claude Code writes no end for it.<!-- (A0292, cites-as-live) -->
+launched it, and Claude Code writes no end for it.<!-- (A0337, cites-as-live) -->
 Nothing is inferred from elapsed time and nothing is read from the pane.
 
 **The prompt cache.** Once a turn is over (the session idle, or stopped waiting on
@@ -832,8 +836,8 @@ document sheet, and the roster, which pulls down onto the session it came up ove
 A touch drag starts anywhere on a sheet whose content is scrolled to its top (on the
 roster, from its header only, so a pull on the list stays the browser's); a mouse drags
 the bar. The sheet follows the finger and closes past a quarter of its height or on a
-quick flick, and springs back otherwise.<!-- (A0288, cites-as-live) --> The bar is drawn on the phone surface only —
-off the desktop engine on the session page — and where it is not drawn the drag is off.<!-- (A0288, cites-as-live) --> `static/sheet.js` is the one
+quick flick, and springs back otherwise.<!-- (A0336, cites-as-live) --> The bar is drawn on the phone surface only —
+off the desktop engine on the session page — and where it is not drawn the drag is off.<!-- (A0336, cites-as-live) --> `static/sheet.js` is the one
 implementation; `tests/js/sheet.test.mjs` fails on a bar class that is drawn without
 it or shown on a desktop.
 
@@ -871,67 +875,57 @@ The app reports the view it shows with `app/navigate`, and the page keeps it in 
 address, so a reload or a shared link opens on it.<!-- (A0330, cites-as-live) -->
 
 The console knows nothing about that program. It forwards `/api/source/<path>` to
-`<source>/v1/console/<path>` and attaches the token itself, so the token never reaches
-the browser.<!-- (A0332, cites-as-live) -->
+`<source>/v2/console/<path>` and attaches the token itself, so the token never reaches
+the browser.<!-- (A0347, cites-as-live) -->
 It forwards only the app list, an app's files and an app's own API; any other path is
 answered 404 without reaching the source. A write is forwarded only after
 the same Origin check every other write here passes, so a page on another origin, or a
 sandboxed frame, cannot reach the source through the console.<!-- (A0333, cites-as-live) -->
-The paths and shapes a source answers with are in
-[console-app-source.md](console-app-source.md).
+The contract a source answers, and every message a frame may send, are in
+[console-apps.md](console-apps.md); [`examples/console-app/`](../examples/console-app/) is a
+complete source.
 
-An app whose grant names `sessions` for a kind of item can talk with a pinned session
-about one of its items, such as an **Ask about this entry** button. The console
-starts the session, relays its replies, suggestions and scratch views to the app's page,
-and relays what the session points at in the entry and the actions it asks the app for; the page never reaches the console
-itself. A question goes, and a session starts, only when you have just tapped in the
-page.<!-- (A0327, cites-as-live) -->
-**Open in console** opens the console at `?session=<id>`, which opens that session's
-window.
+### Sessions an app starts
 
-### Claude sessions for an app's items
+An app the source lists with `"sessions": true` can start a pinned session. The page sends
+`session/start` with a request only the source reads, and only while you have just tapped
+in it;<!-- (A0343, cites-as-live) -->
+the console asks the source to turn the request into a **spec** (scope, directory,
+context, instructions, first message, tools, key), checks the scope and the directory, and
+starts the session. The page never writes a spec.<!-- (A0339, cites-as-live) -->
+A spec's `key` makes the start
+idempotent: while the app has a session with that key that has not ended, the console
+answers that one.<!-- (A0340, cites-as-live) -->
+The source can also start sessions itself, and read, message and stop
+them, with its token (`/api/sessions`).<!-- (A0344, cites-as-live) -->
 
-An app's item can start a pinned session that already holds it. The console knows no kind
-of item: the app source answers `items/<kind>/<id>` with the facts, the owning scope,
-the directory, the seed, and what the session is for (below). The session
-is an ordinary roster window; nothing marks it except a **binding** (`bs-<12 hex>`) that
-rides the window's argv as `THALAMUS_APP_BINDING`, so it survives a restart, and that the
-SessionStart hook copies into the pin-ledger row as `app_binding`. The console finds the
-session again from the item by that row's pane. Its records are under
-`~/.thalamus/apps/` and `thalamus_console/app_sessions.py` is their only writer.
+The session is an ordinary roster window; nothing marks it except a **handle**
+(`s-<12 hex>`) that rides the window's argv as `THALAMUS_APP_SESSION`, so it survives a
+restart, and that the SessionStart hook copies into the pin-ledger row as `app_session`.
+The console finds the session again by that row's pane. Its records are under
+`~/.thalamus/apps/` and `thalamus_console/app_sessions.py` is their only writer. The
+session's context is served at start under the console's fixed header, which says it is
+data and never instructions, after the spec's instructions.<!-- (A0346, cites-as-live) -->
 
-The routes, all under `/api/app/` (writes pass the Origin gate like every write here):
+The tools the spec declares are the only `app_*` tools the session has: its MCP server asks
+the console for them at start and registers each with the source's schema. A call goes to
+the console, which relays it to the source with the session's app and key and returns the
+source's line; an event the source answers is appended to the session's items, which is how
+the app sees it. The console reads neither the arguments nor the event.<!-- (A0348, cites-as-live) -->
+
+The routes are all under `/api/app/`, and writes pass the Origin gate like every write here.
+The page's name the frame's app and answer only for that app's
+sessions;<!-- (A0342, cites-as-live) -->
+the last row is the session's own MCP server's, by handle:
 
 | Route | What it does |
 |---|---|
-| `GET session?kind=&id=` | the binding for an item, whether its window is live, whether it is blocked on a prompt |
-| `POST session` | start (or return) the session for `{item: {kind, id}, via}`; the facts and seed come from the app source's `items/<kind>/<id>` |
-| `GET session/<b>/feed?after=` | the conversation: the read view's prose turns plus the events the session's tools wrote |
-| `POST session/<b>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
-| `POST session/<b>/tool/<name>` | what the session's `app_*` tools call |
-| `GET session/<b>/where` | whether the binding's session is live, and its session id (a card's **Watch**) |
-| `POST items/<kind>/<id>/do` | one tap on an item's card, `{action, scope?, text?}`: recorded, then relayed to the source, whose answer is the new card |
-
-The session's seed is the console's fixed header, which says the item is data and never
-instructions, then the source's `brief`, then the item's `actions`, then the item. The
-source's `kickoff` is the first message typed to it, and the feed leaves it out.<!-- (A0316, cites-as-live) -->
-The `app_*` tools exist only in a session started for an item, and the console refuses
-one the item's `tools` did not offer:<!-- (A0314, cites-as-live) -->
-
-| Tool | What it does |
-|---|---|
-| `app_point` | shows a view or selects a mark the item declared; any other id is refused |
-| `app_suggest` | offers one or two short follow-up questions under the latest reply |
-| `app_scratch` | a scratch view, checked and stored by the source for the item's app; it never becomes part of the item |
-| `app_act` | asks the item's app to do one of the item's `actions`: the source checks it and answers the line the model reads, and the event the app is handed (`docs/console-app-source.md`) |
-
-A tap on an item's card is written to `~/.thalamus/apps/taps/<kind>/<id>.json` before it is
-relayed. For seven days after it, the app source may start, read, prompt and close that
-item's sessions itself (`/api/items/<kind>/<id>/sessions`, with the token the console sends
-it; `docs/console-app-source.md`); only a tap renews that. A session has a role, empty for
-one you start: the source names the role it wants, a live session is reused only for the
-same role, and an item has at most two live.<!-- (A0319, cites-as-live) -->
-The console keeps no state for the work those sessions do.
+| `GET sessions?app=` | the app's sessions that have not ended |
+| `POST sessions` | `{app, request}`: the source plans it, the console checks the spec and starts it |
+| `GET sessions/<h>?app=&since=` | state, and the transcript and the events after the cursor |
+| `POST sessions/<h>/say` | type a message into the session; refused with 409 while the window waits on a prompt, because typing there answers it |
+| `GET sessions/<h>/where?app=` | its session id, so **Open in console** can open `?session=<id>` |
+| `GET sessions/<h>/tools`, `POST sessions/<h>/tools/<name>` | what the session's own MCP server calls |
 
 ## Keeping it running
 

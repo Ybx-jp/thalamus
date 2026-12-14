@@ -53,6 +53,8 @@ none
   evidence: code: packages/thalamus-console/src/thalamus_console/app_sessions.py § "tool" =sha256:35d7f85e2835ea5949af8ae977164b886ad92610a8709af4d9dd191829d8621e
   note: tool moved to app_sessions.py with the rename of board sessions to app sessions; only its refusal wording changed (an app session, app_<name>). It still refuses with 409 a name the binding's tools do not hold. The assertion is unaffected.
 
+- 2026-12-13T13:40:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0341-an-app-session-is-offered-exactly-the-tools-its-spec-declares · supersedes
+  note: The item block is gone, and with it the brief, the kickoff and the actions; a session's tools are the ones its source declares in the spec, and a call to any other name is still refused.
+
 ## References
-- docs/console-app-source.md · standing · cites-as-live
-- docs/console.md · standing · cites-as-live

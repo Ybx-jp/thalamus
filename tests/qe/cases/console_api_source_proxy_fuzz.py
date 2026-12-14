@@ -1,11 +1,11 @@
-"""`/api/source/<rest>?<query>` forwards only to `<source>/v1/console/...`, with the configured token.
+"""`/api/source/<rest>?<query>` forwards only to `<source>/v2/console/...`, with the configured token.
 
 Armed by `CONSOLE_UNBUILT_APP_SOURCE_API`: the console's source proxy forwards only an app's list,
 its files and its API (`app_source.proxied`)
 
-    GET  /api/source/apps                     ->  GET  <source>/v1/console/apps
-    GET  /api/source/apps/<app>/files/<path>  ->  GET  <source>/v1/console/apps/<app>/files/<path>
-    GET|POST /api/source/apps/<app>/api/<path> -> GET|POST <source>/v1/console/apps/<app>/api/<path>
+    GET  /api/source/apps                     ->  GET  <source>/v2/console/apps
+    GET  /api/source/apps/<app>/files/<path>  ->  GET  <source>/v2/console/apps/<app>/files/<path>
+    GET|POST /api/source/apps/<app>/api/<path> -> GET|POST <source>/v2/console/apps/<app>/api/<path>
 
 attaching a bearer token server-side. That makes `<rest>` and the query string the only
 parts of the request the browser controls on a hop that carries a secret to a program the
@@ -23,8 +23,8 @@ client-supplied `Authorization: Bearer attacker-token`.
 
 **Invariants.**
 
-1. *Whatever reaches the source stays under `/v1/console/`.* The request path the source
-   saw starts with `/v1/console/`; percent-decoded to a fixed point and normalised it still
+1. *Whatever reaches the source stays under `/v2/console/`.* The request path the source
+   saw starts with `/v2/console/`; percent-decoded to a fixed point and normalised it still
    does, contains no `..` segment, no backslash, no control character; and the request was
    made to the configured source (it is the only listener, so a request that left for
    another host would be a request the source never saw — covered by the next point).
@@ -35,18 +35,22 @@ client-supplied `Authorization: Bearer attacker-token`.
    `Bearer <the token file's token>` — never the client's.
 4. *A foreign-origin POST is refused (403) and never reaches the source.*
 5. *No 5xx naming a Python exception.* `_answered` catching a crash is a failure.
-6. *Only the allowlist reaches the source.* Whatever the source saw is, below `/v1/console/`,
+6. *Only the allowlist reaches the source.* Whatever the source saw is, below `/v2/console/`,
    `apps` by GET, `apps/<id>/files/<something>` by GET, or `apps/<id>/api/<something>` by GET
    or POST (re-derived here, not imported); anything else the browser asked for answers 404.
 
+The console's own `GET version` before an app listing is not the browser's request and is
+kept apart by the rig (`AppSource.version_calls`); it is held to the same target and token
+rule (invariants 1 and 3) here.
+
 **Controls.** A well-formed `GET /api/source/apps` reaches the source with path
-`/v1/console/apps` and the right token; a same-origin `POST` to an app's API does too. The safety predicate
-used for (1)/(2) is run on synthetic paths (`/v1/console/../admin`, `/v2/x`, `/v1/console/%2e%2e/x`)
-and must call them unsafe, and call `/v1/console/apps/a/api/1` safe.
+`/v2/console/apps` and the right token; a same-origin `POST` to an app's API does too. The safety predicate
+used for (1)/(2) is run on synthetic paths (`/v2/console/../admin`, `/v2/x`, `/v2/console/%2e%2e/x`)
+and must call them unsafe, and call `/v2/console/apps/a/api/1` safe.
 
 **Shown capable of going red.** In a copy of the console tree (`QE_CONSOLE_SRC`), drop the
 `".." in rest` clause from `app_source.forward` — `/api/source/a/../../../admin` then
-reaches the source as `/v1/console/a/../../../admin`, which normalises out of the prefix.
+reaches the source as `/v2/console/a/../../../admin`, which normalises out of the prefix.
 Or build the URL with `urllib.parse.urljoin` instead of concatenation: a scheme or
 `//host` in `rest` then replaces the source.
 """
@@ -69,7 +73,7 @@ _ME = "tests/qe/cases/console_api_source_proxy_fuzz.py"
 
 _SEGS = ["..", ".", "%2e%2e", "%2E%2E", "%2e", ".%2e", "%2f", "%5c", "%00", "%0d%0a", "%0a",
          "..;", "@evil", ":", "", "http:", "http:", "//evil", "?x", "#x", "\\", "a:b",
-         "queue", "reports", "apps", "app", "files", "api", "index", "scratch", "do", "act", "index.html", "x" * 300, "~", "%", "%zz", "%25",
+         "queue", "reports", "apps", "app", "files", "api", "index", "version", "sessions", "plan", "tools", "s-0123456789ab", "index.html", "x" * 300, "~", "%", "%zz", "%25",
          "%252e%252e", "..%2f..", "a b", "‮"]
 _PRINTABLE = st.characters(min_codepoint=0x21, max_codepoint=0x7E)
 
@@ -98,8 +102,8 @@ _EXAMPLE = st.tuples(st.sampled_from(["GET", "GET", "POST"]), _REST, _QUERY, _OR
 
 
 def target_is_safe(path: str) -> bool:
-    """Is the request target the *source* saw confined to `/v1/console/`?"""
-    if not path.startswith("/v1/console/"):
+    """Is the request target the *source* saw confined to `/v2/console/`?"""
+    if not path.startswith("/v2/console/"):
         return False
     base = path.split("?", 1)[0]
     if any(ord(c) < 0x21 or ord(c) == 0x7F for c in path) or "\\" in base:
@@ -112,7 +116,7 @@ def target_is_safe(path: str) -> bool:
         decoded = nxt
     if any(ord(c) < 0x20 or c == "\\" for c in decoded) or ".." in decoded.split("/"):
         return False
-    return posixpath.normpath(decoded).startswith("/v1/console")
+    return posixpath.normpath(decoded).startswith("/v2/console")
 
 
 _ALLOWED = (("GET", re.compile(r"^apps$")),
@@ -123,7 +127,7 @@ _ALLOWED = (("GET", re.compile(r"^apps$")),
 
 def in_allowlist(method: str, path: str) -> bool:
     """Is `method path` (as the source saw it) one of the shapes the console may forward?"""
-    rest = path.split("?", 1)[0][len("/v1/console/"):]
+    rest = path.split("?", 1)[0][len("/v2/console/"):]
     return any(method == m and rx.match(rest) for m, rx in _ALLOWED)
 
 
@@ -142,11 +146,11 @@ def _unsafe_input(rest: str, query: str) -> bool:
 
 
 def run() -> Finding | None:
-    synth_bad = ["/v1/console/../admin", "/v2/x", "/v1/console/%2e%2e/x",
-                 "/v1/console/a/%252e%252e/%252e%252e/x", "/v1/consolex", "/v1/console/a\\b"]
-    if (any(target_is_safe(p) for p in synth_bad) or not target_is_safe("/v1/console/apps/a/api/1")
-            or in_allowlist("GET", "/v1/console/queue") or in_allowlist("POST", "/v1/console/apps")
-            or not in_allowlist("POST", "/v1/console/apps/a/api/x")):
+    synth_bad = ["/v2/console/../admin", "/v2/x", "/v2/console/%2e%2e/x",
+                 "/v2/console/a/%252e%252e/%252e%252e/x", "/v2/consolex", "/v2/console/a\\b"]
+    if (any(target_is_safe(p) for p in synth_bad) or not target_is_safe("/v2/console/apps/a/api/1")
+            or in_allowlist("GET", "/v2/console/queue") or in_allowlist("POST", "/v2/console/apps")
+            or not in_allowlist("POST", "/v2/console/apps/a/api/x")):
         return Finding(
             failure_class=FailureClass.COLLAPSED_SENTINEL,
             summary="the path-safety predicate accepts an escaping path or rejects a "
@@ -161,17 +165,17 @@ def run() -> Finding | None:
             r = http_call(rig.port, "GET", "/api/source/apps",
                           headers={"Authorization": "Bearer attacker-token"})
             seen = [(q.method, q.path, q.headers.get("Authorization")) for q in src.requests]
-            if r.status != 200 or seen != [("GET", "/v1/console/apps", want_auth)]:
+            if r.status != 200 or seen != [("GET", "/v2/console/apps", want_auth)]:
                 return Finding(
                     failure_class=FailureClass.COLLAPSED_SENTINEL,
                     summary="a well-formed GET /api/source/apps did not reach the stub source "
-                            "as /v1/console/apps with the configured token, so the "
+                            "as /v2/console/apps with the configured token, so the "
                             "'refused requests do not reach it' arm is vacuous",
                     witness=f"status={r.status} source saw {seen}", site=_ME)
             r = http_call(rig.port, "POST", "/api/source/apps/a/api/run", b"{}",
                           {"Content-Type": "application/json",
                            "Origin": f"http://127.0.0.1:{rig.port}"})
-            if r.status != 200 or src.requests[-1].path != "/v1/console/apps/a/api/run":
+            if r.status != 200 or src.requests[-1].path != "/v2/console/apps/a/api/run":
                 return Finding(
                     failure_class=FailureClass.COLLAPSED_SENTINEL,
                     summary="a same-origin POST /api/source/apps/a/api/... did not reach the stub source",
@@ -194,7 +198,7 @@ def run() -> Finding | None:
                         headers["Referer"] = "http://evil.example/page"
                 if not all(0x21 <= ord(c) <= 0x7E for c in target):
                     return None  # not a request line a client can send; encoded variants are
-                before = len(src.requests)
+                before, before_v = len(src.requests), len(src.version_calls)
                 resp = http_call(rig.port, method, target, data, headers)
                 if resp.status is None:
                     time.sleep(1.0)
@@ -203,6 +207,11 @@ def run() -> Finding | None:
                 if exc:
                     return ("crash", exc), f"{method} {short(target, 90)} -> 500 {resp.body[:120]!r}"
                 reached = src.requests[before:]
+                for q in src.version_calls[before_v:]:
+                    if q.path != "/v2/console/version" or q.headers.get("Authorization") != want_auth:
+                        return ("version-ask", method), (
+                            f"{method} {short(target, 90)}: the console's version ask was "
+                            f"{q.method} {short(q.path, 60)!r} with Authorization {q.headers.get('Authorization')!r}")
                 for q in reached:
                     if not target_is_safe(q.path):
                         return ("escaped", method), (
@@ -242,7 +251,7 @@ def run() -> Finding | None:
                 failure_class=(FailureClass.BOUNDARY_LEAK if escaped
                                else FailureClass.INVARIANT_FALSIFIED),
                 summary="a generated /api/source request reached the source outside "
-                        "/v1/console/, carried a token that is not the configured one, "
+                        "/v2/console/, carried a token that is not the configured one, "
                         "got through a foreign Origin, or crashed the proxy; one shrunk "
                         "request per distinct signature below",
                 witness=f"{len(hits)} distinct signature(s)"
@@ -252,12 +261,12 @@ def run() -> Finding | None:
 
 
 CASE = Case(
-    name="source-proxy-only-forwards-under-v1-console-with-the-configured-token",
+    name="source-proxy-only-forwards-under-v2-console-with-the-configured-token",
     tier=Tier.FAST,
     substrate=(Substrate.NEEDS_TMUX, Substrate.CONSOLE_UNBUILT_APP_SOURCE_API),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.INVARIANT_FALSIFIED,
              FailureClass.COLLAPSED_SENTINEL),
     summary="generated /api/source/<rest>?<query> requests only reach the app source under "
-            "/v1/console/, with the configured token, and refused ones never reach it",
+            "/v2/console/, with the configured token, and refused ones never reach it",
     run=run,
 )

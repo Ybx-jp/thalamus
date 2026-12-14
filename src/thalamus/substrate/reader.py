@@ -124,6 +124,11 @@ _THREAD_RANK_WINDOW = 400
 # wearing a fidelity story.
 _CHUNK_HIT_SCORE = 1.0
 _CHUNK_WINDOW_CAP = 2
+# Sessions from the caller's room put ahead of a recall's results when it is in one, and
+# outside its limit. Small because a room reading its own conclusions back reinforces
+# them; the brief's room section is capped at ROOM_BRIEF the same way.
+ROOM_WINDOW = 2
+ROOM_BRIEF = 3
 # Distinct `(repo, path)` keys an artifact lookup will expand to sibling spellings.
 # A query naming one file resolves to one or two keys; a query broad enough to exceed
 # this named many files, where the expansion is not what the caller was asking for.
@@ -676,6 +681,9 @@ def recall(
     limit: int = 5,
     scope: str = MAIN_SCOPE,
     knowledge_scopes: list[str] | None = None,
+    room: str = "",
+    room_limit: int = ROOM_WINDOW,
+    room_only: bool = False,
 ) -> list:
     """Natural language recall — sessions, episodic claims, and knowledge claims.
 
@@ -695,10 +703,16 @@ def recall(
     Without this, episodic scope `main` and knowledge scope
     `literature` can never meet in one recall and every expert's knowledge is
     unreachable from the harness.
+
+    `room` puts a window of up to `room_limit` sessions from that room ahead of the
+    rest: the best-scoring of the sessions this query already matched that are stamped
+    with the room, under the same scores and floor, so a query that matches nothing from
+    the room gets nothing extra. They are outside `limit` and left out of the window
+    below it. `room_only` returns that window alone (the brief's room section).
     """
     keywords = _extract_keywords(query)
     if not keywords:
-        return recall_recent(g, limit, scope)
+        return [] if room_only else recall_recent(g, limit, scope)
 
     claim_scopes = [scope, *(s for s in knowledge_scopes or [] if s != scope)]
 
@@ -791,6 +805,17 @@ def recall(
     # untouched: the floor is about queries whose breadth outruns their intent.
     floor = min(_MATCH_FLOOR, len(keywords))
     sessions_ranked = _ranked(matched_session_ids, session_hits, floor, query)
+    room_results = []
+    if room and sessions_ranked:
+        in_room = _sessions_in_room(g, [sid for sid, _ in sessions_ranked], scope, room)
+        taken = [sid for sid, _ in sessions_ranked if sid in in_room][:room_limit]
+        sessions_ranked = [(sid, s) for sid, s in sessions_ranked if sid not in set(taken)]
+        for sid in taken:
+            hits = [k for k in keywords if k in session_hits.get(sid, ())]
+            room_results.append(_load_session_result(
+                g, sid, f"from this room (`{room}`), earlier · matched on: {', '.join(hits)}", scope, keywords))
+    if room_only:
+        return room_results
     knowledge_ranked = _ranked(matched_knowledge_vids, knowledge_hits, floor, query)
 
     # Chunks are held to the same floor and then capped: they are the largest thing
@@ -800,7 +825,7 @@ def recall(
         :_CHUNK_WINDOW_CAP
     ]
 
-    results = []
+    results = list(room_results)
     for chunk_vid, _ in chunks_ranked:
         chunk_result = _load_chunk_result(g, chunk_vid)
         if chunk_result is not None:
@@ -819,6 +844,23 @@ def recall(
             if knowledge_result is not None:
                 results.append(knowledge_result)
     return results
+
+
+def _sessions_in_room(g: GraphTraversalSource, session_ids: list[str], scope: str, room: str) -> set[str]:
+    """Which of these sessions of `scope` are stamped with `room`: one read over sessions
+    the query already matched, so it adds no text scan."""
+    if not session_ids:
+        return set()
+    return {
+        str(s)
+        for s in g.V()
+        .has_label("Session")
+        .has("scope", scope)
+        .has("session_id", P.within(session_ids))
+        .has("room", room)
+        .values("session_id")
+        .to_list()
+    }
 
 
 def _mixed_window(
@@ -1147,7 +1189,7 @@ def _problem_result(g: GraphTraversalSource, row: dict) -> ProblemResult:
         # rows: whether N assertions are N witnesses is decided by the same sessions
         # the count is taken from, so asking separately would be a second round trip
         # for data already in hand.
-        .value_map("session_id", "timestamp", "project", "room", "forked_from")
+        .value_map("session_id", "timestamp", "project", "room", "occasion", "forked_from")
         .to_list()
     )
     return ProblemResult(
@@ -1162,6 +1204,7 @@ def _problem_result(g: GraphTraversalSource, row: dict) -> ProblemResult:
         corroboration=corroboration([
             Witness(session_id=_first(s.get("session_id")),
                     room=_first(s.get("room")),
+                    occasion=_first(s.get("occasion")),
                     forked_from=_first(s.get("forked_from")))
             for s in sessions
         ]),

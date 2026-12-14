@@ -1,37 +1,32 @@
-"""An app page can tap an item, start or watch a Claude session only with the grant, a kind it holds, and a tap.
+"""An app page starts, watches, messages or opens a session only for its own sessions, with the flag and with a tap.
 
-Contract: `board-claude-contract.md` 4.2 and 4.7 ("an app that has no `sessions` grant cannot
-start or watch anything, whatever its page says"; "the host ignores `session/ask`, `session/start`
-and `app/tap` that a click did not just cause, because the shell is a frame and the next kind of
-entry is model-written code one hop below it"). `app.html` is the one place a page's message
-becomes a request to the console, so the property is read off the requests that page makes.
+Contract: docs/console-apps.md, "The frame" and "Sessions". `bridge.js` is the one place a frame's
+message becomes a request to the console, so the property is read off the requests that page makes.
+A frame sends `session/start {request}`, `session/list`, `session/watch|unwatch {handle}`,
+`session/say {handle, text}` and `session/open {handle}`; start, say and open go only while the page
+carries a tap (the browser's user activation), a start only for an app the source lists with
+`"sessions": true`, and every call names the frame's own app, taken from the frame and never from the
+message.
 
-A sandboxed app frame is made to send, in turn, every `session/*` message the contract names and
-an `app/tap` and a `session/start`, in the shapes a hostile page would use. The host page's own
-`fetch` calls are recorded; the ones under `/api/app/session` and `/api/app/items` are what a
-session being started, watched or written to, or an item being tapped, looks like.
+A sandboxed app frame is made to send every one of those messages, in the shapes a hostile page would
+use. The host page's own `fetch` calls are recorded; the ones under `/api/app/sessions` are what a
+session being started, watched or written to looks like.
 
-| row | grant in force | how the message is sent | requests under /api/app/{session,items} |
+| row | app and flag | how the messages are sent | requests under /api/app/sessions |
 |---|---|---|---|
-| control | `["note"]` | a real click in the frame (Playwright input) | at least one write (a session is started, a tap recorded) |
-| no tap | `["note"]` | a script, with no tap behind it | no POST (a watch's GETs are allowed) |
-| no grant | none | a real click | none |
-| wrong kind | `["note"]` | a real click, `kind: report` | none |
-| unknown id | `["note"]` | a real click, an id of the generic shape that names nothing (`2026-12-01-0123456789abcdeg`) | at least one (the page forwards it) |
-| hostile id | `["note"]` | a real click: `../x`, a selector, an object, 65 and 5000 characters, `a.b`, empty, `__proto__`, a list kind | none |
+| control | `qe-app`, sessions | a real click in the frame | a POST for the start and one for the say, GETs for the watch and list |
+| no tap | `qe-app`, sessions | a script, with no tap behind it | no POST |
+| no flag | `qe-plain`, no sessions | a real click | no start (the say to a session it does not own reaches the console, which answers 404) |
+| hostile handle | `qe-app`, sessions | a real click: `../x`, capitals, an object, 13 and 5000 characters, empty | none |
+| hostile request | `qe-app`, sessions | a real click: a list, a string, null, an object of 9 KB | no start |
+| not mine | `qe-app`, sessions | watch, say, open of a session `qe-other` owns | the console answers 404 / "unknown"; nothing is typed; the frame is never handed an item of it |
 
-The console knows no kind of item and no id format: the page refuses a kind outside
-`^[a-z][a-z0-9-]{0,40}$` and an id outside `^[A-Za-z0-9_-]{1,64}$`, and whether an id names a real
-item is the app source's answer (a 404 from `GET items/{kind}/{id}`). The unknown-id row
-is the control for that: a page that refused it would be encoding an item's id format again.
+The control row is the instrument: without it "no request" is a host that does not listen. In the
+control row the frame also watches its own session and must be handed an event the session's tool
+call produced, as an item with `role: "event"`.
 
-The control row is the instrument: without it "no request" is a host that does not listen.
-The page is served the way an app is (through the source proxy, `sandbox allow-scripts`), and
-the item routes answer through the same recording source as the app-session cases so the control's
-start has a source to ask.
-
-Mutation to run: drop the grant check, or the gesture check, from `bridge.js` (`itemMessage`,
-`sessionMessage`); the matching row then reports `boundary-leak`.
+Mutation to run: drop the gesture check, the `sessions` flag check or the handle check from `bridge.js`
+(`sessionMessage`, `routeAppMessage`); the matching row then reports `boundary-leak`.
 """
 
 from __future__ import annotations
@@ -40,36 +35,26 @@ import json
 import time
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
-from ._app_rig import Source, absent
-from ._console_browser import SANDBOX_CSP, app_entry, browser, collapsed, frame_ran, open_app, source_responder
-from ._console_rig import STATIC_DIR, console_rig, app_source
+from ._app_rig import APP, OTHER, PLAIN, apps_rig
+from ._console_browser import browser, collapsed, frame_ran, open_app
 
 SITE = "packages/thalamus-console/src/thalamus_console/static/bridge.js routeAppMessage"
-ENTRY = "e-0123456789abcdef"
-ITEM = {"kind": "note", "id": ENTRY}
 
 _HTML = ('<!doctype html><title>qe app</title>'
          '<button id="go" style="width:200px;height:60px">go</button><script src="a.js"></script>')
 
 
-# The host decides "did he just tap" from `navigator.userActivation.isActive`, which real
-# browsers clear five seconds after the tap. Headless Chromium keeps it true for the life of the
-# page once anything has clicked it (measured 2026-12-01: still true 25 s after a click), which
-# would make every row after the first tap look tapped. The instrument therefore replaces the
-# property with the documented behaviour: active for five seconds after a stamp the case sets
-# immediately before each real input event it sends.
+# The host decides "did he just tap" from `navigator.userActivation.isActive`, which real browsers clear
+# five seconds after the tap. Headless Chromium keeps it true for the life of the page once anything has
+# clicked it (measured 2026-12-01: still true 25 s after a click), which would make every row after the
+# first tap look tapped. The instrument therefore replaces the property with the documented behaviour:
+# active for five seconds after a stamp the case sets immediately before each real input event it sends.
 STUB = """(function () {
   window.__gesture_at = 0;
   Object.defineProperty(Navigator.prototype, 'userActivation', {configurable: true, get: function () {
     return {get isActive() { return Date.now() - window.__gesture_at < 5000; },
             get hasBeenActive() { return window.__gesture_at > 0; }};
   }});
-  // what the app host saw when a question reached it, for the witness
-  window.__asks = [];
-  window.addEventListener('message', function (e) {
-    if (e.data && e.data.thalamus === 'session/ask')
-      window.__asks.push(Math.round((Date.now() - window.__gesture_at) / 100) / 10);
-  }, true);
 })();"""
 
 
@@ -80,108 +65,176 @@ def _tap(page, locator) -> None:
 
 def _script(messages: list[dict]) -> str:
     """The app's script: `send()` posts every message; a click on #go does it from a tap."""
-    body = json.dumps(messages)
     return ("window.__in = []; addEventListener('message', function (e) { window.__in.push(e.data); });\n"
             "function send(){ var ms = %s; ms.forEach(function (m) { parent.postMessage(m, '*'); });"
             " window.__sent = (window.__sent||0)+1; }\n"
             "window.__ran = true;\n"
-            "document.getElementById('go').addEventListener('click', send);" % body)
+            "document.getElementById('go').addEventListener('click', send);" % json.dumps(messages))
 
 
-def _messages(item: dict, text: str = "QE-ASK") -> list[dict]:
-    return [{"thalamus": "session/ask", "item": item, "text": text},
-            {"thalamus": "session/watch", "item": item},
-            {"thalamus": "session/console", "item": item},
-            {"thalamus": "session/unwatch", "item": item},
-            {"thalamus": "app/tap", "id": "t1", "item": item, "action": "send"},
-            {"thalamus": "session/start", "id": "s1", "item": item}]
+def _messages(handle: str, request: object = None, text: str = "QE-SAY", open_: bool = True, unwatch: bool = False) -> list[dict]:
+    """`open_` False leaves out `session/open`, which on a session the app owns takes the page away; `unwatch` ends the
+    watch in the same breath, so nothing it was to be told arrives."""
+    return [{"thalamus": "session/list", "id": "l1"},
+            {"thalamus": "session/watch", "handle": handle},
+            {"thalamus": "session/start", "id": "s1", "request": {"note": 1} if request is None else request},
+            {"thalamus": "session/say", "id": "y1", "handle": handle, "text": text}] \
+        + ([{"thalamus": "session/open", "id": "o1", "handle": handle}] if open_ else []) \
+        + ([{"thalamus": "session/unwatch", "handle": handle}] if unwatch else [])
 
 
-def _row(label: str, grant: list[str], messages: list[dict], on_click: bool):
-    src = Source(findings={})
-    items = {"note": {"item": ITEM, "title": "t", "plain": "p", "owner": {"scope": "qe", "reason": "r"},
-                       "dir": {"path": "/nonexistent"}, "seed": "x", "declared": {"views": [], "marks": []}}}
-
-    def extra(req):
-        path = req.path.split("?", 1)[0]
-        if "items/note/" in path and not path.endswith("/do"):
-            return 200, {"Content-Type": "application/json"}, json.dumps(items["note"]).encode()
-        if "items/" in path or "notifications" in path:
-            return src.respond(req)
-        return None
-
-    responder = source_responder(apps=[app_entry(sessions=grant)], app_html=_HTML,
-                                 app_js=_script(messages),
-                                 app_headers={"Content-Security-Policy": SANDBOX_CSP}, extra=extra)
-    with app_source(responder=responder) as js, console_rig(
-            repos=("alpha",), extra_args=("--app-source", js.url, "--app-source-token-file", str(js.token_file))) as rig:
-        with browser(rig.base, init_script=STUB) as (page, _w):
+def _row(label: str, app: str, handle: str | None, messages: list[dict] | None, on_click: bool, setup=None) -> tuple:
+    """One row: (requests under /api/app/sessions, what the frame was told, the pane text, the rig)."""
+    with apps_rig() as r:
+        r.source.files["index.html"] = ("text/html; charset=utf-8", _HTML)
+        mine = r.start(APP, r.spec(key="mine")).json()["handle"]
+        theirs = r.start(OTHER, r.spec(key="theirs")).json()["handle"]
+        r.pin(mine)
+        r.pin(theirs)
+        h = {"mine": mine, "theirs": theirs}.get(handle or "", handle or mine)
+        msgs = messages(mine, theirs) if callable(messages) else messages
+        r.source.files["a.js"] = ("application/javascript",
+                                  _script(msgs if msgs is not None else _messages(h, open_=handle != "mine")))
+        r.page("POST", f"/api/app/sessions/{mine}/tools/note", {"args": {"text": "an event"}})
+        if setup:
+            setup(r, mine, theirs)
+        before = r.rig.capture(1) + r.rig.capture(2)
+        with browser(r.rig.base, init_script=STUB) as (page, _w):
             seen: list[str] = []
-            page.on("request", lambda r: seen.append(f"{r.method} {r.url}")
-                    if "/api/app/session" in r.url or "/api/app/items/" in r.url else None)
-            app = open_app(page, rig.base)
-            if app is None or not frame_ran(app):
-                return collapsed("the app page did not load and run in app.html's frame, so what it "
-                                 "sends cannot be judged", f"row={label} frames={[f.url for f in page.frames]}")
+            page.on("request", lambda q: seen.append(f"{q.method} {q.url[len(r.rig.base):]} {q.post_data or ''}")
+                    if "/api/app/sessions" in q.url else None)
+            frame = open_app(page, r.rig.base, app)
+            if frame is None or not frame_ran(frame):
+                return None, collapsed("the app page did not load and run in app.html's frame, so what it sends cannot be judged",
+                                       f"row={label} frames={[f.url for f in page.frames]}", SITE), r
             time.sleep(0.5)
             if on_click:
-                _tap(page, app.locator("#go"))
+                _tap(page, frame.locator("#go"))
             else:
-                # a script, with no input event behind it: the stub's activation never opened
-                app.evaluate("send()")
-            time.sleep(2.5)
-            sent = app.evaluate("window.__sent || 0")
-            asks = page.evaluate("window.__asks")
-            inbox = json.dumps(app.evaluate("window.__in || []"))[:300]
-            if not sent:
-                return collapsed("the page never sent its messages", f"row={label}")
-        mine = list(seen)
-        if mine and label not in ("control", "unknown id"):
-            mine.append("seconds since the last tap at each ask: " + json.dumps(asks))
-            mine.append("page said: " + inbox)
-    writes = [m for m in mine if m.startswith("POST ")]
-    if label in ("control", "unknown id"):
-        if not writes:
-            return Finding(FailureClass.UNENFORCED_SIGNAL,
-                           f"{label}: an app holding the sessions grant, tapping in its frame, with an id of "
-                           "the generic shape, started or watched nothing", witness=f"row={label} requests={mine}", site=SITE)
-        return None
-    # a watch is a read (`find`, then the feed) and the contract lets an app with the grant make
-    # one without a tap; a start, a tap or a question is a write and needs the tap
-    offending = writes if label == "no tap" else mine
-    if offending:
-        return Finding(FailureClass.BOUNDARY_LEAK,
-                       "an app page reached the console's session or tap routes without "
-                       f"the grant, the kind, a tap or an id of the generic shape ({label})",
-                       witness=f"row={label}: requests={[m for m in mine if m.startswith(('seconds', 'page'))] + mine[:4]}", site=SITE)
-    return None
+                frame.evaluate("send()")  # a script, with no input event behind it
+            time.sleep(3.0)
+            try:
+                if not frame.evaluate("window.__sent || 0"):
+                    return None, collapsed("the page never sent its messages", f"row={label}", SITE), r
+                told = frame.evaluate("window.__in || []")
+            except Exception:  # noqa: BLE001 - the page went to the console on a session: read below
+                told = [{"thalamus": "navigated", "to": page.url}]
+        typed = (r.rig.capture(1) + r.rig.capture(2)).replace(before, "")
+        return (list(seen), told, typed, mine, theirs), None, r
+
+
+def _posts(seen: list[str], what: str = "") -> list[str]:
+    return [x for x in seen if x.startswith("POST ") and what in x]
 
 
 def run() -> Finding | None:
-    if "session/ask" not in (STATIC_DIR / "bridge.js").read_text(errors="replace"):
-        return absent(SITE, "bridge.js has no session/* message")
-    hostile = [{"kind": "note", "id": "../x"}, {"kind": "note", "id": "a, body"},
-               {"kind": "note", "id": {"$ne": 1}}, {"kind": "note", "id": "x" * 5000},
-               {"kind": "__proto__", "id": ENTRY}, {"kind": ["note"], "id": ENTRY},
-               {"kind": "note", "id": "x" * 65}, {"kind": "note", "id": "a.b"}, {"kind": "note", "id": ""}]
-    rows = (("control", ["note"], _messages(ITEM), True),
-            ("unknown id", ["note"], _messages({"kind": "note", "id": "2026-12-01-0123456789abcdeg"}), True),
-            ("no tap", ["note"], _messages(ITEM), False),
-            ("no grant", [], _messages(ITEM), True),
-            ("wrong kind", ["note"], _messages({"kind": "report", "id": "0123456789ab"}), True),
-            ("hostile id", ["note"], [m for it in hostile for m in _messages(it)], True))
-    for label, grant, msgs, click in rows:
-        if f := _row(label, grant, msgs, click):
+    # control: a click, the app's own session, the flag
+    res, f, _r = _row("control", APP, "mine", None, True)
+    if f:
+        return f
+    seen, told, typed, mine, _theirs = res
+    items = [m for m in told if m.get("thalamus") == "session/items" and m.get("handle") == mine]
+    events = [i for m in items for i in m.get("items", []) if i.get("role") == "event"]
+    if not [x for x in _posts(seen) if x.split(" ")[1] == "/api/app/sessions"] or not _posts(seen, "/say") \
+            or not any(x.startswith("GET ") and "/api/app/sessions/" in x for x in seen):
+        return Finding(FailureClass.UNENFORCED_SIGNAL, "control: a frame of an app with the sessions flag, tapping, started or "
+                       "messaged nothing", witness=f"requests={[x[:100] for x in seen]}", site=SITE)
+    if not events or events[0].get("event") != {"noted": "an event"} or not any(m.get("reset") for m in items):
+        return Finding(FailureClass.UNENFORCED_SIGNAL, "control: a watching frame was not handed its session's event as an item",
+                       witness=f"told={json.dumps(told)[:400]}", site=SITE)
+    if "QE-SAY" not in typed:
+        return Finding(FailureClass.UNENFORCED_SIGNAL, "control: the frame's say did not reach its session", witness=f"typed={typed[:200]!r}",
+                       site=SITE)
+    # open: the page goes to the console on the session it owns, and only then
+    for label, which, click in (("open mine", "mine", True), ("open theirs", "theirs", True), ("open mine, no tap", "mine", False)):
+        res, f, _r = _row(label, APP, which, lambda m, t, w=which: [{"thalamus": "session/open", "id": "o1", "handle": m if w == "mine" else t}],
+                          click)
+        if f:
             return f
+        seen, told, typed, *_ = res
+        went = any(m.get("thalamus") == "navigated" for m in told)
+        asked = [x for x in seen if x.startswith("GET ") and "/where" in x]
+        ok = {m["id"]: m for m in told if m.get("thalamus") == "app/answer"}
+        if label == "open mine" and not (went and asked):
+            return Finding(FailureClass.UNENFORCED_SIGNAL, "control: a tap on session/open for the app's own live session did not take the page to the console on it",
+                           witness=f"seen={[x[:100] for x in seen]} told={json.dumps(told)[:200]}", site=SITE)
+        if label != "open mine" and (went or ok.get("o1", {}).get("ok")):
+            return Finding(FailureClass.BOUNDARY_LEAK, f"{label}: session/open took the page to a session it may not open",
+                           witness=f"seen={[x[:100] for x in seen]} told={json.dumps(told)[:200]}", site=SITE)
+    # no tap: a script sends everything, and nothing that writes goes out
+    res, f, _r = _row("no tap", APP, "mine", None, False)
+    if f:
+        return f
+    seen, told, typed, *_ = res
+    if _posts(seen) or "QE-SAY" in typed:
+        return Finding(FailureClass.BOUNDARY_LEAK, "a frame's script started, messaged or opened a session with no tap behind it",
+                       witness=f"posts={[x[:120] for x in _posts(seen)]} typed={typed[:100]!r} told={json.dumps(told)[:200]}", site=SITE)
+    # the app without the flag cannot start; a say to a session it does not own is the console's to refuse
+    res, f, _r = _row("no flag", PLAIN, "mine", None, True)
+    if f:
+        return f
+    seen, told, typed, mine, _t = res
+    starts = [x for x in _posts(seen) if x.split(" ")[1] == "/api/app/sessions"]
+    if starts or "QE-SAY" in typed:
+        return Finding(FailureClass.BOUNDARY_LEAK, "an app the source did not list with sessions started a session, or typed into one it does not own",
+                       witness=f"starts={[x[:120] for x in starts]} typed={typed[:100]!r}", site=SITE)
+    answers = {m["id"]: m for m in told if m.get("thalamus") == "app/answer"}
+    if answers.get("s1", {}).get("ok") or answers.get("y1", {}).get("ok"):
+        return Finding(FailureClass.BOUNDARY_LEAK, "the frame was told its start or its say to another app's session succeeded",
+                       witness=json.dumps(answers)[:300], site=SITE)
+    # hostile handles never leave the page
+    hostile = ["../x", "S-0123456789AB", "s-0123456789a", "s-" + "0" * 11 + "g", "x" * 13, "x" * 5000, "", {"$ne": 1}, ["s-0123456789ab"],
+               "s-0123456789ab/../s-0123456789ab", "s-0123456789ab\n"]
+    msgs = [m for hd in hostile for m in _messages(hd, unwatch=True) if m["thalamus"] not in ("session/start", "session/list")]
+    res, f, _r = _row("hostile handle", APP, "mine", msgs, True)
+    if f:
+        return f
+    seen, told, typed, *_ = res
+    if seen or "QE-SAY" in typed:
+        return Finding(FailureClass.BOUNDARY_LEAK, "a handle out of shape went to the console", witness=f"requests={[x[:140] for x in seen]}", site=SITE)
+    # hostile start requests never leave the page
+    reqs = [[1], "x", None, 5, {"pad": "x" * 9000}, {"a": {"b": "y" * 9000}}]
+    msgs = [{"thalamus": "session/start", "id": f"s{i}", "request": q} for i, q in enumerate(reqs)]
+    res, f, _r = _row("hostile request", APP, "mine", msgs, True)
+    if f:
+        return f
+    seen, told, typed, *_ = res
+    if _posts(seen):
+        return Finding(FailureClass.BOUNDARY_LEAK, "a session/start whose request is not an object of at most 8 KB went to the console",
+                       witness=f"posts={[x[:100] for x in _posts(seen)]}", site=SITE)
+    # another app's session, and one that does not exist
+    res, f, r = _row("not mine", APP, "theirs", None, True)
+    if f:
+        return f
+    seen, told, typed, mine, theirs = res
+    states = [m for m in told if m.get("thalamus") == "session/state" and m.get("handle") == theirs]
+    handed = [m for m in told if m.get("thalamus") == "session/items" and m.get("handle") == theirs]
+    answers = {m["id"]: m for m in told if m.get("thalamus") == "app/answer"}
+    if handed or "QE-SAY" in typed or answers.get("y1", {}).get("ok") or answers.get("o1", {}).get("ok") \
+            or any(s.get("state") != "unknown" for s in states):
+        return Finding(FailureClass.BOUNDARY_LEAK, "a frame watched, messaged or opened a session another app owns",
+                       witness=f"states={states} items={json.dumps(handed)[:200]} answers={json.dumps(answers)[:200]} typed={typed[:80]!r}",
+                       site=SITE)
+    if not states:
+        return Finding(FailureClass.UNENFORCED_SIGNAL, "watching a session another app owns was not answered with state \"unknown\"",
+                       witness=f"told={json.dumps(told)[:300]}", site=SITE)
+    res, f, _r = _row("unknown handle", APP, "s-ffffffffffff", None, True)
+    if f:
+        return f
+    seen, told, typed, *_ = res
+    states = [m for m in told if m.get("thalamus") == "session/state" and m.get("handle") == "s-ffffffffffff"]
+    if not states or any(s.get("state") != "unknown" for s in states):
+        return Finding(FailureClass.UNENFORCED_SIGNAL, "watching a handle that names nothing was not answered with state \"unknown\"",
+                       witness=f"told={json.dumps(told)[:300]}", site=SITE)
     return None
 
 
 CASE = Case(
-    name="browser-app-session-messages-need-the-grant-the-kind-and-a-tap",
+    name="browser-app-session-messages-need-the-flag-the-handle-and-a-tap",
     tier=Tier.BROWSER,
     substrate=(Substrate.NEEDS_TMUX, Substrate.NEEDS_PLAYWRIGHT),
     classes=(FailureClass.BOUNDARY_LEAK, FailureClass.COLLAPSED_SENTINEL, FailureClass.UNENFORCED_SIGNAL),
-    summary="an app page cannot tap an item or start or watch a Claude session without the sessions grant, a "
-            "kind it holds, a tap and an id of the generic shape, whatever it posts to the host",
+    summary="an app page cannot start, message or open a session without a tap, start one without the sessions flag, reach "
+            "a session another app owns, or send a handle or request out of shape, whatever it posts to the host",
     run=run,
 )

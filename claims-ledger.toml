@@ -61,8 +61,8 @@ citation-slug = "forbid"
 
 # What an entry may rest on. Every ground here names a span of tracked source: this
 # repository's claims are about its own code, so there is no plain evidence type and no
-# `lab`/`experiment` pointer — a measurement whose ground is a lab record belongs to the
-# private bridging ledger (Ybx-jp/thalamus-notes#4), and in this repository such a
+# `lab`/`experiment` pointer — a measurement whose ground is a record kept outside this
+# repository belongs to a ledger kept beside that record, and in this repository such a
 # sentence can only be `argued`.
 evidence-sectioned = ["code", "js", "toml", "toml-key", "yaml", "json"]
 evidence-plain = []

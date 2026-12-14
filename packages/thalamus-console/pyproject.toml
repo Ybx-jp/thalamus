@@ -19,11 +19,10 @@ classifiers = [
 ]
 dependencies = [
     # The floor is the first core with `harness.transcripts.peer_origin`, which the read
-    # view's turn count imports; 0.1.2 does not have it. It names the development
-    # version until that core is released, then the release (CONTRIBUTING.md
-    # §"Releasing"). Everything else is the standard library: tmux is the one other
-    # prerequisite, and it is a binary, not a Python dependency.
-    "thalamus-memory>=0.1.4.dev0",
+    # view's turn count imports; 0.1.2 does not have it. Everything else is the standard
+    # library: tmux is the one other prerequisite, and it is a binary, not a Python
+    # dependency.
+    "thalamus-memory>=0.2.0",
 ]
 
 [project.urls]

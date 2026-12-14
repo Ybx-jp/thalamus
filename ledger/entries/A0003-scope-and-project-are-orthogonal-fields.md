@@ -48,6 +48,13 @@ none
 - 2026-11-23T01:58:10-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/substrate/schema.py § "SessionGraph" =sha256:d26573c8afd09d77769e1bc25da28fe4e94db9af834f1fd4db3b9cae1dcaf6e1
   note: SessionGraph gained a session_type field (attended | autonomous) and a provenance_for method (#394); scope and project are still two independent fields carried together, so the assertion is unaffected
+- 2026-12-14T00:00:58-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/substrate/schema.py § "SessionGraph" =sha256:d26573c8afd09d77769e1bc25da28fe4e94db9af834f1fd4db3b9cae1dcaf6e1
+  artifact: sha256:43c07719e4bf494f0a50ff2edfaed865e08269501e1d1e4ddaf2ba385b3244f0
+  note: propagated from a moved ground
+- 2026-12-14T00:01:22-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: code: src/thalamus/substrate/schema.py § "SessionGraph" =sha256:43c07719e4bf494f0a50ff2edfaed865e08269501e1d1e4ddaf2ba385b3244f0
+  note: SessionGraph gained an occasion field (the meeting a session took part in within its room); scope and project are still two independent fields carried together, so the assertion is unaffected.
 
 ## References
 
