@@ -14,7 +14,7 @@ import functools
 import os
 from pathlib import Path
 
-from thalamus.harness import agents
+from thalamus.harness import agents, pin
 from thalamus.plugins import Hook, hookimpl
 from thalamus_console import commands as handlers
 from thalamus_console.ceremonies import CEREMONY_KINDS, COMPARATOR_ARMS, RESOLUTION_OUTCOMES
@@ -379,7 +379,9 @@ def register_commands(subparsers, commands) -> None:
 
 @hookimpl
 def claim_command(command, args):
-    if command == "pin" and (args.room or os.environ.get("TMUX")):
+    # A room named only by $THALAMUS_ROOM is still a room: `--room` defaults to it, and
+    # the launch resolves it the same way.
+    if command == "pin" and (args.room or pin.resolve_room() or os.environ.get("TMUX")):
         handlers.pin_elsewhere(args)
         return True
     if command == "eval cost" and args.by_occasion:
