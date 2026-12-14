@@ -102,12 +102,16 @@ echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) waiting for ${session_id} to settle" >>"$lo
 # rather than duplicating. This install's CLI (`thalamus_cli_argv`) rather than one
 # resolved from cwd, since a session pinned into another repo has a cwd with no
 # thalamus in it and would silently distill nothing.
+# The values reach the detached script through the environment and are read there as
+# quoted parameters, never spliced into its text: a quote in the payload's session id
+# or a ledger scope would otherwise end the quoting and run as shell (#335).
+SE_SESSION_ID="$session_id" SE_SCOPE="$scope" SE_TRANSCRIPT="$transcript_path" \
 nohup sh -c "
   last=''
   stable=0
   waited=0
   while [ \$waited -lt $MAX_WAIT_S ]; do
-    now=\$(stat -c '%s:%Y' '$transcript_path' 2>/dev/null || echo gone)
+    now=\$(stat -c '%s:%Y' \"\$SE_TRANSCRIPT\" 2>/dev/null || echo gone)
     if [ \"\$now\" = \"\$last\" ]; then
       stable=\$((stable + $POLL_S))
       [ \$stable -ge $SETTLE_S ] && break
@@ -118,9 +122,9 @@ nohup sh -c "
     sleep $POLL_S
     waited=\$((waited + $POLL_S))
   done
-  echo \"\$(date -u +%Y-%m-%dT%H:%M:%SZ) settled after \${waited}s; distilling into scope $scope\"
+  echo \"\$(date -u +%Y-%m-%dT%H:%M:%SZ) settled after \${waited}s; distilling into scope \$SE_SCOPE\"
   $cli extract --harness cursor \
-    --session '$session_id' --scope '$scope' --force --write
+    --session \"\$SE_SESSION_ID\" --scope \"\$SE_SCOPE\" --force --write
 " >>"$log" 2>&1 </dev/null &
 
 exit 0

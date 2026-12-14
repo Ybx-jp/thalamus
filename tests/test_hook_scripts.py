@@ -126,6 +126,31 @@ def test_no_command_substitution_survives_into_the_block(case):
     )
 
 
+_SPLICED = re.compile(r"(?<!\\)\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+
+
+@pytest.mark.parametrize("case", CASES, ids=_ids)
+def test_no_payload_or_ledger_value_is_spliced_into_the_block(case):
+    """A value bash expands into the block becomes script text, and a quote in it
+    ends whatever quoting surrounds it: a session id of `q'; touch M; echo '` ran
+    `touch` (#335). Values reach the block through its environment and are read
+    there as `\\"\\$SE_...\\"`. `cli` is the one word spliced, and
+    `thalamus_cli_quoted` quotes it; upper-case names are the hook's own constants.
+    """
+    path, _, body = case
+    spliced = {name for name in _SPLICED.findall(body)
+               if name != "cli" and not name.isupper()}
+    assert not spliced, (
+        f"{path.parent.name}/{path.name}: bash splices {sorted(spliced)} into the "
+        "sh -c script; pass the value in the environment instead"
+    )
+
+
+def test_the_splice_check_fires_on_the_shape_it_was_written_for():
+    body = "  $cli extract --session '$session_id' --scope \\\"\\$SE_SCOPE\\\" ${room}"
+    assert {n for n in _SPLICED.findall(body) if n != "cli"} == {"session_id", "room"}
+
+
 @pytest.fixture
 def loud_stubs(tmp_path_factory):
     """A PATH where every binary the hooks name answers with multi-line output.

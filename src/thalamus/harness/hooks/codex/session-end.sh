@@ -136,10 +136,15 @@ fi
 thalamus_cli_argv || exit 0
 cli="$(thalamus_cli_quoted)"
 
+# The values reach the detached script through the environment and are read there as
+# quoted parameters, never spliced into its text: a quote in the payload's session id
+# or a ledger scope or room would otherwise end the quoting and run as shell (#335).
+SE_SESSION_ID="$session_id" SE_SCOPE="$scope" SE_ROOM="$room" \
+SE_TRANSCRIPT="$transcript_path" \
 nohup sh -c "
   $cli extract --harness codex \
-    --session '$session_id' --scope '$scope' --room '$room' \
-    --transcript '$transcript_path' --force --write
+    --session \"\$SE_SESSION_ID\" --scope \"\$SE_SCOPE\" --room \"\$SE_ROOM\" \
+    --transcript \"\$SE_TRANSCRIPT\" --force --write
   $cli eval sync --write
 " >>"$log" 2>&1 </dev/null &
 
