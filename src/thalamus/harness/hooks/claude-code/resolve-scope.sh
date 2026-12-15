@@ -112,8 +112,9 @@ thalamus_python() {
 #
 # Thalamus runs headless `claude -p` / `agent -p` subprocesses to distill sessions
 # and to ingest documents (harness/agents.py). Each is a full session to its own
-# harness: transcript on disk, SessionEnd fired, the user-scope hook suite armed.
-# Unguarded, the hooks that make memory fire inside the machinery that makes
+# harness: transcript on disk, SessionEnd fired, the user-scope hook suite armed. On
+# Claude Code a `-p` run without `--bare` loads `~/.claude` and runs the hooks there
+# (A0220, cites-as-live). Unguarded, the hooks that make memory fire inside the machinery that makes
 # memory — the sandbox distills itself, its summary paraphrases the session it was
 # distilling, and its own headless run distills one level deeper.
 #

@@ -287,7 +287,7 @@ def test_the_partial_reader_race_is_real_and_the_expansion_is_not():
 # Measured 2026-09-25 over the operator's transcripts on Claude Code 2.1.281–2.1.282:
 # reflex-pointer-tap.sh, reading `$(</dev/stdin)`, failed on all 2,448 of its PostToolUse
 # and PostToolUseFailure runs, while reflex.sh, reading `$(cat)` on the same Bash calls,
-# ran. The reflex carrier had delivered no agentic digest and the pointer tap had
+# ran. The pointer tap had
 # recorded no open.
 REPO_HOOKS = Path(__file__).resolve().parents[1] / ".claude" / "hooks"
 _REOPENS_STDIN = re.compile(r"/dev/stdin|/dev/fd/0|/proc/self/fd/0")

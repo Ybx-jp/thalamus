@@ -1,5 +1,5 @@
 """The surfaces this plugin adds to core: the `reflex` command its hooks run, `eval
-reflex` and `eval vocabulary`, and the two Claude Code hook scripts.
+reflex`, and the two Claude Code hook scripts.
 
 Registered through core's hooks (`thalamus.plugins`). `register_commands` runs on every
 `thalamus` invocation, so this module builds parsers and nothing else, and the handlers
@@ -55,49 +55,12 @@ def register_commands(subparsers, groups) -> None:
         "Prints the digest to inject, or nothing.",
     )
     reflex_parser.add_argument(
-        "--session-id", default="",
-        help="The session that ran the command (required except with --work/--sweep)",
+        "--session-id", required=True, help="The session that ran the command",
     )
     reflex_parser.add_argument(
         "--response-file", type=Path, default=None,
         help="File holding the command's stdout then stderr, as the model saw them "
         "(required to fire or shadow)",
-    )
-    reflex_parser.add_argument(
-        "--transcript", default="",
-        help="The session's transcript path, from the hook payload; an agentic job "
-        "builds its excerpt from it",
-    )
-    reflex_parser.add_argument(
-        "--tool-use-id", default="",
-        help="The id of the call that fired, from the hook payload; an agentic job "
-        "keeps that call's result in its excerpt and measures delivery depth from it",
-    )
-    reflex_parser.add_argument(
-        "--work", action="store_true",
-        help="Run the agentic plan's queued jobs and exit when none remain — the "
-        "detached worker the trigger starts (harness/reflex_worker.py)",
-    )
-    reflex_parser.add_argument(
-        "--job-tools", type=Path, default=None, metavar="DIR",
-        help="Serve one claude-channel job's vocabulary over MCP stdio, relaying each "
-        "call to the worker through DIR's socket — what the job's `claude -p` starts "
-        "(harness/reflex_channel.py)",
-    )
-    reflex_parser.add_argument(
-        "--deliver", action="store_true",
-        help="Print the digests ready for this session and agent, oldest first, and "
-        "record their delivery — the carrier's delivery half",
-    )
-    reflex_parser.add_argument(
-        "--reflex-dir", type=Path, default=None,
-        help="Reflex ledger and queue dir for --work, --deliver and --sweep "
-        "(default: ~/.thalamus/reflex)",
-    )
-    reflex_parser.add_argument(
-        "--sweep", action="store_true",
-        help="Record and clear queue state no worker or carrier will reach: jobs of a "
-        "dead worker, results and jobs of ended sessions",
     )
     reflex_parser.add_argument(
         "--scope", default=MAIN_SCOPE,
@@ -129,7 +92,7 @@ def register_commands(subparsers, groups) -> None:
     eval_sub = groups["eval"]
     eval_reflex_parser = eval_sub.add_parser(
         "reflex",
-        help="The memory reflex read by arm: qualifying failures, what was served, "
+        help="The memory reflex: qualifying failures, what was served, "
         "and the lexical and citation used-verdicts on what landed",
     )
     eval_reflex_parser.add_argument(
@@ -143,23 +106,4 @@ def register_commands(subparsers, groups) -> None:
         "--url", default=DEFAULT_URL,
         help="Gremlin endpoint for the verdict half; the ledger half renders without it",
     )
-
-    eval_vocabulary_parser = eval_sub.add_parser(
-        "vocabulary",
-        help="Replay real reflex anchor sets through every retrieval-vocabulary tool "
-        "and report what each returns: rows, characters and time per call, and per "
-        "anchor set the totals a job cap has to sit under",
-    )
-    eval_vocabulary_parser.add_argument(
-        "--reflex", type=Path, default=None,
-        help="Reflex ledger dir the anchor sets come from (default: ~/.thalamus/reflex)",
-    )
-    eval_vocabulary_parser.add_argument(
-        "--limit", type=int, default=40, help="Most recent distinct anchor sets to replay"
-    )
-    eval_vocabulary_parser.add_argument(
-        "--scope", default=MAIN_SCOPE, help="Scope to retrieve in (default: main)"
-    )
-    eval_vocabulary_parser.add_argument("--url", default=DEFAULT_URL, help="Gremlin endpoint")
     eval_reflex_parser.set_defaults(plugin_run=commands.eval_reflex)
-    eval_vocabulary_parser.set_defaults(plugin_run=commands.eval_vocabulary)

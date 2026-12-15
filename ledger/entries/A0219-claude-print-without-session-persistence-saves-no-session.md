@@ -37,5 +37,3 @@ The CLI reference's row for the flag says it disables session persistence so tha
 ## Verdicts
 
 ## References
-
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live

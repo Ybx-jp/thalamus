@@ -53,7 +53,9 @@ none
 - 2026-09-28T17:12:02-07:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/retrieval.py § "Job" =sha256:fe0a890b6e8b259fa9167ecdae3623f5adef135ca7d07362dfe276c5bf8fdf40
   note: Job gained `shown`, the row each handle was shown under, filled in call after the character cap check; validation, scoping, the call and time caps, the node and character caps and their defaults are unchanged, so the assertion is unaffected
-
+- 2026-12-11T08:40:00-08:00 · corroborated · grade: measured · author: cl-master
+  evidence: code: src/thalamus/harness/retrieval.py § "Caps" =sha256:540715b391424bbea75a47c507c482cbffbf12f02dbd685345a8a7c03902bbff
+  note: Caps's docstring now says the ceilings were set from a measurement that replayed the anchor sets, where it named an eval command that is removed; the four defaults (12 calls, 40 nodes, 8,000 characters, 30 seconds) and the job's checks are unchanged, so the assertion is unaffected
 
 ## References
 

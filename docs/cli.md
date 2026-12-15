@@ -17,10 +17,6 @@ thalamus init --uninstall          # remove what it can prove it installed
 thalamus status                    # is memory being written? sessions, and the last distillation
 thalamus rescope <scope>           # redirect this session's distillation, before it distills
 thalamus reflex --session-id <id> --response-file <path>   # the reflex hook's worker (see The eval loop)
-thalamus reflex --work                # run the agentic plan's queued jobs; the trigger starts it detached
-thalamus reflex --job-tools <dir>     # one claude-channel job's vocabulary over MCP; its claude -p starts it
-thalamus reflex --deliver --session-id <id> [--agent-id <id>]   # the carrier: print ready digests
-thalamus reflex --sweep               # record and clear queue state nothing will reach
 ```
 
 `reflex` is added by the `thalamus-reflex` plugin ([Plugins](#plugins)), with the hooks
@@ -56,7 +52,7 @@ installed on its own and depending on the core and nothing else — except
 | `thalamus-console` | rooms and the console: `spawn`, `room`, `dispatch`, `ceremony`, `console`; `--room` on `pin`, and inside tmux `pin` opens a window; `--by-occasion` on `eval cost`; the room-member rows of `contract check --capabilities` |
 | `thalamus-ingest` | `ingest`, `backfill-chunks` |
 | `thalamus-measure` | the eval loop's reports: `eval report`, `eval uses`, `eval pins`, `eval withholding`, `eval gremlin`, `eval recipes`, `eval profile`; and the `pulse` dashboard |
-| `thalamus-reflex` | the memory reflex: `reflex`, `eval reflex`, `eval vocabulary`, and the Claude Code hooks `reflex.sh` and `reflex-pointer-tap.sh` |
+| `thalamus-reflex` | the memory reflex: `reflex`, `eval reflex`, and the Claude Code hooks `reflex.sh` and `reflex-pointer-tap.sh` |
 
 A plugin declares a module under the `thalamus` entry-point group, and every `thalamus`
 invocation loads the ones installed. A plugin that fails to load, or whose commands cannot
@@ -384,7 +380,7 @@ thalamus eval uses                 # attribution subgraphs: coverage, depth, sta
 thalamus eval cost                 # session and operation token-cost buckets
 thalamus eval pins                 # per-expert routing signal: pinned vs consulted utility (thalamus-measure)
 thalamus eval conditioning         # per-firing behavioural join on injected reminders
-thalamus eval reflex               # the memory reflex, read by arm: fired, served, used (thalamus-reflex)
+thalamus eval reflex               # the memory reflex: fired, served, used (thalamus-reflex)
 thalamus eval withholding          # the randomized-withholding ledger, read as an outcome (thalamus-measure)
 thalamus eval gremlin              # gremlin fluency: guard rescue rate, rejection classes (thalamus-measure)
 thalamus eval recipes              # smoke-run every stored gremlin recipe, read-only (thalamus-measure)
@@ -498,21 +494,20 @@ the same session, so a rerun of a failing test is silent; a session has a
 with the arithmetic when crossed; and an empty answer is the ordinary one, since nothing
 is served unless at least two unseen anchors match. Every qualifying failure is written
 to `~/.thalamus/reflex/sessions/<session>.jsonl` with its outcome — served, empty,
-deduped, refused, no anchors, or queued for the agentic plan — and the plan it ran, and
-every firing that retrieved is one line in the trace tap under its plan's `tool_name`,
-`reflex_lexical`, `reflex_propagation` or `reflex_agentic`, priced by `eval sync` like
+deduped, refused or no anchors — and its arm, and every firing that retrieved is one
+line in the trace tap under `tool_name` `reflex_lexical`, priced by `eval sync` like
 any other retrieval:
 its response is the pointer file, so the vertex ids are read from it, its injected
 characters are the digest's, and it carries the handle map. A read of a pointer file —
 by `Read`, `Grep` or a shell command naming its path — is recorded by
-`reflex-pointer-tap.sh` (`PostToolUse` and `PostToolUseFailure`, all tools) as a `reflex_pointer_open` line; the
-same hook is the agentic plan's carrier.
+`reflex-pointer-tap.sh` (`PostToolUse` and `PostToolUseFailure`, all tools) as a
+`reflex_pointer_open` line.
 
-The report splits by arm. The ledger half needs no graph: qualifying failures, outcomes,
-the outcomes of each plan over the firings that took one, served-per-failure, what each
-arm did per firing — calls, nodes returned, milliseconds, records served and, for
-propagation, how many of them the spread reached — injected characters per session, how
-many served records were
+The report splits by arm, so ledger rows and traces written under arms the reflex no
+longer runs are still read as their own rows. The ledger half needs no graph: qualifying
+failures, outcomes, the outcomes of each arm over the firings that took one,
+served-per-failure, what each arm did per firing — calls, nodes returned, milliseconds
+and records served — injected characters per session, how many served records were
 phrased as instructions (quoted verbatim and named as records, never dropped), how many
 digests crossed the spill line, and how many served pointer files the agent opened — a
 secondary signal, since an open says the agent looked, not that the record changed
@@ -522,96 +517,13 @@ chance floor and is read as delivery, and the citation verdict — a vertex id, 
 handle the digest showed for it, in the agent's later output — which is the unfakeable
 form and the primary use signal.
 
-The reflex's retrieval runs through a compiler (`harness/retrieval.py`): a planner
+The reflex's retrieval runs through a compiler (`harness/retrieval.py`): a caller
 names a tool of the retrieval vocabulary and its arguments, and the compiler checks
-both, supplies the scope itself, resolves the handles it showed the planner back to
-vertex ids — a planner can name no node it was not shown — and by default caps each
-job at 12 calls, 40 distinct nodes, 8,000 characters of rows and 30 seconds, refusing
-the call that would cross one.<!-- (A0172, cites-as-live) --> Each firing runs one of
-three plans as one such job. A firing past the checks that need no graph takes the next
-slot of its session's blocks, each block holding the three plans once in an order drawn
-from the session id, so a session's firings split between them to within
-one.<!-- (A0180, cites-as-live) --> *Word match* is `recall()` over the anchors.
-*Propagation* serves what word match would, then at most three records a two-hop spread
-from those hits over the graph's relations reached, strongest first, each on a line
-ending `via <relation> from <handle>`; a reached record that does not fit the digest is
-not served, and is not in the pointer file.<!-- (A0177, cites-as-live) --> The spread
-is a truncated Personalized PageRank from the hits: each node passes half its
-activation on, split evenly across the relations that reached anything from it and then
-across each relation's neighbours, every hit is expanded on the first hop and the three
-strongest new nodes on the second. Its job runs under wider caps than the default,
-since its rows reach no model: 49 calls, every node they can return, and 8 seconds. On
-six replayed firings it added 0.25–0.55 s to the 2–3 s word match took. Each trace
-carries the calls, nodes and milliseconds its plan used, and propagation's its hops too.
-
-*Agentic* is a model driving the vocabulary, on one of two channels. By default it is
-Haiku, as one `claude -p` per job on the operator's own Claude Code login, with the
-vocabulary served to it as an MCP server (`thalamus reflex --job-tools`) that relays
-each call back to the worker holding the job; with `THALAMUS_REFLEX_CHANNEL=local` it is
-the local model (`THALAMUS_LOCAL_MODEL`, served by ollama) through `/api/chat` tool
-calls. `THALAMUS_REFLEX_MODEL` names any other model the channel's CLI
-takes.<!-- (A0222, cites-as-live) --> The
-`claude -p` loads the operator's settings, model aliases, MCP servers, hooks and
-permission mode as any other would, with four things fixed: `THALAMUS_SANDBOX` in its
-environment, so every Thalamus hook it fires declines and the job is neither distilled
-nor fires the reflex; `--no-session-persistence`, so it leaves no transcript; the
-vocabulary allowed by name; and Bash, Edit, Write, NotebookEdit, WebFetch and WebSearch
-denied, because it runs in the agent's working directory beside the agent — it may read
-files there, and neither change them nor bring fetched pages into a
-note.<!-- (A0223, cites-as-live) --> It is handed
-the firing's anchors
-and an excerpt of the session — the user's prompts, the agent's prose and tool calls,
-and the failing result, with every other tool result reduced to a label naming its
-tool — and every call it makes carries a statement of what it still needs, logged with
-the call. It ends by naming the handles it keeps, at most five, or none; a loop the caps
-end instead serves what its calls returned. With `THALAMUS_REFLEX_ADMISSION=pointwise`
-in the environment the worker inherits (the `env` block of `~/.claude/settings.json`),
-on the local channel — the claude channel records such a job as an error — that list
-only ranks: what is served is decided one record at a time, by a separate call
-per row the model was shown that sees the failure, the excerpt and that row and answers
-keep or drop. The named rows are judged first, in the model's order, then the rest in
-the order they were shown, until five are kept; a loop the turn cap ends is judged the
-same way, and one the clock ends serves what was admitted by then, or what its calls
-returned if admission had not begun.<!-- (A0218, cites-as-live) --> The named list and
-every verdict are in the trace's stop log. It is off by default: on a replay of 20 real
-jobs the per-row judge on `ghoul-qwen3:8b-q6_K` kept about two rows in three and served
-more unrelated records than the named list did. The hook does not wait for it: the firing is
-queued under `~/.thalamus/reflex/queue/<session>/<agent>/`, where a trigger arriving
-while a job waits joins it, and the hook starts `thalamus reflex --work` detached. On
-the local channel a worker holds a global lock, so jobs run oldest first, one at a time,
-and a trigger that finds the lock held starts none; on the claude channel every trigger
-starts a worker and jobs run side by side, never two for one agent at
-once.<!-- (A0222, cites-as-live) --> The worker
-leaves each digest ready; `reflex-pointer-tap.sh` delivers it on that agent's next
-tool call, whether it succeeded or failed, and the trace line is written then, timestamped at delivery and
-carrying the number of tool calls the agent made after the failure, and the digest's
-characters are charged to the session's budget at that point.<!-- (A0191, cites-as-live) -->
-A job whose session is no longer live makes no model call, one that runs past 120
-seconds is recorded as a timeout rather than an empty answer, and every job that is
-not delivered is recorded in `~/.thalamus/reflex/jobs/<month>.jsonl` with the reason:
-empty, timeout, died, session_end, budget, undelivered or
-error. Every row, and every agentic trace, names the channel and model that ran the job,
-and a claude-channel trace carries the run's turns, API time, tokens and the vendor's
-cost estimate.<!-- (A0182, cites-as-live) --> `eval reflex` reports those outcomes beside the
-plans, with the delivery depth and the wait from trigger to claim.
-
-The agentic plan's `stop` call also carries a **note**: one to three sentences, written
-by the model from the records it kept, on what they establish about the failure. It is
-the only model-written text the reflex can deliver, so it is checked first: at most 500
-characters, every sentence citing a handle, every cited handle one the digest serves,
-nothing phrased as an instruction. A note that fails is not delivered and the records go
-out without it. A note that passes is shown in the digest or withheld from it, split in
-balanced blocks within the session, so the note's effect is read over the same kind of
-records rather than confounded with which records were kept; the note's text, check and
-arm are in the trace either way.<!-- (A0217, cites-as-live) --> `eval reflex` counts
-delivered notes by check and by arm, and reads the verdicts on agentic traces separately
-as `reflex_agentic (note shown)` and `(note withheld)`.
-
-`eval vocabulary` measures what those caps are set against: it replays the newest real
-anchor sets from the reflex ledger and the shadow log (`--limit`, default 40) through
-every tool — every kind searched, every relation walked from the top node of each — and
-reports per call the rows, characters and milliseconds each tool returned, and per
-anchor set the totals of the whole sweep, which no planner should reach.
+both, supplies the scope itself, resolves the handles it showed back to vertex ids — a
+caller can name no node it was not shown — and by default caps each job at 12 calls,
+40 distinct nodes, 8,000 characters of rows and 30 seconds, refusing the call that
+would cross one.<!-- (A0172, cites-as-live) --> Each firing is one such job: `recall()`
+over the anchors. Each trace carries the calls, nodes and milliseconds the job used.
 
 `eval report` gives the used-vs-ignored rate one ranker window at a time and refuses to
 pool across a dial change, because a rate averaged over two settings measures neither.
@@ -795,7 +707,7 @@ box to one expert.
 | `memory_recall_recent` | `limit` | Most recent sessions |
 | `memory_open_problems` | `project`, `limit` | Problems with no recorded solution, recurrence-ranked |
 | `memory_thread` | `thread_id` | Full context on one thread |
-| `memory_search_kind` | `query`, `kind`, `limit` | Keyword search over one kind of node — `session`, `decision`, `problem`, `solution`, `thread`, `chunk` or `external` — as one row per node; a compound identifier that matches nothing whole is searched as its parts<!-- (A0207, cites-as-live) --> |
+| `memory_search_kind` | `query`, `kind`, `limit` | Keyword search over one kind of node — `session`, `decision`, `problem`, `solution`, `thread`, `chunk` or `external` — as one row per node; a compound identifier that matches nothing whole is searched as its parts<!-- (A0338, cites-as-live) --> |
 | `memory_expand` | `node`, `relation`, `limit` | One hop from a node over `same_file`, `same_entity`, `same_episode`, `resolved_by`, `uses` or `threads` |
 | `memory_session_claims` | `session`, `kinds`, `limit` | A session's decisions, problems and solutions |
 | `memory_source_chunks` | `node`, `limit` | The verbatim passages behind a knowledge claim, or either side of a passage |
@@ -812,8 +724,8 @@ the consulted expert's memory instead of the session's own scope.
 **No tool accepts a scope argument.** The server decides what the session can see.
 
 The five tools above `memory_query` are the retrieval vocabulary
-(`substrate/vocabulary.py`) — the same primitives the memory reflex's compiler lets a
-planner compose. They return rows (`node · kind · tier · date · first sentence`)
+(`substrate/vocabulary.py`) — the same primitives the retrieval compiler
+(`harness/retrieval.py`) runs a job over. They return rows (`node · kind · tier · date · first sentence`)
 rather than renderings, and walk from any vertex id another result printed. A walk
 through a file or an entity reaches nodes of every scope, so what comes back is
 filtered, not only where the walk starts: a session, a thread or a session-held claim
@@ -833,6 +745,3 @@ expert subgraphs the server grants.<!-- (A0171, cites-as-live) -->
 | `THALAMUS_LOG_LEVEL` | Log level for the MCP server process (`thalamus-mcp`), default `WARNING`. Set it to `INFO` or `DEBUG` when a recall is returning something you cannot explain |
 | `THALAMUS_TMUX_SOCKET` | The tmux server the console's `roster`, `spawn` and `dispatch` address (`tmux -L …`), default `thalamus`. Two checkouts on one box get separate control planes by setting it differently |
 | `THALAMUS_WITHHOLD` | The per-node suppression rate `memory_recall` applies, read at each call. Absent or unparseable means off, and an unrandomized session logs nothing — so the intervention leaves no trace when it is not running. Every draw appends to `~/.thalamus/policy/`; `thalamus eval withholding` reads them |
-| `THALAMUS_REFLEX_CHANNEL` | Which model serves the reflex agentic plan, read by the trigger and the worker: `claude` (the default) runs each job as one `claude -p` and jobs run side by side; `local` runs them one at a time on the local model. Any other value records every queued job as an error naming it |
-| `THALAMUS_REFLEX_MODEL` | The model the agentic plan asks its channel for, passed through unchecked; default `haiku` on `claude`, `THALAMUS_LOCAL_MODEL` on `local` |
-| `THALAMUS_REFLEX_ADMISSION` | `pointwise` turns on the reflex agentic plan's per-record admission on the local channel, read by the worker at each job; any other value, or none, serves the plan's own keep list (see *Agentic* above) |

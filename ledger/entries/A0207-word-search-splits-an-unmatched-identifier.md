@@ -36,6 +36,8 @@ none
 
 ## Verdicts
 
-## References
+- 2026-12-11T08:50:00-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0338-word-search-splits-an-unmatched-identifier-in-memory-search-kind · supersedes
+  note: the agentic plan named as a caller is removed; the successor names memory_search_kind and adds its wrapper as a ground. The splitting rule and its two vocabulary.py grounds are unchanged
 
-- docs/cli.md · standing · cites-as-live
+## References

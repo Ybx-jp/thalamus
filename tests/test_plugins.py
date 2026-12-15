@@ -216,7 +216,7 @@ def test_one_refused_hook_drops_every_hook_that_plugin_declared(
     assert "plugin `fake` failed to register its hooks" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("argv", [["reflex"], ["eval", "reflex"], ["eval", "vocabulary"]])
+@pytest.mark.parametrize("argv", [["reflex"], ["eval", "reflex"]])
 def test_the_reflex_plugin_adds_its_commands_to_the_installed_cli(argv):
     """End to end through the real entry-point table, including the two that land
     under core's `eval` group."""

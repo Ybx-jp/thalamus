@@ -84,11 +84,10 @@ done
 "$work/thalamus_ingest/bin/thalamus" backfill-chunks --help >/dev/null
 echo "ok  thalamus ingest, thalamus backfill-chunks"
 
-# The reflex plugin's commands, including the two under core's `eval`, and its hook
+# The reflex plugin's commands, including the one under core's `eval`, and its hook
 # scripts: shipped in the wheel, accepted by core, and executable once installed.
 "$work/thalamus_reflex/bin/thalamus" reflex --help >/dev/null
 "$work/thalamus_reflex/bin/thalamus" eval reflex --help >/dev/null
-"$work/thalamus_reflex/bin/thalamus" eval vocabulary --help >/dev/null
 "$work/thalamus_reflex/bin/python" -I - <<'EOF'
 import os
 from thalamus import plugins
@@ -98,7 +97,7 @@ assert not loaded.failures, loaded.failures
 assert {h.script.name for h in hooks} == {"reflex.sh", "reflex-pointer-tap.sh"}, hooks
 assert all(os.access(h.script, os.X_OK) for h in hooks), hooks
 EOF
-echo "ok  thalamus reflex, thalamus eval reflex|vocabulary, and its two hook scripts"
+echo "ok  thalamus reflex, thalamus eval reflex, and its two hook scripts"
 
 # The measure plugin's commands under core's `eval`, the dashboard, and the page it
 # serves, which ships in the wheel beside the module that reads it.

@@ -96,6 +96,36 @@
       "removed_by": "src/thalamus_console/jobs_source.py"
     },
     {
+      "module": "qe.cases.reflex_worker_digest_and_budget_drop_whole",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's digest and budget drop has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_lock_reclaimed_after_death",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's lock reclaim has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_queue_append_survives_a_concurrent_claim",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the job queue's append and claim has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_queue.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_session_end_no_model_call",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's session-end path has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.reflex_worker_deadline_interrupts_blocking_call",
+      "reason": "the agentic plan's queue, worker and channel left the thalamus-reflex plugin (commit 85ae8e5); the case asserting on the worker's deadline interrupt has no subject",
+      "removed_by": "src/thalamus_reflex/reflex_worker.py"
+    },
+    {
+      "module": "qe.cases.hook_detachment",
+      "reason": "the reflex worker spawn and the carrier's --deliver dispatch left with the agentic plan, so the case's two reflex checks have no subject; its session-end scan lives on, under the same case name, as qe.cases.session_end_hook_detachment",
+      "removed_by": "src/thalamus_reflex/reflex_queue.py"
+    },
+    {
       "module": "qe.cases.app_items_sessions",
       "reason": "the item sessions API (`/api/items/<kind>/<id>/sessions`, bindings, roles, the seven-day tap) left the console with the app host rewrite; the source-side properties (token, one app's sessions not another's, the directory a spec may name) live on in qe.cases.app_sessions_source and the frame's in qe.cases.app_sessions_frame",
       "removed_by": "src/thalamus_console/app_items.py"

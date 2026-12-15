@@ -33,7 +33,6 @@ from gremlin_python.process.traversal import Direction, T, TextP
 from thalamus.eval.rates import Rate
 from thalamus.eval.traces import load_events
 from thalamus_reflex.reflex import (
-    ARM_AGENTIC,
     ARM_LEXICAL,
     POINTER_OPEN,
     Firing,
@@ -41,16 +40,14 @@ from thalamus_reflex.reflex import (
     load_shadow,
     reflex_dir,
 )
-from thalamus_reflex.reflex_note import NOTE_ARMS
-from thalamus_reflex.reflex_queue import JOB_OUTCOMES, load_outcomes
 
 # The evidence `attribution._judge` writes when the agent quoted the node's id or the
 # handle it was shown for it: "cited by vertex ID", "cited by handle R3.1".
 CITED_EVIDENCE = "cited by "
 
 # Every reflex arm's `tool` value starts with this; the report filters on the prefix
-# and enumerates nothing, so a later arm appears as a row with no change here. The one
-# `reflex_` value that is not an arm is the pointer-open tap's.
+# and enumerates nothing, so rows the ledger and tap hold under other arms still read.
+# The one `reflex_` value that is not an arm is the pointer-open tap's.
 ARM_PREFIX = "reflex_"
 
 # Claude Code writes a hook string longer than this to a file and hands the agent its
@@ -84,11 +81,11 @@ def _spread(values: list[int]) -> str:
 # is served firings only; a firing that found nothing served none.
 _EFFORT_LABELS = (
     ("calls", "calls"), ("nodes", "nodes returned"), ("ms", "ms"),
-    ("records", "records served"), ("linked", "of them reached by the spread"),
-    ("turns", "model turns"), ("listwise", "named by the stop"),
-    ("verdicts", "admission verdicts"), ("admit_ms", "admission ms"),
-    ("depth", "tool calls before delivery"),
+    ("records", "records served"),
 )
+_OUTCOMES = ("served", "empty", "deduped", "refused", "no_anchors")
+# The outcomes of a firing that took an arm.
+_ARMED = ("served", "empty", "refused")
 
 
 @dataclass
@@ -108,24 +105,15 @@ class ReflexReport:
     # Rendered chars served, per session that was served anything.
     injected_by_session: dict[str, int] = field(default_factory=dict)
     voiced: int = 0
-    # Outcomes of the firings that took a plan, per plan: the denominators every
-    # conditional-on-served rate of a plan sits over.
+    # Outcomes of the firings that took an arm, per arm: the denominators every
+    # conditional-on-served rate of an arm sits over.
     by_plan: dict[str, Counter] = field(default_factory=dict)
     # Firings that retrieved, by arm, from the tap.
     by_arm: Counter = field(default_factory=Counter)
     # What each arm did per firing, from the tap: calls issued, distinct nodes returned,
-    # wall milliseconds, records served and, of those, records the spread reached.
+    # wall milliseconds and records served.
     effort: dict[str, dict[str, list[int]]] = field(default_factory=dict)
     tap_misses: Counter = field(default_factory=Counter)
-    # The agentic plan's jobs, from the queue's job ledger: how each ended, and for
-    # those that reached the agent, the delivery depth and the queue wait.
-    jobs: Counter = field(default_factory=Counter)
-    job_depth: list[int] = field(default_factory=list)
-    job_queued_ms: list[int] = field(default_factory=list)
-    # The agentic plan's note on delivered jobs: how each note fared at the check
-    # (valid, absent, too_long, …) and, of the valid ones, which arm it drew.
-    note_status: Counter = field(default_factory=Counter)
-    note_arm: Counter = field(default_factory=Counter)
     # Digests that went over Claude Code's 10,000-char spill line, from the tap.
     spilled: int = 0
     # Served firings whose pointer file the agent later named in a tool call, keyed
@@ -149,7 +137,7 @@ class ReflexReport:
             "",
             f"qualifying failures: {self.firings} over {self.sessions} session(s)",
         ]
-        for outcome in ("served", "empty", "deduped", "refused", "no_anchors", "queued"):
+        for outcome in _OUTCOMES:
             lines.append(f"  {outcome}: {self.outcomes.get(outcome, 0)}")
         lines.append("by the event that ran the hook (served / qualifying):")
         for event in sorted(self.by_event):
@@ -189,36 +177,12 @@ class ReflexReport:
                 "(quoted verbatim and named as records in the envelope)"
             )
         if self.by_plan:
-            lines += ["", "by plan, firings that took one (ledger):"]
+            lines += ["", "by arm, firings that took one (ledger):"]
             for arm, outcomes in sorted(self.by_plan.items()):
                 lines.append(
                     f"  {arm}: " + " / ".join(
-                        f"{outcomes.get(outcome, 0)} {outcome}"
-                        for outcome in ("served", "empty", "refused", "queued")
-                        if outcome != "queued" or outcomes.get(outcome)
+                        f"{outcomes.get(outcome, 0)} {outcome}" for outcome in _ARMED
                     )
-                )
-        if self.jobs:
-            lines += ["", "agentic jobs, by how they ended (queue ledger):"]
-            lines.append("  " + " / ".join(
-                f"{self.jobs.get(outcome, 0)} {outcome}" for outcome in JOB_OUTCOMES
-            ))
-            if self.job_depth:
-                lines.append(
-                    f"  delivery depth, tool calls after the trigger, p50/p90/max: "
-                    f"{_spread(self.job_depth)} (n={len(self.job_depth)})"
-                )
-            if self.note_status:
-                lines.append("  notes on delivered jobs, by check: " + ", ".join(
-                    f"{count} {status}" for status, count in sorted(self.note_status.items())
-                ))
-                lines.append("  valid notes, by arm: " + ", ".join(
-                    f"{self.note_arm.get(arm, 0)} {arm}" for arm in NOTE_ARMS
-                ))
-            if self.job_queued_ms:
-                lines.append(
-                    f"  queued ms, trigger to claim, p50/p90/max: "
-                    f"{_spread(self.job_queued_ms)} (n={len(self.job_queued_ms)})"
                 )
         if self.by_arm:
             lines += ["", "retrieved, by arm (trace tap):"]
@@ -307,7 +271,7 @@ def reflex_report(
     for row in firings:
         report.outcomes[row.outcome] += 1
         report.by_event[row.event] += 1
-        if row.arm and row.outcome in ("served", "empty", "refused", "queued"):
+        if row.arm and row.outcome in _ARMED:
             report.by_plan.setdefault(row.arm, Counter())[row.outcome] += 1
         if row.outcome == "served":
             report.served_by_event[row.event] += 1
@@ -316,18 +280,6 @@ def reflex_report(
             )
             report.voiced += row.voiced
 
-    for job in load_outcomes(reflex_dir(reflex_base)):
-        outcome = str(job.get("outcome") or "")
-        report.jobs[outcome] += 1
-        if outcome == "delivered" and isinstance(job.get("depth"), int):
-            report.job_depth.append(job["depth"])
-        if outcome == "delivered" and isinstance(job.get("queued_ms"), int):
-            report.job_queued_ms.append(job["queued_ms"])
-        if outcome == "delivered" and job.get("note_status"):
-            report.note_status[str(job["note_status"])] += 1
-            if job.get("note_arm"):
-                report.note_arm[str(job["note_arm"])] += 1
-
     for shadow_row in load_shadow(reflex_base):
         report.shadowed[shadow_row.event] += 1
         if shadow_row.anchors:
@@ -335,12 +287,7 @@ def reflex_report(
         if shadow_row.would_query:
             report.shadow_would_query[shadow_row.event] += 1
 
-    # A delivered agentic trace's note arm, by trace id, so the verdicts on the graph
-    # can be read with and without the note over the same kind of firing.
-    note_arms: dict[str, str] = {}
     for event in load_events(traces_base):
-        if event.tool == ARM_AGENTIC and event.tool_input.get("note_arm"):
-            note_arms[event.trace_id()] = str(event.tool_input["note_arm"])
         pointer = str(event.tool_input.get("pointer") or "")
         if event.tool == POINTER_OPEN:
             report.opens += 1
@@ -357,13 +304,8 @@ def reflex_report(
         if pointer:
             report.pointers_served.add(pointer)
         effort = report.effort.setdefault(event.tool, {})
-        # `hops` marks a plan that spreads; only there is `linked` a measurement.
-        spreads = "hops" in event.tool_input
-        for key in ("calls", "nodes", "ms", "linked", "turns", "listwise", "verdicts",
-                    "admit_ms", "depth"):
+        for key in ("calls", "nodes", "ms"):
             value = event.tool_input.get(key)
-            if key == "linked" and not spreads:
-                continue
             if isinstance(value, int) and not isinstance(value, bool):
                 effort.setdefault(key, []).append(value)
         if event.handles():
@@ -371,18 +313,12 @@ def reflex_report(
 
     if g is not None:
         report.graph_read = True
-        _read_verdicts(g, report, note_arms)
+        _read_verdicts(g, report)
     return report
 
 
-def _read_verdicts(
-    g: GraphTraversalSource, report: ReflexReport, note_arms: dict[str, str] | None = None
-) -> None:
+def _read_verdicts(g: GraphTraversalSource, report: ReflexReport) -> None:
     """Landed reflex traces and the verdicts on their RETURNS edges, by arm.
-
-    An agentic trace whose note passed its check is read under its note arm as well —
-    `reflex_agentic (note shown)` or `(note withheld)` — from `note_arms`, keyed by the
-    trace id that ends the Trace vertex's id.
 
     Reads every scope: a reflex fires in whichever scope the session was pinned to,
     and the arm — not the scope — is the axis the ladder compares on.
@@ -400,11 +336,7 @@ def _read_verdicts(
     arms: dict[str, str] = {}
     for row in rows:
         if isinstance(row, dict) and row.get("id") is not None:
-            arm = str(row.get("tool") or ARM_LEXICAL)
-            note_arm = (note_arms or {}).get(str(row["id"]).rsplit(":", 1)[-1])
-            if arm == ARM_AGENTIC and note_arm:
-                arm = f"{arm} (note {note_arm})"
-            arms[str(row["id"])] = arm
+            arms[str(row["id"])] = str(row.get("tool") or ARM_LEXICAL)
     for arm in arms.values():
         report.landed[arm] += 1
     if not arms:

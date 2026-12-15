@@ -74,8 +74,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/propagation.py § "linked_line" =sha256:e5895454d11c18faa44b5b0eb2c29ac6954170f09eea961e6bde678cb9488547
   note: src/thalamus/harness/propagation.py moved into the thalamus-reflex plugin package as propagation.py with linked_line unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: propagation.py is removed and fire runs word match alone under reflex_lexical: no firing spreads from its hits, and no digest or pointer file holds a reached record.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live
-- packages/thalamus-reflex/src/thalamus_reflex/reflex.py · standing · cites-as-live

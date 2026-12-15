@@ -41,4 +41,4 @@ The headless reference says that without --bare a -p run loads the same context 
 
 ## References
 
-- packages/thalamus-reflex/src/thalamus_reflex/reflex_channel.py · standing · cites-as-live
+- src/thalamus/harness/hooks/claude-code/resolve-scope.sh · standing · cites-as-live

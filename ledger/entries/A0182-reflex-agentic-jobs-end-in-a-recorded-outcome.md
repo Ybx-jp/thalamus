@@ -86,7 +86,8 @@ none
 - 2026-10-18T16:25:00-07:00 · corroborated · grade: measured · author: architect
   evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex_worker.py § "session_alive" =sha256:765e5adbfa8b1f835e6dfa6b3ed6dd745c9ac699de1b07dce5d8a0f9db2a5172
   note: src/thalamus/harness/reflex_worker.py moved into the thalamus-reflex plugin package as reflex_worker.py with session_alive unchanged, so the assertion is unaffected
+- 2026-12-11T08:40:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: packages/thalamus-reflex/src/thalamus_reflex/reflex.py § "fire" =sha256:f73f7494d5b8bceb4d7d5714f40ef3cf71bee9f6b0228bb018c5194ed8190877
+  note: reflex_worker.py and reflex_queue.py are removed, and fire queues nothing (it has no agentic branch), so no agentic job is claimed, swept or given an outcome.
 
 ## References
-
-- docs/cli.md · standing · cites-as-live

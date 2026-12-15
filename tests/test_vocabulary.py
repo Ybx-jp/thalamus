@@ -3,24 +3,19 @@ Retrieval vocabulary and compiler tests.
 
 Interfaces: thalamus.substrate.vocabulary (Row, _row, _summary, rows_for's confinement
             rule), thalamus.harness.retrieval (Job, TOOLS, Caps, Refused),
-            thalamus.harness.mcp_server's vocabulary wrappers,
-            thalamus_reflex.vocabulary (anchor_sets, measure)
-Infrastructure: recording fakes in place of the primitives and the graph; tmp_path as
-                the reflex ledger
+            thalamus.harness.mcp_server's vocabulary wrappers
+Infrastructure: recording fakes in place of the primitives and the graph
 Scope: which nodes a scope may be shown, and what the compiler will and will not run
        for a planner — validation, handle resolution, scope injection, the four caps.
-       The traversals themselves need a graph and are exercised against the live one
-       by `thalamus eval vocabulary`; a hermetic graph-backed confinement case belongs
-       to qe, since `main` cannot write tests/qe/.
+       The traversals themselves need a graph; a hermetic graph-backed confinement
+       case belongs to qe, since `main` cannot write tests/qe/.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from thalamus_reflex import vocabulary as measure_mod
 from thalamus.harness import mcp_server, retrieval
-from thalamus_reflex import reflex
 from thalamus.harness.retrieval import Caps, Job, Refused, Tool
 from thalamus.substrate import vocabulary
 from thalamus.substrate.vocabulary import Row, _row, _summary
@@ -305,8 +300,7 @@ def test_the_row_character_cap_drops_rows_and_says_so(tools):
 
     assert len(lines) == 3 and lines[-1].startswith("cap: ")
     assert job.row_chars <= 2 * one_row
-    # The row the cap dropped was given a handle but never shown, and only a shown row
-    # is one the agentic plan's admission can judge.
+    # The row the cap dropped was given a handle but never shown.
     assert list(job.shown) == ["R4.1", "R4.2"] and len(job.handles) == 3
 
 
@@ -391,29 +385,3 @@ def test_an_unknown_relation_is_answered_not_raised(graph_up):
     """`caused_by` was in the design's list and has no edge in the graph."""
     assert "caused_by" not in vocabulary.RELATIONS
     assert "unknown relation" in mcp_server.memory_expand(MAIN_SESSION, "caused_by")
-
-
-# --- the measurement -----------------------------------------------------------
-
-
-def test_anchor_sets_come_newest_first_distinct_and_at_least_two_wide(tmp_path):
-    base = tmp_path / "reflex"
-    for anchors in (["a", "b"], ["c"], ["b", "a"], ["d", "e"]):
-        reflex._append_firing(reflex.Firing(ts="t", session_id="s1", agent_id="",
-                                            outcome="empty", anchors=anchors), base)
-
-    assert measure_mod.anchor_sets(base, limit=5) == [["d", "e"], ["b", "a"]]
-
-
-def test_the_sweep_reaches_every_kind_and_walks_from_each_top_node(tools):
-    calls, answers = tools
-    answers["lexical_by_kind"] = _rows("scope:main:session:a", kind="session")
-
-    report = measure_mod.measure(object(), [["reflex.py", "budget"]], "main", [])
-
-    names = [name for name, _ in calls]
-    assert names.count("lexical_by_kind") == len(vocabulary.KINDS)
-    assert names.count("expand_one_hop") == len(vocabulary.RELATIONS)  # one seed node
-    assert names.count("session_claims") == 1 and names.count("by_path") == 1
-    assert report.job_calls == [len(calls)] and report.job_nodes == [1]
-    assert "lexical_by_kind:session: 1" in report.render()
