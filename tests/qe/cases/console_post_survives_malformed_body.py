@@ -34,12 +34,8 @@ naming it:
     POST /api/send     {"text": "\\ud800"}          UnicodeEncodeError on the argv encode
 
 `{"count": NaN}` is caught (ValueError) and answered on its own, ahead of `_answered`.
-`{"index": true}` is not a crash but is not right either: `bool` passes
-`isinstance(idx, int)` (:2266) and `True == 1` matches window 1, then the f-string at
-:2268 renders the target as `<session>:True`, a pane name that cannot exist. tmux
-errors, the return code is unread, and the route answers `200 {"ok": true}`. That one is
-recorded here as a witness rather than asserted on — it is a distinct defect from the
-dropped connection and belongs to its own issue if it is to be fixed.
+`{"index": true}` is refused at the window gate (400 "unknown window"); that route is
+guarded by its own case, `console_send_bool_index`.
 
 **Six routes are not driven live**, because they begin acting before they read `data`,
 so a malformed body does not stop them in time: `/api/roster`, `/api/deploy`,

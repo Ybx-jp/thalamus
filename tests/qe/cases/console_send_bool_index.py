@@ -1,15 +1,21 @@
-"""`/api/send` with `"index": true` answers `200 {"ok": true}` and types nothing.
+"""`/api/send` with `"index": true` must not answer `200 {"ok": true}` and type nothing.
 
-`console_post_survives_malformed_body`'s docstring records this one and leaves it to its
-own issue: `bool` passes the window gate's `isinstance(idx, int)` and `True == 1` matches
-window 1, then the target is rendered `<session>:True`, a pane name that cannot exist.
-tmux refuses it, the return code is unread, and the route reports success.
+Regression guard for #587. `bool` passes `isinstance(idx, int)` and `True == 1` matches
+window 1, so a window gate written that way admits a JSON `true`, renders the target as
+`<session>:True` — a pane name that cannot exist — and reports the refused send-keys as
+success, because the return code is unread. The gate now requires `type(idx) is int` and
+answers 400 "unknown window"; this case passes on any refusal or on a delivery to the
+window the index names.
 
 Driven in-process against `server.Handler`, on a private tmux server (its own `-L`
 socket, `-f /dev/null`) holding two windows that run `cat`, under a throwaway `HOME`.
 
 **Control.** The same text sent with `"index": 1` reaches window 1's screen, so the rig
 can see a delivery.
+
+**Shown red.** Against fdc71b8's parent, where the gate read `isinstance(idx, int)`, the
+case fails with `index=true -> 200 {"ok": true} delivered=False`. To repeat it, revert
+that one line in `Handler.do_POST`.
 """
 
 from __future__ import annotations
@@ -104,4 +110,5 @@ CASE = Case(
     summary="/api/send refuses a boolean window index or delivers to the window it names",
     run=run,
     issue=587,
+    fixed=True,
 )
