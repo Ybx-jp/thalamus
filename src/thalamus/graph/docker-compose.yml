@@ -17,10 +17,15 @@ services:
     # Unbounded, this container is among the fattest RSS on the host, so memory
     # pressure from anything else gets it picked by the kernel's OOM killer first —
     # and TinkerGraph is in-memory, which makes that a data-loss event rather than a
-    # restart (homelab, exchange 432ff6f9cd6f43ba). Measured steady state is
-    # ~970MiB; 3g leaves the JVM room to grow without being the kernel's preferred
-    # victim.
+    # restart (homelab, exchange 432ff6f9cd6f43ba).
     mem_limit: 3g
+    environment:
+      # The cap holds only if the heap fits under it. The launch script's default is
+      # "-Xms512m -Xmx4096m": a heap allowed past the container's limit grows into it
+      # and the JVM is OOM-killed inside its own cgroup. Sizing the heap as a share of
+      # the limit (2.1 GiB of 3g) leaves the rest for metaspace, thread stacks and
+      # netty's direct buffers, and moves with mem_limit when that is changed.
+      JAVA_OPTIONS: "-Xms512m -XX:MaxRAMPercentage=70"
     ports:
       - "127.0.0.1:8182:8182"
     volumes:
