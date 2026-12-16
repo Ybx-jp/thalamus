@@ -3651,7 +3651,10 @@ class Handler(BaseHTTPRequestHandler):
 
         windows = list_windows(self.cfg)
         idx = data.get("index")
-        if not isinstance(idx, int) or not any(w["index"] == idx for w in windows):
+        # `type() is int`, not isinstance: a JSON `true` is a bool, which isinstance
+        # admits and `True == 1` would match to window 1, while the target below would
+        # render as `<session>:True` and name no window at all.
+        if type(idx) is not int or not any(w["index"] == idx for w in windows):
             return self._send(400, {"error": "unknown window"})
         target = f"{self.cfg.session}:{idx}"
 
