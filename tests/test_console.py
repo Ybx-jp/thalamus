@@ -1316,6 +1316,17 @@ def test_input_to_a_window_that_does_not_exist_is_refused(tmp_path):
     assert status == 400 and body["error"] == "unknown window"
 
 
+def test_a_boolean_window_index_is_refused(tmp_path):
+    """JSON `false` equals window 0 in Python, but the target would render as
+    `<session>:False`, which names no window — so it is refused, not reported sent."""
+    cfg = Config(project_root=_repo(tmp_path / "code" / "alpha"))
+
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, body = post("/api/send", {"index": False, "text": "hello"})
+
+    assert status == 400 and body["error"] == "unknown window"
+
+
 def test_the_anchor_cannot_be_closed(tmp_path):
     """Closing it would leave the plane with no reference cwd and no way back."""
     cfg = Config(project_root=_repo(tmp_path / "code" / "alpha"))
