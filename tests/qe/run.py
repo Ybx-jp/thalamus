@@ -177,6 +177,7 @@ CASE_MODULES = (
     "qe.cases.app_sessions_frame",
     "qe.cases.console_browser_app_session_grant",
     "qe.cases.console_browser_app_token",
+    "qe.cases.hook_config_root_tilde_user",
 )
 
 
