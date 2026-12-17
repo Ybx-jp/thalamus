@@ -187,6 +187,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "hook-config-root-tilde-user-diverges",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "~root/thalamus-config -> python=/root/thalamus-config bash=<HOME>root/thalamus-config",
+      "triaged_at_rev": "92263d8",
+      "note": "Issue #613. thalamus_config_root replaces a leading ~ with $HOME and keeps the rest, so ~root/x becomes $HOME + root/x, while paths.config_root expands it to root's home. A fix that expands ~user as expanduser does makes the two equal and this entry goes stale."
     }
   ]
 }
