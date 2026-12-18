@@ -33,7 +33,7 @@ subgraphs.<!-- (A0242, cites-as-live) -->
 
 So outside `main` this skill's code is not the surface to use, and `graph-guard.sh`
 blocks a command that carries a graph-client marker — on its own line, or in a `.py`
-file it names that exists.<!-- (A0150, cites-as-live) -->
+file that exists and that the command runs as a script.<!-- (A0352, cites-as-live) -->
 Read through `memory_recall` / `memory_recall_by_project` / `memory_recall_recent` /
 `memory_recall_by_artifact`, `memory_open_threads` / `memory_open_problems` /
 `memory_thread`, and `memory_exchanges` / `memory_consultations` — all confined to the

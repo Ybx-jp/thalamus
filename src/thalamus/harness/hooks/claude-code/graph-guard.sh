@@ -36,6 +36,10 @@
 #   - A file that does not exist when the guard runs — written by the same command that
 #     runs it, or fetched mid-pipeline. A heredoc followed by a separate `python q.py`
 #     is not this case: the heredoc passes as text and the run that follows is read.
+#   - A script reaching the interpreter by a route the token walk does not know: piped
+#     in (`cat q.py | python`), passed to `exec(open(...))`, or named after a runner
+#     option that takes a value and is not in the walk's list. Only an interpreter's
+#     script argument and a script in command position are read.
 #   - A house entrypoint that reaches the graph on the session's behalf — `thalamus
 #     eval sync`, `thalamus quick ask`, `python -c 'from thalamus.eval...'`, a pytest
 #     run. Each has its own confinement question, and gating them here would attach an
@@ -80,22 +84,74 @@ else
   # marker at all. Measured as a live bypass under an expert pin before this branch
   # existed, which is why the file it names is read rather than trusted.
   #
-  # Only `.py` arguments that resolve to a real file, and no recursion into what they
-  # import: this answers "does the thing being run reach the graph", not "could
-  # anything downstream of it".
-  # (A0150, cites-as-live)
-  # `set -f` because the split below is deliberate and glob expansion of an argument
-  # is not.
+  # Only the `.py` file a command *runs*: the script argument of a Python interpreter
+  # (`python q.py`, `python3 < q.py`, `uv run [python] q.py`, `uvx … q.py`,
+  # `poetry run python q.py`) or a script in command position (`./q.py`), and only
+  # when it resolves to a real file. A `.py` path handed to anything else — `sed`,
+  # `grep`, `pytest`, a heredoc's text — is data, and reading it would block a command
+  # for what a file it edits or tests says, whatever else the command runs (#344). No
+  # recursion into what the script imports: this answers "does the thing being run
+  # reach the graph", not "could anything downstream of it".
+  # (A0352, cites-as-live)
+  # Shell separators are split off first, so `q.py;` and `q.py&&` are still the script
+  # and the next word is in command position again. A heredoc's body is not shell and
+  # is dropped before the split; a marker in it was already caught on the command line
+  # above. `set -f` because the split below is deliberate and glob expansion of an
+  # argument is not.
   case "$command" in *.py*) ;; *) exit 0 ;; esac
   cwd=$(printf '%s' "$input" | jq -r '.cwd // empty')
+  split=$(printf '%s\n' "$command" | awk -v q="'" '
+      skip { line = $0; sub(/^\t+/, "", line); if (line == tag) skip = 0; next }
+      { print
+        line = $0; gsub(/<<</, "   ", line)
+        if (match(line, "<<-?[ \t]*[\"" q "]?[A-Za-z_][A-Za-z0-9_]*")) {
+          tag = substr(line, RSTART, RLENGTH); sub("^<<-?[ \t]*[\"" q "]?", "", tag); skip = 1 } }' \
+    | tr '\n' ';' | sed -E 's/(\|\||&&|\$\(|[;|&()`<])/ \1 /g')
+  want=cmd skip=0
   set -f
-  for token in $command; do
+  for token in $split; do
     token=${token%\"}; token=${token#\"}
     token=${token%\'}; token=${token#\'}
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
     case "$token" in
-      *.py) ;;
-      *) continue ;;
+      ';'|'&&'|'||'|'|'|'&'|'('|')'|'`'|'$(') want=cmd; continue ;;
     esac
+    run=""
+    case "$want" in
+      cmd)
+        if [[ "$token" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then continue; fi
+        case "${token##*/}" in
+          env|time|nohup|exec|command) ;;
+          uv|poetry|pipenv|pdm|hatch|rye) want=runner ;;
+          uvx) want=runner_args ;;
+          python*|ipython*|pypy*) want=script ;;
+          *.py) run="$token"; want=none ;;
+          *) want=none ;;
+        esac ;;
+      runner)
+        if [ "$token" = run ]; then want=runner_args; else want=none; fi ;;
+      runner_args)
+        case "$token" in
+          --with|--python|-p|--project|--directory|--package|--extra|--group|--env-file|--index|--from|-w)
+            skip=1 ;;
+          -*) ;;
+          *)
+            case "${token##*/}" in
+              python*|ipython*|pypy*) want=script ;;
+              *.py) run="$token"; want=none ;;
+              *) want=none ;;
+            esac ;;
+        esac ;;
+      script)
+        case "$token" in
+          -c|-m|-) want=none ;;
+          -W|-X) skip=1 ;;
+          '<'|-*) ;;
+          *) case "$token" in *.py) run="$token" ;; esac; want=none ;;
+        esac ;;
+    esac
+    [ -n "$run" ] || continue
+    token="$run"
     case "$token" in
       /*) candidate="$token" ;;
       *) candidate="${cwd:-.}/$token" ;;
@@ -167,7 +223,10 @@ residual=$(printf '%s' "$command" | sed -E \
 # `THALAMUS_SCOPE=main python -c '...'` is an invocation, and an anchor that only knows
 # the bare name lets one through. Anchoring at all is what keeps a commit message out
 # of this branch — prose says `python` mid-sentence, never after a `;`.
-if ! grep -qE \
+#
+# A script-file mark skips this test: the file was read only because an interpreter
+# runs it, so the invocation is already established and nothing in it is data.
+if [ "$marked" = command ] && ! grep -qE \
   '(^|[;&|] |[$]\()([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([A-Za-z0-9_.~/-]*/)?(python[0-9.]*|ipython|uv|uvx|poetry|curl|wget|nc|ncat|websocat|wscat)[[:space:]]' \
   <<< "$residual"
 then
