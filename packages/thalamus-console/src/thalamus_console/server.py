@@ -2756,6 +2756,7 @@ def _answered(verb: str):
     def wrap(route):
         def method(self):
             self._responded = False
+            self._body_read = 0
             try:
                 route(self)
             except Exception as exc:  # noqa: BLE001 — the message is the product here
@@ -2763,6 +2764,8 @@ def _answered(verb: str):
                 if not self._responded:
                     with contextlib.suppress(Exception):
                         self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
+            if self._unread_body():
+                self.close_connection = True
         method.__name__ = route.__name__
         method.__doc__ = route.__doc__
         return method
@@ -2778,6 +2781,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: Any) -> None:  # quiet
         pass
+
+    def _unread_body(self) -> bool:
+        """Did this request carry body bytes the handler has not read?
+
+        On a kept-alive connection the next request is parsed from where this one's
+        bytes stopped being read, so a body left in the socket would be read as the
+        start of the next request. A chunked body is never parsed here, so any
+        `Transfer-Encoding` counts as unread, as does a length that is not a number.
+        """
+        headers = getattr(self, "headers", None)
+        if headers is None:
+            return False
+        if headers.get("Transfer-Encoding"):
+            return True
+        raw = headers.get("Content-Length")
+        if raw is None:
+            return False
+        try:
+            length = int(raw)
+        except ValueError:
+            return True
+        return length != getattr(self, "_body_read", 0)
+
+    def end_headers(self) -> None:
+        # Every reply passes through here, including a refusal sent before the body
+        # was read: such a reply closes the connection instead of keeping it alive.
+        if not self.close_connection and self._unread_body():
+            self.send_header("Connection", "close")
+        super().end_headers()
 
     def _send(self, code, body, ctype="application/json", cache=None, headers=None):
         self._responded = True
@@ -2799,7 +2831,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length", 0))
-        return json.loads(self.rfile.read(n) or "{}") if n else {}
+        if n < 0:
+            raise ValueError(f"negative Content-Length {n}")
+        raw = self.rfile.read(n) if n else b""
+        self._body_read = len(raw)
+        return json.loads(raw or "{}")
 
     def _origin_ok(self) -> bool:
         """Is this write coming from the console's own page?
@@ -3109,6 +3145,7 @@ class Handler(BaseHTTPRequestHandler):
                         break
                     fh.write(chunk)
                     left -= len(chunk)
+            self._body_read = n - left
             if left:
                 tmp.unlink(missing_ok=True)
                 target.unlink(missing_ok=True)
@@ -3392,7 +3429,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._refuse_host()
         if not self._origin_ok():
-            # Refused before the body is read, so a rejected request costs nothing.
+            # Refused before the body is read; `end_headers` closes the connection
+            # behind the reply, since the unread body is still in the socket.
             return self._send(403, {"error": "cross-origin request refused"})
         if path == "/api/upload":
             # Before the JSON parse: this body is the file itself.
