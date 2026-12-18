@@ -180,6 +180,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "trace-tool-name-not-string-ends-load",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "load_events raised AttributeError: 'int' object has no attribute 'removeprefix'",
+      "triaged_at_rev": "31e84d4",
+      "note": "Issue #625. _parse_line calls .removeprefix on tool_name after checking only that it is truthy, so a tap line whose tool_name is a number or list raises AttributeError out of load_events and ends every eval command reading the tap. A fix that skips a non-string tool_name passes the case and this entry goes stale."
     }
   ]
 }
