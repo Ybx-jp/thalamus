@@ -306,6 +306,21 @@ def test_state_records_are_captured_not_rendered(tmp_path):
     assert list(feed.items) == []
 
 
+@pytest.mark.parametrize("odd", [
+    {"type": "user", "message": "x"},
+    {"type": "assistant", "message": "x"},
+    # The feed passes this one by; the background-task reader is what trips on it.
+    {"type": "system", "message": "x"},
+], ids=["user", "assistant", "system"])
+def test_an_odd_record_is_skipped_and_the_rest_of_its_read_is_kept(tmp_path, odd):
+    path = tmp_path / "s.jsonl"
+    write_jsonl(path, [odd, {"type": "assistant",
+                             "message": {"content": [{"type": "text", "text": "hello"}]}}])
+    feed = tr.Feed(session_id="s", path=path)
+    feed.refresh()
+    assert [i["text"] for i in feed.items if i["kind"] == "prose"] == ["hello"]
+
+
 def test_harness_meta_turns_are_dropped_but_sidechains_are_kept(tmp_path):
     path = tmp_path / "s.jsonl"
     write_jsonl(path, [
