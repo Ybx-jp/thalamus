@@ -20,6 +20,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 GUARD = (
     Path(__file__).resolve().parents[1]
     / "src" / "thalamus" / "harness" / "hooks" / "claude-code" / "graph-guard.sh"
@@ -184,7 +186,8 @@ class TestTheDiscriminationControls:
 
     def test_the_suite_run_spelt_through_the_interpreter_passes(self, tmp_path):
         """`python -m pytest <file>` names a test file that imports the graph
-        client, and a pin runs it as ordinary work."""
+        client, and a pin runs it as ordinary work. The file is pytest's argument,
+        not an interpreter's script, so it is never read."""
         (tmp_path / "test_writer.py").write_text(
             "from thalamus.substrate.writer import connect\n"
         )
@@ -194,7 +197,44 @@ class TestTheDiscriminationControls:
             scope="qe",
         )
         assert result.returncode == 0
-        assert only_event(tmp_path)["branch"] == "entrypoint"
+        assert events(tmp_path) == []
+
+    # #344: a marker-bearing file the command only reads, edits or tests is data,
+    # whatever else the command runs. Each pairs one with an unrelated interpreter call.
+    @pytest.mark.parametrize("command", [
+        "grep -n roots {marked} | head -3; curl -s https://example.org",
+        "grep -n roots {marked}; python3 -c 'print(1)'",
+        "sed -i s/a/b/ {marked}; uv run claims-ledger check",
+        "uv run claims-ledger check; uv run pytest -q {marked}",
+        "python3 - <<'EOF'\nopen('{marked}').read()\nEOF\nuv run pytest {marked}",
+    ])
+    def test_a_marked_file_that_is_only_read_passes(self, command, tmp_path):
+        marked = tmp_path / "test_marked.py"
+        marked.write_text("from gremlin_python.driver import client\n")
+        result = run_guard(command.format(marked=marked), tmp_path, scope="qe")
+        assert result.returncode == 0, result.stderr
+
+    # The other half of #344: the script is still found when it is the one being run,
+    # however the run is spelt.
+    @pytest.mark.parametrize("command", [
+        "python3 {marked}; ls",
+        "python3 {marked}&& ls",
+        "ls;python3 {marked}",
+        "python3 -u {marked}",
+        "python3 < {marked}",
+        "uv run {marked}",
+        "uv run --with requests python {marked}",
+        "poetry run python {marked}",
+        "X=1 {marked}",
+        "out=$(python3 {marked})",
+        "python3 - <<'EOF'\nprint(1)\nEOF\npython3 {marked}",
+    ])
+    def test_a_marked_script_that_is_run_is_blocked(self, command, tmp_path):
+        marked = tmp_path / "q.py"
+        marked.write_text("from gremlin_python.driver import client\n")
+        result = run_guard(command.format(marked=marked), tmp_path, scope="qe")
+        assert result.returncode == BLOCK_EXIT, result.stderr
+        assert only_event(tmp_path)["branch"] == "script"
 
     def test_a_script_that_never_names_the_client_is_untouched(self, tmp_path):
         """The control for the file read: it is the file's content that decides,
