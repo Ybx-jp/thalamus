@@ -178,6 +178,7 @@ CASE_MODULES = (
     "qe.cases.console_browser_app_session_grant",
     "qe.cases.console_browser_app_token",
     "qe.cases.guard_non_object_payload",
+    "qe.cases.trace_tool_name_not_string",
 )
 
 
