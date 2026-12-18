@@ -1,14 +1,20 @@
 """A PreToolUse guard handed a whitespace-only or non-object JSON payload must block.
 
-Issue #615. `thalamus_read_guard_input` (hooks/claude-code/resolve-scope.sh) exists so
-that a guard which cannot read its payload exits 2 rather than dying with a code Claude
-Code reads as "run the call". It tests only `jq .`, which accepts a payload of one
-space (an empty stream) and any JSON value that is not an object. role-guard.sh then
-exits 0 on the space and 5 on `[]` — jq dying on `.tool_name` under `set -e` — without
-having looked at a tool call.
+Regression guard for #615. `thalamus_read_guard_input` (hooks/claude-code/resolve-scope.sh)
+exists so that a guard which cannot read its payload exits 2 rather than dying with a
+code Claude Code reads as "run the call". A reader that tests only `jq .` accepts a
+payload of one space (an empty stream) and any JSON value that is not an object, and
+role-guard.sh then exits 0 on the space and 5 on `[]` — jq dying on `.tool_name` under
+`set -e` — without having looked at a tool call. The reader now requires
+`jq -e -s 'length == 1 and (.[0] | type) == "object"'` and exits 2 otherwise; this case
+passes when both payloads block.
 
-**Control.** A malformed payload, which the reader does catch, exits 2 from the same
-guard, so the rig can see a block.
+**Control.** A malformed payload, which the reader catches either way, exits 2 from the
+same guard, so the rig can see a block.
+
+**Shown red.** Against 136cee4's parent, where the reader ran `jq .`, the case fails with
+`role-guard.sh whitespace rc=0, array rc=5 (block is 2)`. To repeat it, restore that
+`jq .` line in `thalamus_read_guard_input`.
 """
 
 from __future__ import annotations
@@ -60,4 +66,5 @@ CASE = Case(
     summary="a guard blocks a whitespace-only or non-object payload",
     run=run,
     issue=615,
+    fixed=True,
 )
