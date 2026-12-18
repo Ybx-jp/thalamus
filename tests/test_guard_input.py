@@ -42,9 +42,18 @@ GUARDS = (
 UNREADABLE = {
     "malformed": '{"tool_name": "Bash", broken',
     "empty": "",
-    "not-an-object": "",  # replaced below; kept here so the ids read plainly
+    "text": "just some text that is not JSON at all",
+    # Parses, and is still nothing a guard can read. Whitespace is an empty JSON stream;
+    # `null` falls through each guard's `// empty` fallback to exit 0; the rest make jq
+    # die with 5 on the guard's first `.field`. Two objects would have the guard read
+    # one field from each.
+    "whitespace": " \n",
+    "null": "null",
+    "array": "[]",
+    "string": '"x"',
+    "number": "1",
+    "two-objects": '{"tool_name": "Read"} {"tool_name": "Write"}',
 }
-UNREADABLE["not-an-object"] = "just some text that is not JSON at all"
 
 
 def run_guard(script: str, payload: str, home: Path, *, strip_jq: bool = False):
