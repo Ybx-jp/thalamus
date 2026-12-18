@@ -226,6 +226,7 @@ residual=$(printf '%s' "$command" | sed -E \
 #
 # A script-file mark skips this test: the file was read only because an interpreter
 # runs it, so the invocation is already established and nothing in it is data.
+# (A0353, cites-as-live)
 if [ "$marked" = command ] && ! grep -qE \
   '(^|[;&|] |[$]\()([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([A-Za-z0-9_.~/-]*/)?(python[0-9.]*|ipython|uv|uvx|poetry|curl|wget|nc|ncat|websocat|wscat)[[:space:]]' \
   <<< "$residual"
