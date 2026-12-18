@@ -2694,6 +2694,100 @@ def test_a_second_host_line_is_refused_whichever_comes_first(tmp_path):
     assert single == 200
 
 
+def _exchange(port: int, head: str, body: bytes = b"") -> tuple[int, str | None, bool]:
+    """Send one request on a fresh socket, then a second one behind it.
+
+    Returns the first reply's status, its `Connection` header, and whether the
+    connection was still answering afterwards.
+    """
+    from http.client import HTTPResponse
+
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.sendall(head.encode() + b"\r\n" + body)
+        first = HTTPResponse(sock)
+        first.begin()
+        first.read()
+        try:
+            sock.sendall(b"GET /api/panes HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            alive = bool(sock.recv(1))
+        except OSError:
+            alive = False
+    return first.status, first.getheader("Connection"), alive
+
+
+_FOREIGN_POST = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+                 "Origin: http://elsewhere.example\r\nContent-Type: text/plain\r\n")
+
+
+@pytest.mark.parametrize("head, body", [
+    pytest.param(_FOREIGN_POST + "Content-Length: 25\r\n", b'{"index": 0, "text": "x"}',
+                 id="refused-before-the-body-is-read"),
+    pytest.param("GET /api/panes HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n",
+                 b"abcd", id="a-get-carrying-a-body"),
+    pytest.param(_FOREIGN_POST + "Transfer-Encoding: chunked\r\n", b"4\r\nabcd\r\n0\r\n\r\n",
+                 id="a-chunked-body-is-never-parsed"),
+])
+def test_a_reply_that_left_body_bytes_unread_closes_the_connection(tmp_path, head, body):
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        _, connection, alive = _exchange(post.port, head, body)
+        assert not [c for c in post.fake.calls if "send-keys" in c]
+    assert connection == "close"
+    assert not alive
+
+
+def test_a_request_whose_body_was_read_keeps_its_connection(tmp_path):
+    """The control: the same connection answers again once the body was consumed."""
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    body = b'{"index": 0, "text": "x"}'
+    head = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            f"Content-Length: {len(body)}\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head, body)
+    assert status == 200
+    assert connection is None
+    assert alive
+
+
+@pytest.mark.parametrize("method", ["POST", "GET"])
+def test_content_length_lines_that_disagree_are_refused_and_close(tmp_path, method):
+    """No single body length is named, so the request is a framing error (RFC 9112 §6.3)."""
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    path = "/api/send" if method == "POST" else "/api/panes"
+    head = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            "Content-Length: 0\r\nContent-Length: 4\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head, b"abcd")
+        assert not [c for c in post.fake.calls if "send-keys" in c or "capture-pane" in c]
+    assert status == 400
+    assert connection == "close"
+    assert not alive
+
+
+def test_repeated_content_length_lines_that_agree_are_one_length(tmp_path):
+    """The control: the same length twice names one body, which is read and answered."""
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    body = b'{"index": 0, "text": "x"}'
+    head = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            f"Content-Length: {len(body)}\r\nContent-Length: {len(body)}\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head, body)
+    assert status == 200
+    assert connection is None
+    assert alive
+
+
+def test_a_negative_length_is_refused_without_waiting_for_the_client_to_close(tmp_path):
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    head = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            "Content-Length: -1\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head)
+    assert status == 400
+    assert connection == "close"
+    assert not alive
+
+
 def test_a_star_answers_a_request_with_two_host_lines(tmp_path):
     cfg = Config(session="t", project_root=_repo(tmp_path), allowed_hosts=["*"])
     with _serving(cfg, windows=WINDOW_FIELDS) as post:
