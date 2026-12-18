@@ -2758,7 +2758,10 @@ def _answered(verb: str):
             self._responded = False
             self._body_read = 0
             try:
-                route(self)
+                if self._lengths_disagree():
+                    self._send(400, {"error": "Content-Length lines disagree"})
+                else:
+                    route(self)
             except Exception as exc:  # noqa: BLE001 — the message is the product here
                 print(f"! {verb} {self.path}: {type(exc).__name__}: {exc}", file=sys.stderr)
                 if not self._responded:
@@ -2793,7 +2796,7 @@ class Handler(BaseHTTPRequestHandler):
         headers = getattr(self, "headers", None)
         if headers is None:
             return False
-        if headers.get("Transfer-Encoding"):
+        if headers.get("Transfer-Encoding") or self._lengths_disagree():
             return True
         raw = headers.get("Content-Length")
         if raw is None:
@@ -2803,6 +2806,16 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return True
         return length != getattr(self, "_body_read", 0)
+
+    def _lengths_disagree(self) -> bool:
+        """Does the request carry `Content-Length` lines that name different lengths?
+
+        Such a request has no single body length, and RFC 9112 §6.3 makes it an
+        unrecoverable framing error: it is refused, and its connection closed.
+        """
+        headers = getattr(self, "headers", None)
+        values = headers.get_all("Content-Length") if headers is not None else None
+        return len({v.strip() for v in values or ()}) > 1
 
     def end_headers(self) -> None:
         # Every reply passes through here, including a refusal sent before the body

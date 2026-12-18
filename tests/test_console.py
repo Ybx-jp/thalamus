@@ -2749,6 +2749,34 @@ def test_a_request_whose_body_was_read_keeps_its_connection(tmp_path):
     assert alive
 
 
+@pytest.mark.parametrize("method", ["POST", "GET"])
+def test_content_length_lines_that_disagree_are_refused_and_close(tmp_path, method):
+    """No single body length is named, so the request is a framing error (RFC 9112 §6.3)."""
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    path = "/api/send" if method == "POST" else "/api/panes"
+    head = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            "Content-Length: 0\r\nContent-Length: 4\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head, b"abcd")
+        assert not [c for c in post.fake.calls if "send-keys" in c or "capture-pane" in c]
+    assert status == 400
+    assert connection == "close"
+    assert not alive
+
+
+def test_repeated_content_length_lines_that_agree_are_one_length(tmp_path):
+    """The control: the same length twice names one body, which is read and answered."""
+    cfg = Config(session="t", project_root=_repo(tmp_path))
+    body = b'{"index": 0, "text": "x"}'
+    head = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
+            f"Content-Length: {len(body)}\r\nContent-Length: {len(body)}\r\n")
+    with _serving(cfg, windows=WINDOW_FIELDS) as post:
+        status, connection, alive = _exchange(post.port, head, body)
+    assert status == 200
+    assert connection is None
+    assert alive
+
+
 def test_a_negative_length_is_refused_without_waiting_for_the_client_to_close(tmp_path):
     cfg = Config(session="t", project_root=_repo(tmp_path))
     head = ("POST /api/send HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\n"
