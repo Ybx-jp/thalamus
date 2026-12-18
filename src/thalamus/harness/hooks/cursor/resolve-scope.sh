@@ -43,7 +43,7 @@ thalamus_sandbox_guard() {
 # `user_message` and no occurrence of `agent_message`, so a guard explaining itself
 # through the documented channel alone blocks in silence.
 #
-# printf and not `jq -n`, because jq being absent or broken is one of the three
+# printf and not `jq -n`, because jq being absent or broken is one of the four
 # reasons this function is reached: building the refusal with the tool whose absence
 # provoked it would emit nothing at all. That is safe only because the message is
 # fixed prose assembled from a guard's own filename and one of this file's own
@@ -61,8 +61,9 @@ thalamus_refuse_unreadable() {
 
 # The stdin read for a Cursor guard, and the only one any of them may use.
 #
-# Same three unreadable inputs as the Claude Code twin — jq missing (127), jq
-# refusing malformed JSON (5), and an empty payload — and the same reason for
+# Same four unreadable inputs as the Claude Code twin — jq missing (127), jq
+# refusing malformed JSON (5), an empty or whitespace-only payload, and JSON that is
+# not one object — and the same reason for
 # catching them: from outside, a guard that examined the call and approved it and a
 # guard that died before looking are the same event.
 #
@@ -87,12 +88,17 @@ thalamus_read_guard_input() {
   if [ -z "$thalamus_guard_input" ]; then
     reason="the hook payload was empty"
   else
-    # One jq invocation answers both questions: 127 is the shell's own "no such
+    # One jq invocation answers all three questions: 127 is the shell's own "no such
     # command" and is not in jq's exit set (0/1/2/3/5), so a jq that is missing and a
-    # jq that is present and broken separate without a second probe.
-    printf '%s' "$thalamus_guard_input" | jq . >/dev/null 2>&1 || rc=$?
+    # jq that is present and broken separate without a second probe. `-s` gathers the
+    # stream into one array so whitespace and concatenated values are counted, and
+    # `-e` makes a false answer 1, which a parse error (2 or 5) never is.
+    printf '%s' "$thalamus_guard_input" \
+      | jq -e -s 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1 || rc=$?
     if [ "$rc" = 127 ]; then
       reason="jq is not on PATH"
+    elif [ "$rc" = 1 ]; then
+      reason="the hook payload is not a single JSON object"
     elif [ "$rc" != 0 ]; then
       reason="the hook payload is not valid JSON"
     fi

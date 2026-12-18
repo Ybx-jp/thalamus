@@ -332,6 +332,15 @@ class TestACursorGuardThatCannotReadItsPayload:
         assert "not valid JSON" in out["agent_message"]
 
     @pytest.mark.parametrize("script", GUARDS)
+    @pytest.mark.parametrize("payload", [" \n", "null", "[]", '"x"', "1",
+                                         '{"command": "ls"} {"command": "ls"}'])
+    def test_json_that_is_not_one_object_is_denied(self, script, payload, tmp_path):
+        """Parses, and is still nothing the adapter can read a command out of."""
+        out = self._denied(run_hook_raw(script, payload, tmp_path,
+                                        env={"THALAMUS_ROOM": "atlas"}))
+        assert "not a single JSON object" in out["agent_message"]
+
+    @pytest.mark.parametrize("script", GUARDS)
     def test_an_empty_payload_is_denied(self, script, tmp_path):
         out = self._denied(run_hook_raw(script, "", tmp_path,
                                         env={"THALAMUS_ROOM": "atlas"}))

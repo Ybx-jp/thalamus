@@ -174,16 +174,18 @@ thalamus_record_failure() {
 
 # The stdin read for a PreToolUse guard, and the only one any of them may use.
 #
-# Every guard parses its payload with jq under `set -euo pipefail`. Three inputs abort
+# Every guard parses its payload with jq under `set -euo pipefail`. Four inputs abort
 # the script before a single line of guard logic runs — jq missing (127), jq refusing
-# malformed JSON (5), and an empty payload (which every guard's `// empty` fallback
-# turns into a plain `exit 0`) — and not one of those codes is the blocking code. From
+# malformed JSON (5), an empty or whitespace-only payload (which every guard's
+# `// empty` fallback turns into a plain `exit 0`), and valid JSON that is not one
+# object (`null` falls through the same fallback to 0; `[]`, `"x"` or `1` make jq die
+# with 5 on the first `.field`) — and not one of those codes is the blocking code. From
 # outside, a guard that examined the call and approved it and a guard that died before
 # looking are the same event, so an unreadable payload is a way past every boundary the
 # manifests draw.
 #
-# Reading through this makes all three a block instead. It sets `thalamus_guard_input`
-# for the caller, and on any of the three it prints the reason and exits 2 — the code
+# Reading through this makes all four a block instead. It sets `thalamus_guard_input`
+# for the caller, and on any of the four it prints the reason and exits 2 — the code
 # Claude Code reads as "deny, and show stderr to the model". Call it as a bare
 # statement, never in a command substitution: the `exit` has to end the guard, not a
 # subshell.
@@ -197,14 +199,20 @@ thalamus_read_guard_input() {
   if [ -z "$thalamus_guard_input" ]; then
     reason="the hook payload was empty"
   else
-    # One jq invocation answers both questions, which `command -v` cannot: a jq that
-    # is present and broken — shadowed by a stub, or a wrapper script that is not jq —
-    # passes a `command -v` test and then fails identically to a missing one. 127 is
-    # the shell's own "no such command" and is not in jq's exit set (0/1/2/3/5), so it
-    # separates the two without a second probe.
-    printf '%s' "$thalamus_guard_input" | jq . >/dev/null 2>&1 || rc=$?
+    # One jq invocation answers all three questions, which `command -v` cannot: a jq
+    # that is present and broken — shadowed by a stub, or a wrapper script that is not
+    # jq — passes a `command -v` test and then fails identically to a missing one. 127
+    # is the shell's own "no such command" and is not in jq's exit set (0/1/2/3/5), so
+    # it separates the two without a second probe. `-s` gathers the whole stream into
+    # one array, so whitespace (an empty stream) and two concatenated objects are
+    # counted rather than slipping past; `-e` turns a false answer into 1, which a parse
+    # error (2 or 5, by jq release) never is.
+    printf '%s' "$thalamus_guard_input" \
+      | jq -e -s 'length == 1 and (.[0] | type) == "object"' >/dev/null 2>&1 || rc=$?
     if [ "$rc" = 127 ]; then
       reason="jq is not on PATH"
+    elif [ "$rc" = 1 ]; then
+      reason="the hook payload is not a single JSON object"
     elif [ "$rc" != 0 ]; then
       reason="the hook payload is not valid JSON"
     fi
