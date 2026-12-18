@@ -1,15 +1,20 @@
 """graph-guard.sh must tie the marker-bearing file to the interpreter that runs it.
 
-Issue #344. The claude-code `graph-guard.sh` asks two questions independently: does any
-`.py` token in the command name a file holding a graph-connection marker, and is an
-interpreter or network client invoked anywhere in the command. It never asks whether
-that interpreter is running that file. Two defects follow, and both are asserted here:
+Regression guard for #344. The claude-code `graph-guard.sh` once asked two questions
+independently: does any `.py` token in the command name a file holding a
+graph-connection marker, and is an interpreter or network client invoked anywhere in the
+command. It never asked whether that interpreter was running that file, and two defects
+followed:
 
   - false positive: a command that only *reads* the marker-bearing file (grep, then
-    head) and also runs an unrelated `curl` is blocked.
-  - false negative: the script-file branch only reads tokens that match `*.py`, so a
-    script name with a separator attached (`<script>;` or `<script>&&`) never opens the
-    file and a marker-bearing script runs unblocked.
+    head) and also runs an unrelated `curl` was blocked.
+  - false negative: the script-file branch only read tokens that matched `*.py`, so a
+    script name with a separator attached (`<script>;` or `<script>&&`) never opened the
+    file and a marker-bearing script ran unblocked.
+
+The guard now splits shell separators off tokens and reads a `.py` file only when a
+Python interpreter runs it as its script (or it sits in command position); this case
+passes when T1, N1 and N2 all give the expected verdict.
 
 **Driven directly**, as `graph_guard_scope_boundary.py` does: the real hook, synthetic
 PreToolUse payloads, `$HOME` redirected to a temp dir so the guard ledger is never
@@ -29,7 +34,13 @@ verdict is attributable:
   M1  C4 under `main`                              expected pass (scope boundary)
 
 A control that does not hold is COLLAPSED_SENTINEL: the red would then say nothing about
-the pairing. Known-red while T1, N1 and N2 return the wrong verdict.
+the pairing.
+
+**Shown red.** Against 8fbbaef2's parent graph-guard.sh the case fails with
+`T1 read marked.py + curl: got block, expected pass; N1 python3 marked.py; ls: got pass,
+expected block; N2 python3 marked.py&& ls: got pass, expected block`. To repeat it, copy
+the claude-code hooks directory aside, put that revision's graph-guard.sh in it, and
+point `_HOOK` at the copy.
 """
 
 from __future__ import annotations
@@ -129,5 +140,5 @@ CASE = Case(
             "runs it: reading one beside a curl passes, a separator-attached name is read",
     run=run,
     issue=344,
-    fixed=False,
+    fixed=True,
 )
