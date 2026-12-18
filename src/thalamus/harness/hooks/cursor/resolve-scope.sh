@@ -43,7 +43,7 @@ thalamus_sandbox_guard() {
 # `user_message` and no occurrence of `agent_message`, so a guard explaining itself
 # through the documented channel alone blocks in silence.
 #
-# printf and not `jq -n`, because jq being absent or broken is one of the three
+# printf and not `jq -n`, because jq being absent or broken is one of the four
 # reasons this function is reached: building the refusal with the tool whose absence
 # provoked it would emit nothing at all. That is safe only because the message is
 # fixed prose assembled from a guard's own filename and one of this file's own

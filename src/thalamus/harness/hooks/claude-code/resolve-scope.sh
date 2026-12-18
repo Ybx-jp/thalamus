@@ -185,7 +185,7 @@ thalamus_record_failure() {
 # manifests draw.
 #
 # Reading through this makes all four a block instead. It sets `thalamus_guard_input`
-# for the caller, and on any of the three it prints the reason and exits 2 — the code
+# for the caller, and on any of the four it prints the reason and exits 2 — the code
 # Claude Code reads as "deny, and show stderr to the model". Call it as a bare
 # statement, never in a command substitution: the `exit` has to end the guard, not a
 # subshell.
