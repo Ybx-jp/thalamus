@@ -1,14 +1,17 @@
-"""One transcript record of an unexpected shape loses every record read after it.
+"""One transcript record of an unexpected shape must not lose the records read after it.
 
-`Feed.refresh` advances its offset past the whole chunk before ingesting, and skips
-lines that are not JSON. A line that is JSON but not the shape `_ingest` expects (a
-`user` record whose `message` is a string) raises out of `refresh` instead, so the
-records after it in the same chunk are never ingested, and the next poll starts past
-them.
+`Feed.refresh` advances its offset past the whole chunk before ingesting, so a record
+that raises out of the ingest loop takes every later record in the chunk with it, for
+the life of the feed. The case feeds a line that is JSON but not the shape `_ingest`
+expects (a `user` record whose `message` is a string) followed by a well-formed one,
+and asserts the well-formed one is drawn.
 
 **Control.** The well-formed record alone is drawn as prose.
-"""
 
+**Driven red.** Against the shipped defect (`ef28530`, before the shape-error guard in
+the ingest loop) the case gave `items=[] raised=AttributeError`. To repeat it, remove the
+`try`/`except _SHAPE_ERRORS` around `self._ingest(record)` in `Feed.refresh`.
+"""
 from __future__ import annotations
 
 import json
@@ -65,4 +68,5 @@ CASE = Case(
     summary="an odd-shaped transcript record does not lose the records after it",
     run=run,
     issue=541,
+    fixed=True,
 )

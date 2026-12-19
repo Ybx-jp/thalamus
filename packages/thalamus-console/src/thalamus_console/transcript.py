@@ -388,6 +388,10 @@ def _cap_result(text: str) -> tuple[str, bool]:
     return out, truncated
 
 
+_SHAPE_ERRORS = (AttributeError, TypeError, KeyError, IndexError, ValueError)
+"""What a reader raises on a record whose fields are not the types it reads them as."""
+
+
 @dataclass
 class Feed:
     """One session's transcript, tailed and projected into display items.
@@ -692,9 +696,20 @@ class Feed:
             now = self._now()
             if now is not None and (self._latest is None or now > self._latest):
                 self._latest = now
-            self._ingest(record)
+            # The offset is already past the whole chunk, so a record that raises
+            # here would take every record after it in the chunk with it, for the
+            # life of the feed. Valid JSON in a shape the readers do not expect (a
+            # `message` that is a string, a `content` that is not a list) is skipped
+            # the way a line that is not JSON is.
+            try:
+                self._ingest(record)
+            except _SHAPE_ERRORS:
+                pass
             if isinstance(record, dict) and not record.get("isSidechain"):
-                self.tasks.ingest(record, now)
+                try:
+                    self.tasks.ingest(record, now)
+                except _SHAPE_ERRORS:
+                    pass
 
     def _ingest(self, record: dict) -> None:
         if not isinstance(record, dict):
