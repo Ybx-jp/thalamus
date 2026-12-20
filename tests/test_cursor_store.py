@@ -194,6 +194,22 @@ def test_an_unidentifiable_mcp_call_floors_the_session(tmp_path):
     assert reading.verifiable is False
 
 
+def test_a_repeated_tool_call_id_does_not_verify(tmp_path):
+    """Calls and results are keyed by id; a second pair under the same id would replace
+    the first. Reconciliation compares id *sets*, which still match, so without this
+    refusal the store verified with the fetched page gone from the corpus (#433)."""
+    messages = [{"role": "system", "content": "x"}]
+    messages += _fetch_pair("t1", "https://a.example", "fetched page body")
+    messages += [_call("t1", "Read", {"path": "/x"}), _result("t1", "Read", "local")]
+
+    reading = cursor_store.read_path(_store(tmp_path, messages))
+
+    assert reading.verdict is StoreVerdict.UNRECOGNIZED
+    assert "t1" in reading.reason
+    assert reading.verifiable is False
+    assert reading.external_texts == []
+
+
 def test_an_unknown_tool_name_floors_the_session(tmp_path):
     """Fail closed: an unrecognized tool might be an ingress tool.
 
