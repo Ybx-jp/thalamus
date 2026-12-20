@@ -302,6 +302,10 @@ def _parse_line(line: str) -> TraceEvent | None:
         ts = datetime.fromisoformat(str(record.get("ts", "")).replace("Z", "+00:00"))
     except ValueError:
         return None
+    # The hooks stamp UTC with a trailing Z. A ts with no offset names no instant, and
+    # a naive datetime beside the aware ones would make load_events' sort raise.
+    if ts.tzinfo is None:
+        return None
 
     session_id = record.get("session_id") or ""
     tool_name = record.get("tool_name") or ""
