@@ -276,6 +276,15 @@ def read_path(path: Path) -> StoreReading:
                     path=path,
                     reason=f"{kind} for {name} carries no toolCallId",
                 )
+            # Calls and results join by id, so an id seen twice on the same side would
+            # overwrite the first pair — a fetched page replaced by a local read — and
+            # the id-set reconciliation below would still pass. A repeat is a surprise.
+            if call_id in (calls if kind == "tool-call" else results):
+                return StoreReading(
+                    verdict=StoreVerdict.UNRECOGNIZED,
+                    path=path,
+                    reason=f"{kind} toolCallId {call_id} occurs twice",
+                )
             if kind == "tool-call":
                 args = block.get("args")
                 args = args if isinstance(args, dict) else {}
