@@ -83,4 +83,5 @@ CASE = Case(
     summary="`thalamus bootstrap` with no project dir lists transcripts and exits 0",
     run=run,
     issue=439,
+    fixed=True,
 )
