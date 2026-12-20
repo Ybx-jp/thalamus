@@ -192,6 +192,11 @@ cli="$(thalamus_cli_quoted)"
 # twice, once as `Hook cancelled` and once as a fork whose staging never happened and
 # whose log stops after the first line. A few seconds of `uv run` in the foreground is
 # enough to lose the race.
+#
+# `nohup … &` leaves the session, not the control group it was forked in. A `claude`
+# run as a systemd unit is distilled only if that unit sets KillMode=process; under
+# the default, stopping the unit kills this job and its log ends after the first
+# line (A0354, cites-as-live).
 SE_SESSION_ID="$session_id" SE_SCOPE="$scope" SE_ROOM="$room" \
 SE_FORKED_FROM="$forked_from" SE_TRANSCRIPT="$transcript_path" \
 SE_PROJECT_DIR="$project_dir" SE_PROJECTS_DIR="$projects_dir" \

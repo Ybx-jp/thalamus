@@ -303,6 +303,53 @@ def test_extract_reuse_raw_replays_a_retained_response_and_never_pays_again(
     assert "1 extracted, 1 skipped, 0 failed" in out
 
 
+def test_extract_reports_a_failure_reason_whole_on_one_line(
+    monkeypatch, tmp_path, capsys
+):
+    """
+    Scenario: a session's extraction raises a long, multi-line error whose reason
+    sits behind a preamble
+
+    Observable via:
+    - stdout
+
+    Verifications:
+    - the reason past the first 120 characters reaches the `✗` line
+    - the `✗` line is one line, since the console reads only that line
+    - a reason past the bound is cut with the cut named
+
+    Measured 2026-09-30 (session baa638cc): a codex failure printed as its argv and
+    model hint, then cut at 120 characters before the reason; a retry of the same
+    prompt succeeded, so nothing recorded what had failed.
+    """
+    from thalamus.harness import extraction
+
+    args = _extract_fakes(monkeypatch, tmp_path, ["aaaa1111", "bbbb2222"])
+    for sid in ("aaaa1111", "bbbb2222"):
+        retained = tmp_path / ".thalamus" / "extractions" / f"main-{sid}.txt"
+        retained.parent.mkdir(parents=True, exist_ok=True)
+        retained.write_text(sid)
+
+    preamble = "p" * 150
+
+    def fail(text):
+        if text == "aaaa1111":
+            raise extraction.ExtractionError(f"{preamble}:\n  the actual reason\n")
+        raise extraction.ExtractionError("y" * (cli.FAIL_REASON_MAX + 50))
+
+    monkeypatch.setattr(extraction, "parse_extraction", fail)
+
+    with pytest.raises(SystemExit) as exit_info:     # a run with failures exits non-zero
+        cli._cmd_extract(args)
+    assert exit_info.value.code == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    (first,) = [line for line in lines if "✗ aaaa1111" in line]
+    assert first.endswith(f"{preamble}: the actual reason")
+    (second,) = [line for line in lines if "✗ bbbb2222" in line]
+    assert second.endswith("y" * cli.FAIL_REASON_MAX + " […cut]")
+
+
 def test_extract_falls_back_to_the_archive_when_the_harness_rotated_the_transcript(
     monkeypatch, tmp_path, capsys
 ):

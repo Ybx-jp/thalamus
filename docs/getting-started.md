@@ -341,6 +341,14 @@ run at all; it records the loss in `~/.thalamus/logs/hook-failures.log` and
 one was. Restore the binary, then re-run the check. Sessions that ended in the gap
 can still be recovered with `thalamus bootstrap` and `thalamus extract`.
 
+**A session run under systemd was never distilled; its log stops after `distilling
+session …`** — a `claude` started by a systemd unit (`systemd-run`, a service, a
+timer) needs `KillMode=process` on that unit, e.g. `systemd-run --user -p
+KillMode=process …`. SessionEnd starts distillation in the background, which keeps it in
+the unit's control group, and the default `KillMode=control-group` kills it when the
+unit stops — for a headless `claude -p`, seconds after it answers.<!-- (A0354, cites-as-live) -->
+The console shows such a run as distilling until its stall clock runs out, then as stalled.
+
 **`Roster failed: … did not start`** — a console window was created and its command
 exited before it could be called started. The message quotes what the pane printed,
 which is the diagnosis when there is one; when the command could not be executed at

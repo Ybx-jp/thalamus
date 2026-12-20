@@ -1005,8 +1005,12 @@ def run_extraction(
         # `agent --list-models`, which points the reader at the one thing that was
         # not wrong.
         hint = f" ({cli.model_hint})" if cli.model_hint and "model" in detail.lower() else ""
+        # The reason first and the argv last: a reader that has to cut the line — the
+        # console's row, a narrow terminal — keeps what went wrong and loses only how
+        # the CLI was invoked.
         raise ExtractionError(
-            f"{' '.join(cli.argv(model))} exited {proc.returncode}{hint}: {detail}"
+            f"`{cli.binary}` exited {proc.returncode}: {detail}{hint} "
+            f"[ran: {' '.join(cli.argv(model))}]"
         )
 
     try:
