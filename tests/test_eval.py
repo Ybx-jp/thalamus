@@ -75,6 +75,23 @@ def test_events_sort_chronologically_across_monthly_files(tmp_path):
     assert [e.ts.month for e in events] == [6, 7]
 
 
+def test_offsetless_ts_is_skipped_not_fatal(tmp_path):
+    """
+    Scenario: One tap line carries a ts with no UTC offset beside hook-written lines
+
+    Verifications:
+    - the offsetless line is skipped like any other malformed line
+    - the sort over the remaining events does not raise (naive vs aware datetimes)
+    """
+    (tmp_path / "2026-07.jsonl").write_text(
+        "\n".join([_tap_line(), _tap_line(ts="2026-07-15T10:00:01")]) + "\n"
+    )
+
+    events = load_events(tmp_path)
+
+    assert [e.ts for e in events] == [datetime(2026, 7, 15, 10, 0, tzinfo=timezone.utc)]
+
+
 def test_returned_nodes_are_recovered_from_the_rendered_response():
     """
     Scenario: A recall response rendered by the reader, carrying vertex IDs
