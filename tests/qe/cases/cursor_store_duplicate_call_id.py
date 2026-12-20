@@ -92,4 +92,5 @@ CASE = Case(
     summary="a toolCallId that occurs twice is a surprise and must not verify a store missing its fetched page",
     run=run,
     issue=433,
+    fixed=True,
 )
