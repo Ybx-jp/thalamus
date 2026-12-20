@@ -1,15 +1,17 @@
 """A tap line whose `ts` carries no UTC offset must not end `load_events` for every line.
 
-`_parse_line` accepts any string `datetime.fromisoformat` parses, so `2026-12-01T00:00:01`
-becomes a naive datetime beside the hooks' aware `...Z` ones, and `load_events`'s final
-sort raises TypeError comparing them. `tests/test_eval.py` promises malformed lines are
-skipped, not fatal.
+Regression guard for #627. `_parse_line` accepted any string `datetime.fromisoformat`
+parses, so `2026-12-01T00:00:01` became a naive datetime beside the hooks' aware `...Z`
+ones, and `load_events`'s final sort raised TypeError comparing them. `tests/test_eval.py`
+promises malformed lines are skipped, not fatal. `_parse_line` now treats a ts with no
+offset as malformed and skips it; this case passes when the well-formed line still loads.
 
 **Control.** A well-formed tap line in the same file must load as one retrieval event,
 so a reader that loads nothing at all cannot pass this case.
 
-**Shown capable of going red.** Against 31e84d4 the hostile line raises out of
-`load_events`, which is the witness pinned in expectations.json.
+**Shown red.** Against 77cc06c, the fix's parent, the case fails with
+`load_events raised TypeError: can't compare offset-naive and offset-aware datetimes`.
+To repeat it, remove the `ts.tzinfo is None` check in `_parse_line`.
 """
 
 from __future__ import annotations
@@ -70,4 +72,5 @@ CASE = Case(
     summary="a tap line whose ts has no UTC offset must not end load_events",
     run=run,
     issue=627,
+    fixed=True,
 )
