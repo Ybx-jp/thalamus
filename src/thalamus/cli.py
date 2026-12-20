@@ -1104,10 +1104,9 @@ def _cmd_bootstrap(args):
         groups = _claude_bootstrap_groups(args)
     else:
         groups = _session_bootstrap_groups(args, args.harness)
-        if groups is None:
-            return
-        if groups is None:
-            return
+    # Both builders return None when the run only listed what is available.
+    if groups is None:
+        return
 
     graph = connect(args.url) if args.write else None
     all_secrets: dict[str, int] = {}
