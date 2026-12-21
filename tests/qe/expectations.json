@@ -159,6 +159,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "graph-probe-raises-on-unprobeable-url",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "connect('ws://localhost:99999/gremlin') raised OverflowError",
+      "triaged_at_rev": "513c2ad",
+      "note": "Issue #636. writer.probe_socket calls connect_ex outside any handler, so a graph URL with a port above 65535 raises OverflowError (and an unresolvable host socket.gaierror) out of connect() instead of GraphUnavailable. Returning the socket error as a reason makes this entry stale."
     }
   ]
 }

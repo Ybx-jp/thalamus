@@ -107,6 +107,7 @@ CASE_MODULES = (
     "qe.cases.ceremony_index_ordering",
     "qe.cases.ledger_crash_recovery",
     "qe.cases.policy_load_collision",
+    "qe.cases.graph_probe_raises_on_bad_address",
     "qe.cases.worktree_artifact_identity",
     "qe.cases.artifact_projection_foreign_checkout",
     "qe.cases.init_check_pending_collapse",
