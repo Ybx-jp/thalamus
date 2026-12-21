@@ -47,7 +47,11 @@ none
 - 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:70dd601248d3f406a88dda581488cca84134d2c8b2208c29f208dd2106048e83
   note: confine starts the spawn broker after the docker gate; the gate is started the same way and docker_gate.start now forks through the shared fork_server, so the assertion is unaffected
+- 2026-12-20T16:31:02-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: tests/test_confine.py § "TestConfinedCommand" =sha256:939108234468e1038d2488df09b17abba83bf29e7680ae0b951a8bf586b67df6
+  note: the only half did not hold when stated. The Unix-socket refusal confine applied inspected only the native socket call, so a confined command opened a Unix stream socket to the daemon's own socket through io_uring and through the i386 entry, past the gate (GET /_ping answered 200, measured 2026-12-20); test_io_uring_is_refused and test_a_socket_through_the_i386_entry_is_refused fail against that filter. No ground here pinned the refusal, so no drift flagged it.
+- 2026-12-20T16:31:03-08:00 · superseded · grade: measured · author: cl-master
+  evidence: entry: A0356-a-confined-scope-reaches-docker-only-through-its-gate · supersedes
+  note: reinstated with the same Assertion, now grounded on A0355 for the only half, so a change to the refusal reaches this claim; the Scope adds an inherited descriptor to the daemon as unbounded
 
 ## References
-
-- docs/concepts.md · standing · cites-as-live

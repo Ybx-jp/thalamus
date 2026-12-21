@@ -8,7 +8,9 @@ not. The kernel does the refusing, through Landlock, and every process the comma
 starts inherits it — a script the scope wrote, a `cp`, a `git commit`, a tool that
 shells out. A seccomp filter refuses Unix stream sockets, which is how a confined
 command would otherwise reach a process that is not confined (tmux, the Docker
-daemon, an SSH agent, the session bus).
+daemon, an SSH agent, the session bus). It refuses io_uring and every system call
+made through another architecture's entry point too, because each opens a socket
+without the native `socket` call the filter inspects.
 
 A scope granted Docker access reaches the daemon only through `docker_gate.py`,
 which this file starts before confining the command: the containers the manifest
@@ -52,6 +54,10 @@ CWD_FD = 9
 
 _SYS = {"x86_64": (444, 445, 446), "aarch64": (444, 445, 446)}
 _AUDIT_ARCH = {"x86_64": (0xC000003E, 41), "aarch64": (0xC00000B7, 198)}
+#: io_uring_setup through io_uring_register: one number on both architectures.
+_IO_URING = (425, 427)
+#: Set on an x32 call's number, which carries x86_64's audit arch.
+_X32_SYSCALL_BIT = 0x40000000
 
 _FS = {name: 1 << bit for bit, name in enumerate((
     "EXECUTE", "WRITE_FILE", "READ_FILE", "READ_DIR", "REMOVE_DIR", "REMOVE_FILE",
@@ -246,6 +252,13 @@ def apply_landlock(write: list[str] | None, readable: list[str] | None) -> None:
 def refuse_unix_streams() -> None:
     """A seccomp filter: `socket(AF_UNIX, SOCK_STREAM | SOCK_SEQPACKET)` fails EACCES.
 
+    So does every call that would open such a socket without passing through that
+    check: `io_uring_setup`, `io_uring_enter` and `io_uring_register`
+    (`IORING_OP_SOCKET` creates a socket inside the kernel), and any call made through
+    an entry point of another architecture — i386 or arm32 compat, or x32 — whose
+    numbers this filter does not read. A 32-bit binary therefore does not run
+    confined.
+
     Datagram sockets and `socketpair` stay open — logging and in-process plumbing use
     them, and neither reaches a process that could write for the command.
     """
@@ -260,11 +273,16 @@ def refuse_unix_streams() -> None:
     def jump(code: int, k: int, jt: int, jf: int) -> bytes:
         return struct.pack("HBBI", code, jt, jf, k)
 
-    load, jeq, ret, band = 0x20, 0x15, 0x06, 0x54
+    load, jeq, jge, ret, band = 0x20, 0x15, 0x35, 0x06, 0x54
     allow, refuse = 0x7FFF0000, 0x00050000 | 13  # SECCOMP_RET_ERRNO | EACCES
     program = [
-        stmt(load, 4), jump(jeq, audit_arch, 1, 0), stmt(ret, allow),
-        stmt(load, 0), jump(jeq, socket_nr, 1, 0), stmt(ret, allow),
+        stmt(load, 4), jump(jeq, audit_arch, 1, 0), stmt(ret, refuse),
+        stmt(load, 0),
+        jump(jge, _X32_SYSCALL_BIT, 2, 0),
+        jump(jge, _IO_URING[0], 0, 2),
+        jump(jge, _IO_URING[1] + 1, 1, 0),
+        stmt(ret, refuse),
+        jump(jeq, socket_nr, 1, 0), stmt(ret, allow),
         stmt(load, 16), jump(jeq, 1, 1, 0), stmt(ret, allow),  # AF_UNIX
         stmt(load, 24), stmt(band, 0xF),
         jump(jeq, 1, 2, 0), jump(jeq, 5, 1, 0), stmt(ret, allow),  # STREAM, SEQPACKET

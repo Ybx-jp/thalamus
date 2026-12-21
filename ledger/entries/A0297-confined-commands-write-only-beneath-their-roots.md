@@ -60,7 +60,20 @@ none
 - 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/confine.py § "confine" =sha256:70dd601248d3f406a88dda581488cca84134d2c8b2208c29f208dd2106048e83
   note: confine now starts the spawn broker for a scope granted spawn before applying Landlock and the Unix-socket refusal, as it does the docker gate; the confinement, the refusal and the refusal to run unconfined are unchanged, so the assertion is unaffected
+- 2026-12-20T16:24:34-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/confine.py § "refuse_unix_streams" =sha256:161f0bb53793b9cfc1778e43f47524b948b7c334a6ed164ff7fee8de867a10c4
+  artifact: sha256:89d8d985b1a50c31cc4d17fa50fd78311f2b303c24f9f43379ff89383817ac28
+  note: propagated from a moved ground
+
+- 2026-12-20T16:24:34-08:00 · contested · grade: measured · author: propagation
+  evidence: code: tests/test_confine.py § "TestConfinedCommand" =sha256:9ea48fc39003c843cf96328c54dabb8b21f7e8b60001890873fbd912cd27d2be
+  artifact: sha256:939108234468e1038d2488df09b17abba83bf29e7680ae0b951a8bf586b67df6
+  note: propagated from a moved ground
+- 2026-12-20T16:31:00-08:00 · refuted · grade: measured · author: cl-master
+  evidence: code: tests/test_confine.py § "TestConfinedCommand" =sha256:939108234468e1038d2488df09b17abba83bf29e7680ae0b951a8bf586b67df6
+  note: the Assertion did not hold when stated. refuse_unix_streams as pinned here inspected only the native socket call and allowed every call under another audit arch, so a confined command opened a Unix stream socket through io_uring (IORING_OP_SOCKET) and through the i386 entry (int 0x80, socket = 359) and reached the Docker daemon (GET /_ping answered 200, measured 2026-12-20). test_io_uring_is_refused and test_a_socket_through_the_i386_entry_is_refused fail against that filter.
+- 2026-12-20T16:31:01-08:00 · superseded · grade: measured · author: cl-master
+  evidence: entry: A0355-confined-commands-write-only-beneath-their-roots · supersedes
+  note: reinstated on the filter that refuses io_uring, every non-native audit arch and every x32 call number; the tests assert both routes, and the Scope adds inherited Unix socket descriptors and that a 32-bit binary cannot make system calls under it
 
 ## References
-
-- docs/concepts.md · standing · cites-as-live

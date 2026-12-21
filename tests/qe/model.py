@@ -28,9 +28,12 @@ from __future__ import annotations
 
 import shutil
 import socket
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 
 
 class Substrate(str, Enum):
@@ -52,6 +55,13 @@ class Substrate(str, Enum):
     # at all. Without it the launcher refuses to run the command, so a case about what a
     # confined command can do has nothing to measure.
     NEEDS_LANDLOCK = "needs-landlock"
+    # A route to an `AF_UNIX` stream socket other than the `socket` call: io_uring's
+    # `IORING_OP_SOCKET` (Linux 5.19 and later, and not disabled by
+    # `kernel.io_uring_disabled`), and the i386 `int 0x80` entry (x86_64 with IA32
+    # emulation). Probed by opening one that way, unconfined, in a child process — the
+    # i386 entry kills the process that tries it on a kernel without the emulation.
+    NEEDS_IO_URING = "needs-io-uring"
+    NEEDS_I386_ENTRY = "needs-i386-entry"
     # The `qe-browser` extra and a Chromium it can launch. Probed by launching it,
     # because the package and the browser build are installed separately and a
     # Playwright upgrade leaves the package importable and the browser missing.
@@ -221,6 +231,10 @@ def available(substrate: Substrate) -> bool:
         from thalamus.harness.confine import landlock_abi
 
         return landlock_abi() > 0
+    if substrate is Substrate.NEEDS_IO_URING:
+        return _socket_route_opens("io_uring")
+    if substrate is Substrate.NEEDS_I386_ENTRY:
+        return _socket_route_opens("i386")
     if substrate is Substrate.NEEDS_PLAYWRIGHT:
         return _playwright_launches()
     if substrate.value.startswith("console-unbuilt:"):
@@ -230,6 +244,16 @@ def available(substrate: Substrate) -> bool:
 
         return surface_served(substrate.value.split(":", 1)[1])
     return False
+
+
+def _socket_route_opens(route: str) -> bool:
+    script = Path(__file__).resolve().parent / "cases" / "_socket_routes.py"
+    try:
+        proc = subprocess.run([sys.executable, "-I", str(script), "--open", route],
+                              capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return proc.returncode == 0 and f"OPENED {route}" in proc.stdout
 
 
 def _playwright_launches() -> bool:

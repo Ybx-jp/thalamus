@@ -52,6 +52,13 @@ none
 - 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "shell_confinement" =sha256:e54995f3d18958d388bef699118494413cf11e39f21d2f899e8f76506e9ad7b0
   note: shell_confinement returns one more key, spawn; the credentials fields are resolved as before, so the assertion is unaffected
+- 2026-12-20T16:24:34-08:00 · contested · grade: measured · author: propagation
+  evidence: code: tests/test_confine.py § "TestConfinedCommand" =sha256:9ea48fc39003c843cf96328c54dabb8b21f7e8b60001890873fbd912cd27d2be
+  artifact: sha256:939108234468e1038d2488df09b17abba83bf29e7680ae0b951a8bf586b67df6
+  note: propagated from a moved ground
+- 2026-12-20T16:30:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: tests/test_confine.py § "TestConfinedCommand" =sha256:939108234468e1038d2488df09b17abba83bf29e7680ae0b951a8bf586b67df6
+  note: TestConfinedCommand gained the io_uring and i386-entry socket cases; test_credentials_strip_inject_and_hide is unchanged, so the assertion is unaffected
 
 ## References
 

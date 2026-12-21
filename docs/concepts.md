@@ -74,8 +74,8 @@ A manifest can also declare:
   `Bash` and `Monitor` commands rewritten to run under `harness/confine.py`, where the
   kernel (Landlock) refuses a write outside the roots to the command and to every
   process it starts, a script the scope wrote included, and a Unix stream socket — the
-  way into tmux, Docker or an SSH agent — is refused
-  too.<!-- (A0297, cites-as-live) -->
+  way into tmux, Docker or an SSH agent — is refused too, whether the command asks with
+  `socket`, with io_uring or through a 32-bit entry point.<!-- (A0355, cites-as-live) -->
   The rewrite is per call, so a subagent of another scope in the same session runs
   under its own boundary; it rests on Claude Code running the command a PreToolUse
   hook returns.<!-- (A0298, cites-as-live) -->
@@ -97,7 +97,7 @@ A manifest can also declare:
   confinement, and `DOCKER_HOST` points at it. The gate forwards a call only when its
   action is granted and the container it names, resolved by the daemon, matches the
   manifest's patterns; create, run, build, volumes and images are never
-  forwarded.<!-- (A0300, cites-as-live) -->
+  forwarded.<!-- (A0356, cites-as-live) -->
 - **`spawn`** — the scopes a write-confined scope's shell may open a session for with
   `thalamus spawn`. Spawning writes the derived agent files under `~/.claude/agents/`
   and opens a tmux window, and a confined command can do neither, so each confined
