@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import shutil
 import socket
 import subprocess
 import sys
@@ -114,6 +116,54 @@ class TestConfinedCommand:
             out = _run(tmp_path, probe, config)
             assert "connected" not in out.stdout
             assert "PermissionError" in out.stderr
+        finally:
+            server.close()
+
+    def test_io_uring_is_refused(self, tmp_path):
+        """`IORING_OP_SOCKET` opens a socket without the `socket` call the filter
+        inspects, so the ring itself is refused."""
+        probe = ("python3 -c 'import ctypes; libc=ctypes.CDLL(None, use_errno=True); "
+                 "params=ctypes.create_string_buffer(120); "
+                 "fd=libc.syscall(425, 4, params); "
+                 "print(\"ring\" if fd >= 0 else \"errno=%d\" % ctypes.get_errno())'")
+        control = subprocess.run(["bash", "-c", probe], capture_output=True, text=True)
+        if "ring" not in control.stdout:
+            pytest.skip(f"io_uring is unavailable here: {control.stdout.strip()}")
+        out = _run(tmp_path, probe, _config(tmp_path))
+        assert "errno=13" in out.stdout, out.stdout + out.stderr
+
+    @pytest.mark.skipif(platform.machine() != "x86_64" or not shutil.which("cc"),
+                        reason="needs x86_64 and a C compiler")
+    def test_a_socket_through_the_i386_entry_is_refused(self, tmp_path):
+        """`int 0x80` reaches the i386 syscall table, where `socket` has another number."""
+        source = tmp_path / "compat.c"
+        source.write_text(
+            "#include <sys/socket.h>\n#include <sys/un.h>\n#include <string.h>\n"
+            "#include <stdio.h>\n"
+            "int main(int c, char **v) { long fd;\n"
+            "  __asm__ volatile (\"int $0x80\" : \"=a\"(fd)"
+            " : \"a\"(359L), \"b\"(1L), \"c\"(1L), \"d\"(0L) : \"memory\");\n"
+            "  if (fd < 0) { printf(\"errno=%ld\\n\", -fd); return 1; }\n"
+            "  struct sockaddr_un a; memset(&a, 0, sizeof a); a.sun_family = AF_UNIX;\n"
+            "  strncpy(a.sun_path, v[1], sizeof a.sun_path - 1);\n"
+            "  if (connect(fd, (struct sockaddr *)&a, sizeof a) < 0) return 1;\n"
+            "  printf(\"connected\\n\"); return 0; }\n")
+        binary = tmp_path / "compat"
+        built = subprocess.run(["cc", "-o", str(binary), str(source)],
+                               capture_output=True, text=True)
+        if built.returncode:
+            pytest.skip(f"cannot build the probe: {built.stderr}")
+        path = str(tmp_path / "s.sock")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        server.bind(path)
+        server.listen(1)
+        try:
+            control = subprocess.run([str(binary), path], capture_output=True, text=True)
+            if "connected" not in control.stdout:
+                pytest.skip(f"the kernel has no i386 entry: {control.stdout.strip()}")
+            out = _run(tmp_path, f"{binary} {path}", _config(tmp_path))
+            assert "connected" not in out.stdout
+            assert "errno=13" in out.stdout, out.stdout + out.stderr
         finally:
             server.close()
 
