@@ -192,7 +192,7 @@ class LedgerIndex:
     def __init__(self, path: Path | None = None) -> None:
         self.path = path or PINS
         self._offset = 0
-        self._buffer = ""
+        self._buffer = b""
         self._by_pane: dict[str, dict] = {}
         self._rows: list[dict] = []
 
@@ -202,20 +202,22 @@ class LedgerIndex:
         except OSError:
             return
         if size < self._offset:  # truncated or replaced; start over
-            self._offset, self._buffer, self._by_pane, self._rows = 0, "", {}, []
+            self._offset, self._buffer, self._by_pane, self._rows = 0, b"", {}, []
         if size == self._offset:
             return
         try:
-            with self.path.open("r", encoding="utf-8", errors="replace") as fh:
+            with self.path.open("rb") as fh:
                 fh.seek(self._offset)
                 chunk = fh.read()
                 self._offset = fh.tell()
         except OSError:
             return
-        lines = (self._buffer + chunk).split("\n")
+        # Carried as bytes and decoded per complete line: a poll can end inside a
+        # multi-byte character of a row still being appended.
+        lines = (self._buffer + chunk).split(b"\n")
         self._buffer = lines.pop()
-        for line in lines:
-            line = line.strip()
+        for raw in lines:
+            line = raw.decode("utf-8", errors="replace").strip()
             if not line:
                 continue
             try:
