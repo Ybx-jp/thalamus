@@ -1459,6 +1459,10 @@ _CANDIDATE_SOURCES = {
     "codex": _candidates_codex,
 }
 
+# Room for a headless failure whole: both streams at `extraction.STREAM_MAX` each,
+# plus the binary, exit status, model hint and argv around them.
+FAIL_REASON_MAX = 1200
+
 
 def _cmd_extract(args):
     """Stage 2 of the bootstrap: model-extracted Claims and Threads.
@@ -1738,7 +1742,14 @@ def _cmd_extract(args):
                 session = prune_orphan_artifacts(session)
             except Exception as e:
                 failed += 1
-                print(f"  ✗ {name}  extraction failed: {str(e)[:120]}")
+                # One line, because the console reads only the `✗` line; bounded with
+                # the cut named, because a silent cut reads as a complete message. A
+                # fixed 120-character cut spent the whole budget on a headless CLI's
+                # argv and model hint and dropped the reason that followed them.
+                reason = " ".join(str(e).split())
+                if len(reason) > FAIL_REASON_MAX:
+                    reason = reason[:FAIL_REASON_MAX] + " […cut]"
+                print(f"  ✗ {name}  extraction failed: {reason}")
                 continue
 
             issues = check_session(session)
