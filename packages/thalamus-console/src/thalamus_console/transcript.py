@@ -366,7 +366,12 @@ def shorten(summary: str, cwd: str) -> str:
     """
     if not cwd:
         return summary
-    return summary.replace(f"cd {cwd}; ", "").replace(f"{cwd}/", "")
+    # Only where a path starts. After any other character the same text is the inside
+    # of a longer path (`/mnt/backup/repo/a.py`, `"$DEST"/repo/a.py`) or another
+    # machine's (`host:/repo/a.py`), and cutting it there names a different file.
+    return re.sub(
+        rf"""(?<![^\s"'`=(<>,;|&\[{{])(?<![\w}})./]["']){re.escape(cwd)}/""",
+        "", summary.replace(f"cd {cwd}; ", ""))
 
 
 def _cap_result(text: str) -> tuple[str, bool]:

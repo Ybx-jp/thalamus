@@ -392,6 +392,28 @@ def test_shorten_leaves_a_summary_alone_without_a_cwd():
     assert tr.shorten("Bash $ cd /repo; ls", "/repo") == "Bash $ ls"
 
 
+@pytest.mark.parametrize("summary, short", [
+    ("/repo/a.py", "a.py"),
+    ("Bash $ cp /repo/a.py /repo/b.py", "Bash $ cp a.py b.py"),
+    ("Bash $ x --out=/repo/a '/repo/b c' >/repo/log", "Bash $ x --out=a 'b c' >log"),
+    ('Bash $ cat "/repo/a.py"', 'Bash $ cat "a.py"'),
+])
+def test_shorten_drops_the_cwd_where_a_path_starts(summary, short):
+    assert tr.shorten(summary, "/repo") == short
+
+
+@pytest.mark.parametrize("summary", [
+    "Read /mnt/backup/repo/a.py",
+    "Bash $ ls backup/repo/a.py ../repo/a.py ~/repo/a.py",
+    'Bash $ cp a.py "$DEST"/repo/a.py',
+    "Bash $ cp a.py ${DEST}/repo/a.py",
+    "Bash $ scp host:/repo/a.py .",
+    "Read /repo-old/a.py",
+])
+def test_shorten_leaves_a_path_that_only_contains_the_cwd(summary):
+    assert tr.shorten(summary, "/repo") == summary
+
+
 # ---- Questions put to the operator ----
 #
 # `AskUserQuestion` is the one tool call the reader must act on rather than watch.
