@@ -165,6 +165,14 @@ def test_a_url_whose_scope_has_no_manifest_is_refused_not_waved_through(tmp_path
     check_origin("/home/op/papers/reflexion.html", "unmanifested")
 
 
+def test_check_origin_refuses_a_url_when_the_manifest_file_is_empty(tmp_path, monkeypatch):
+    (tmp_path / "experts").mkdir()
+    (tmp_path / "experts" / "broken.yaml").write_text("")
+    monkeypatch.setenv("THALAMUS_CONFIG_DIR", str(tmp_path))
+    with pytest.raises(IngestError, match="no usable manifest"):
+        check_origin("https://arxiv.org/abs/2401.00001", "broken")
+
+
 def _arxiv_batch():
     from thalamus.substrate.schema import Entity, KnowledgeBatch, LiteratureClaim, Source
 

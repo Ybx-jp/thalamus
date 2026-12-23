@@ -96,7 +96,6 @@
       "triaged_at_rev": "b022e67",
       "note": "Issue #448. read_path replaces a tool-result's recorded toolName with its call's name without comparing them, so a WebFetch-framed result under a Read call's id is classed local, dropped from the corpus, and the reading is VERIFIED. A fix that refuses the disagreement goes stale here."
     },
-    {"case": "manifest-unusable-file-raises-named-value-error", "failure_class": "invariant-falsified", "witness_contains": "empty: TypeError; list: TypeError; unparsable: ParserError", "triaged_at_rev": "b1693a7", "note": "Issue #535. load_manifest wraps only pydantic's ValidationError, so an empty manifest file and a YAML list reach ExpertManifest(**data) and raise TypeError, and a parse error escapes as yaml's ParserError; none names the file and none is the ValueError the ingest gate and preflight catch. The pin is the three error types; a fix that refuses a non-mapping document and wraps YAMLError as a path-naming ValueError makes this entry go stale."},
     {
       "case": "extraction-hash-led-value-parses-to-none",
       "failure_class": "doc-code-drift",

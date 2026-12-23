@@ -179,8 +179,13 @@ def read_presets(dimension: Dimension, path: Path) -> dict[str, dict]:
     """The presets file's declarations, validated. A missing file declares none."""
     if not path.is_file():
         return {}
-    raw = yaml.safe_load(path.read_text()) or {}
-    if not isinstance(raw, dict):
+    try:
+        raw = yaml.safe_load(path.read_text()) or {}
+    except (ValueError, yaml.YAMLError) as exc:
+        raise ValueError(f"{path}: {exc}") from exc
+    if not isinstance(raw, dict) or not all(
+        isinstance(sets, dict | None) for sets in raw.values()
+    ):
         raise ValueError(f"{path}: expected a mapping of preset name to settings")
     declared = {str(name): dict(sets or {}) for name, sets in raw.items()}
     dimension.presets(declared)

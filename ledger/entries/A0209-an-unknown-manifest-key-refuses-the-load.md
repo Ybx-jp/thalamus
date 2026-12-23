@@ -129,6 +129,13 @@ none
 - 2026-12-02T12:20:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "ExpertManifest" =sha256:f23a39dc078ffa6a1a7521c065d682726d15b6ea28ff54711ace00e123c4e816
   note: ExpertManifest gained a declared spawn field; an undeclared key still fails the load and an omitted key keeps its default, so the assertion is unaffected
+- 2026-12-22T18:07:37-08:00 · contested · grade: argued · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "load_manifest" =sha256:4085508c61e2be255a086a93f47e86abb7d41d6e731b267c22be25a32709b2f5
+  artifact: sha256:ecdf55bf98244ef2c7a088d34ec23ea928e92ef0722637150a36b7bbd5d27fda
+  note: propagated from a moved ground
+- 2026-12-22T18:07:37-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: src/thalamus/contract/manifest.py § "load_manifest" =sha256:ecdf55bf98244ef2c7a088d34ec23ea928e92ef0722637150a36b7bbd5d27fda
+  note: load_manifest validates the parsed document with model_validate and also re-raises a YAML parse or text-decoding error as a ValueError naming the file; an undeclared key still fails validation and is re-raised with the path, so the assertion is unaffected
 
 ## References
 

@@ -21,7 +21,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 from thalamus.contract.capabilities import (
     BUDGET,
@@ -768,10 +768,11 @@ def load_manifest(scope: str, base: Path | None = None) -> ExpertManifest:
             f"No manifest for scope `{scope}` at {path}. Available: {available}"
         )
     try:
-        manifest = ExpertManifest(**yaml.safe_load(path.read_text()))
-    except ValidationError as exc:
+        # `model_validate`, not `**`: an empty file or a list is then a validation error.
+        manifest = ExpertManifest.model_validate(yaml.safe_load(path.read_text()))
+    except (ValueError, yaml.YAMLError) as exc:
         # Named, because every launch path loads every manifest (`write_all_agents`),
-        # so one scope's misspelled key stops them all and the message has to say where.
+        # so one scope's broken file stops them all and the message has to say where.
         raise ValueError(f"{path}: {exc}") from exc
     if manifest.scope != scope:
         raise ValueError(f"{path} declares scope `{manifest.scope}`, not `{scope}`")
