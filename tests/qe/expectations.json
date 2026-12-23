@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "meeting-answer-to-same-round-request-accepted",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "bob's turn carried []; answers accepted [('bob', 'm1')]",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #642. _Room.requests_readable checks an exchange answer's re against every request in the minutes when the round's answers are processed, so an answer to a request another member made in the same round, which the answerer's turn never carried, is accepted. A fix that limits re to requests the answerer's turn carried changes the witness and this entry goes stale."
     }
   ]
 }
