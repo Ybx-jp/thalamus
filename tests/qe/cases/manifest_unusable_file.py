@@ -1,21 +1,20 @@
 """A manifest file that is empty, not a mapping, or not YAML must refuse the load as a
 `ValueError` naming the file — the error every caller of `load_manifest` catches.
 
-`load_manifest` (`contract/manifest.py`) wraps only pydantic's `ValidationError`, with
-the comment that one scope's bad file stops every launch path "and the message has to
-say where". An empty file reaches `ExpertManifest(**None)` and raises `TypeError`; a
-YAML list does the same; a parse error escapes as yaml's own `ParserError`. None of
-them names the file, and none is the `ValueError` that the ingest allowlist gate and
-preflight's `forbidden_call` catch to report "no usable manifest".
+`load_manifest` (`contract/manifest.py`) runs for every manifest on every launch path, so
+one scope's bad file stops them all and the message has to say where. The `ValueError` is
+what the ingest allowlist gate and preflight's `forbidden_call` catch to report "no usable
+manifest"; any other type escapes both. The case loads an empty file, a YAML list and a
+file that does not parse.
 
 Hermetic: the config root is a temporary directory.
 
 **Control.** A well-formed manifest in the same root loads — otherwise a root the loader
 could not read would raise for the wrong reason.
 
-**Shown capable of going red.** On the commit that ships it all three files raise a
-non-ValueError; checking the parsed document is a mapping and wrapping `YAMLError`
-makes every one a path-naming ValueError and this case pass.
+**Driven red.** Against the shipped defect (`b1693a7`) the case gave `empty: TypeError;
+list: TypeError; unparsable: ParserError`. To repeat it, build the manifest with
+`ExpertManifest(**yaml.safe_load(...))` and catch only pydantic's `ValidationError`.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from pathlib import Path
 
 from ..model import Case, FailureClass, Finding, Substrate, Tier
 
-_SITE = "src/thalamus/contract/manifest.py:771"
+_SITE = "src/thalamus/contract/manifest.py:772"
 _FILES = {"empty": "", "list": "- scope: broken\n", "unparsable": "scope: [\n"}
 
 
@@ -77,4 +76,5 @@ CASE = Case(
     summary="an empty, non-mapping or unparsable manifest refuses the load as a ValueError naming the file",
     run=run,
     issue=535,
+    fixed=True,
 )
