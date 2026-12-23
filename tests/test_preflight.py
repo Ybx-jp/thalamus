@@ -295,6 +295,25 @@ def test_an_attended_session_is_told_once_and_proceeds(tmp_path, config):
 # Session start: the attended operator hears before the first prompt
 
 
+@pytest.mark.parametrize("command", [
+    "$HOME/hooks/ok.sh", "${HOME}/hooks/ok.sh", '"$HOME"/hooks/ok.sh --flag',
+    "$CLAUDE_PROJECT_DIR/hooks/ok.sh", '"${CLAUDE_PROJECT_DIR}/hooks/ok.sh"',
+    "$UNSET$HOME/hooks/ok.sh",
+])
+def test_a_hook_command_is_read_with_its_variables_expanded(tmp_path, command):
+    script = tmp_path / "hooks" / "ok.sh"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+    wired = [preflight.Wired("PreToolUse", "", command, tmp_path / "settings.json")]
+    # CLAUDE_PROJECT_DIR in the environment loses to the project dir passed in.
+    env = {"HOME": str(tmp_path), "CLAUDE_PROJECT_DIR": "/elsewhere"}
+    assert preflight.check_hooks_runnable(wired, env, str(tmp_path)).ok
+    script.unlink()
+    gone = preflight.check_hooks_runnable(wired, env, str(tmp_path))
+    assert not gone.ok and str(script) in gone.detail
+
+
 def test_a_hook_script_wired_on_several_events_is_one_finding(tmp_path):
     gone = str(tmp_path / "gone.sh")
     settings = _settings(tmp_path / ".claude" / "settings.json", _wire(
