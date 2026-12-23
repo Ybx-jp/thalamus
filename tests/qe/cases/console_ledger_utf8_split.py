@@ -1,11 +1,10 @@
-"""The read view's pin-ledger tail mangles a row observed mid-write inside a character.
+"""The read view's pin-ledger tail reads a row intact when a poll ends inside a character.
 
 `LedgerIndex.refresh` carries a partial final line to the next poll so a row the
-SessionStart hook is still appending is parsed only once complete. It reads in text
-mode with `errors="replace"`, though, so a read that ends inside a multi-byte UTF-8
-character (jq writes the row's `cwd` raw) decodes the first half as U+FFFD and the
-next read starts on the second half: the row parses, with its launch directory
-rewritten, and the window keeps that directory until the console restarts.
+SessionStart hook is still appending is parsed only once complete. jq writes the row's
+`cwd` raw, so a poll can end inside a multi-byte UTF-8 character. Decoding each poll's
+chunk on its own turns both halves into U+FFFD: the row still parses, with its launch
+directory rewritten, and the window keeps that directory until the console restarts.
 
 **Control.** The same row split on an ASCII boundary reads back intact, so the probe
 tells the character split from a partial-line carry that never worked.
@@ -70,4 +69,5 @@ CASE = Case(
     summary="a pin-ledger row read across a mid-character split reads back intact",
     run=run,
     issue=537,
+    fixed=True,
 )
