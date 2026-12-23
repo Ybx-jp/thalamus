@@ -69,6 +69,13 @@ none
 - 2026-11-23T20:56:00-08:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/contract/manifest.py § "load_manifest" =sha256:4085508c61e2be255a086a93f47e86abb7d41d6e731b267c22be25a32709b2f5
   note: The function now records the config root on the loaded manifest. The assertion is unaffected.
+- 2026-12-22T18:07:37-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/contract/manifest.py § "load_manifest" =sha256:4085508c61e2be255a086a93f47e86abb7d41d6e731b267c22be25a32709b2f5
+  artifact: sha256:ecdf55bf98244ef2c7a088d34ec23ea928e92ef0722637150a36b7bbd5d27fda
+  note: propagated from a moved ground
+- 2026-12-22T18:07:37-08:00 · corroborated · grade: measured · author: architect
+  evidence: code: src/thalamus/contract/manifest.py § "load_manifest" =sha256:ecdf55bf98244ef2c7a088d34ec23ea928e92ef0722637150a36b7bbd5d27fda
+  note: load_manifest validates the parsed document with model_validate and also re-raises a YAML parse or text-decoding error as a ValueError naming the file; preset resolution and the refusal of an undefined preset are unchanged, so the assertion is unaffected
 
 ## References
 

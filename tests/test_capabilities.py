@@ -5,6 +5,7 @@ Interfaces: thalamus.contract.capabilities, thalamus.contract.manifest, `thalamu
 Infrastructure: tmp_path config roots only
 """
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -97,6 +98,25 @@ def test_a_manifest_key_the_model_does_not_know_refuses_the_load(tmp_path, body)
         load_manifest("s", tmp_path)
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b"", id="empty"),
+        pytest.param(b"- scope: s\n", id="list"),
+        pytest.param(b"just words\n", id="scalar"),
+        pytest.param(b"scope: [\n", id="unparsable"),
+        pytest.param(b"scope: s\nname: S\n1: x\n", id="non-string key"),
+        pytest.param(b"scope: s\nname: \xff\n", id="not utf-8"),
+    ],
+)
+def test_an_unusable_manifest_file_fails_the_load_naming_the_file(tmp_path, content):
+    path = tmp_path / "experts" / "s.yaml"
+    path.parent.mkdir()
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match=re.escape(str(path))):
+        load_manifest("s", tmp_path)
+
+
 def test_the_correctly_spelled_boundary_loads(tmp_path):
     """The control for the refusal above: the same keys spelled right load intact."""
     (tmp_path / "experts").mkdir()
@@ -114,6 +134,14 @@ def test_a_bad_presets_file_fails_every_manifest_that_loads_against_it(tmp_path)
     base = _config(tmp_path, "cheap:\n  effort: extreme\n", None)
 
     with pytest.raises(ValueError, match="expected one of"):
+        load_manifest("s", base)
+
+
+@pytest.mark.parametrize("text", ["cheap: [\n", "- cheap\n", "cheap: 5\n"],
+                         ids=["unparsable", "list", "settings not a mapping"])
+def test_an_unusable_presets_file_fails_the_load_naming_the_file(tmp_path, text):
+    base = _config(tmp_path, text, None)
+    with pytest.raises(ValueError, match=re.escape(str(presets_file(COST, base)))):
         load_manifest("s", base)
 
 
