@@ -5,6 +5,10 @@ Claude Code runs a hook command through the shell, which expands `$HOME`, so
 user it cannot.
 
 Positive control: the same script wired by its absolute path is reported runnable.
+
+**Driven red.** Against the shipped defect (`8364f43`) the case gave `ok=False 1 wired hook
+script(s) cannot run: $HOME/hooks/ok.sh`. To repeat it, make `_executable` replace only
+`CLAUDE_PROJECT_DIR` in the command.
 """
 
 from __future__ import annotations
@@ -53,4 +57,4 @@ CASE = Case(name="preflight-hook-command-expands-home", tier=Tier.FAST,
             substrate=(Substrate.HERMETIC,),
             classes=(FailureClass.INVARIANT_FALSIFIED, FailureClass.COLLAPSED_SENTINEL),
             summary="a hook command spelled with $HOME that runs is reported runnable",
-            run=run, issue=523)
+            run=run, issue=523, fixed=True)

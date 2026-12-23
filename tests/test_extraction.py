@@ -693,6 +693,24 @@ def test_a_failure_carries_both_streams_when_both_spoke(monkeypatch):
     assert "Reading prompt from stdin" in str(got.value)
 
 
+def test_a_failure_states_its_reason_before_the_invocation(monkeypatch):
+    """A reader that cuts the line keeps the reason and loses the argv.
+
+    The console shows 200 characters of the `✗` line; codex's argv and model hint
+    alone run past 130, so with the argv first the row held almost none of the reason.
+    """
+    monkeypatch.setattr(
+        subprocess, "run",
+        _fake_run([], stdout='{"type":"error","message":"model at capacity"}',
+                  returncode=1, stderr=""),
+    )
+    with pytest.raises(extraction.ExtractionError) as got:
+        extraction.run_extraction("p", harness="codex")
+    message = str(got.value)
+    assert message.index("model at capacity") < message.index("exec --json")
+    assert "codex debug models" in message
+
+
 def test_a_failure_names_its_own_truncation(monkeypatch):
     monkeypatch.setattr(
         subprocess, "run",

@@ -297,9 +297,14 @@ def wired_hooks(files: list[Path]) -> list[Wired]:
 
 
 def _executable(command: str, environ: Mapping[str, str], project_dir: str) -> str | None:
-    """The path a hook command runs, when its first word is one; None otherwise."""
-    expanded = (command.replace("${CLAUDE_PROJECT_DIR}", project_dir)
-                .replace("$CLAUDE_PROJECT_DIR", project_dir))
+    """The path a hook command runs, when its first word is one; None otherwise.
+
+    `$NAME` and `${NAME}` take their value from `environ`, and an unset name is empty,
+    as in a shell. `CLAUDE_PROJECT_DIR` is `project_dir` whatever `environ` holds.
+    """
+    values = {**environ, "CLAUDE_PROJECT_DIR": project_dir}
+    expanded = re.sub(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))",
+                      lambda m: values.get(m[1] or m[2], ""), command)
     try:
         words = shlex.split(expanded)
     except ValueError:
