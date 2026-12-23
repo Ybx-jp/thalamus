@@ -138,6 +138,7 @@ CASE_MODULES = (
     "qe.cases.codex_profile_without_registration",
     "qe.cases.codex_profile_bare_toml_keys",
     "qe.cases.session_end_log_per_session",
+    "qe.cases.meeting_id_trailing_newline",
     "qe.cases.graph_guard_script_pairing",
     "qe.cases.project_override_recall_key",
     "qe.cases.preflight_hook",

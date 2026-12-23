@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "meeting-id-trailing-newline-accepted",
+      "failure_class": "doc-code-drift",
+      "witness_contains": "id with a trailing newline kept at 'lab/minutes/review\\n.json'",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #644. check_agenda tests id and room with NAME.match, whose $ also matches before a final newline, so an id or room ending in a newline is held and keep names the minutes file or room directory with it. A fix that matches the whole name refuses both and this entry goes stale."
     }
   ]
 }
