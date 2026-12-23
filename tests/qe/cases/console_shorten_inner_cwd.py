@@ -1,9 +1,9 @@
-"""The read view's call rows cut the working directory out of the middle of a path.
+"""The read view's call rows drop the working directory only where a path starts.
 
-`shorten` exists to drop the working directory from a tool summary, but it replaces
-`<cwd>/` wherever it occurs, so a path that merely contains that text further in
-(`/mnt/backup/repo/a.py` under cwd `/repo`) is spliced into one that does not exist
-(`/mnt/backupa.py`). Call rows and media captions both go through it.
+`shorten` drops the working directory from a tool summary. A path that merely contains
+that text further in (`/mnt/backup/repo/a.py` under cwd `/repo`) must come through
+unchanged; cutting it there names a file that does not exist (`/mnt/backupa.py`). Call
+rows and media captions both go through it.
 
 **Control.** A path under the working directory is still shortened.
 """
@@ -45,4 +45,5 @@ CASE = Case(
     summary="shorten drops only the working directory, never text inside another path",
     run=run,
     issue=539,
+    fixed=True,
 )
