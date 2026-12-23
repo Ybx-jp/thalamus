@@ -132,13 +132,6 @@
       "note": "Issue #521. check_guards probes only guards[0], so a stale role-guard.sh wiring ahead of a working one reports the guard unarmed and stops an autonomous run. Probing every wiring makes this entry stale."
     },
     {
-      "case": "console-ledger-row-split-inside-utf8-character",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "cwd='/home/u/caf\\ufffd\\ufffd'",
-      "triaged_at_rev": "ef28530",
-      "note": "Issue #537. LedgerIndex.refresh reads the pin ledger in text mode with errors=replace, so a read ending inside a multi-byte character replaces both halves and the row's cwd is stored altered. Reading bytes and carrying the byte remainder makes this entry stale."
-    },
-    {
       "case": "artifact-projection-keeps-foreign-checkout-files-out-of-touching-repo",
       "failure_class": "invariant-falsified",
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",

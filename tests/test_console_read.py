@@ -111,6 +111,22 @@ def test_partial_final_line_is_not_parsed_until_complete(tmp_path):
     assert idx.by_pane("%2")["cwd"] == "/repo"
 
 
+def test_a_row_split_inside_a_character_reads_back_intact(tmp_path):
+    """A poll can end between the bytes of one character of a row being appended (#537)."""
+    pins = tmp_path / "pins.jsonl"
+    row = {**ledger_row("s1", pane="%1"), "cwd": "/home/u/café"}
+    raw = (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
+    cut = raw.index("é".encode("utf-8")) + 1
+    pins.write_bytes(raw[:cut])
+    idx = tr.LedgerIndex(pins)
+    idx.refresh()
+    assert idx.by_pane("%1") is None
+    with pins.open("ab") as fh:
+        fh.write(raw[cut:])
+    idx.refresh()
+    assert idx.by_pane("%1")["cwd"] == "/home/u/café"
+
+
 # ---- the legacy fallback ----
 
 def test_legacy_match_resolves_a_unique_launch(tmp_path):
