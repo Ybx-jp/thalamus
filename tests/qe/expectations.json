@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "console-monitor-event-keeps-line-breaks",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "event 'alpha 1\\nbeta 2\\ngamma 3' drawn as one line 'CI log: alpha 1 beta 2 gamma 3'",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #591. voices.notice composes a Monitor event as \"description: event\" and renderNotice sets it as the text of .nt-text, whose white-space collapses the event's newlines. Keeping the breaks there, or drawing the event in an inset under the description, puts each line on its own and makes this entry stale."
     }
   ]
 }
