@@ -87,6 +87,10 @@ case can reach the operator's roster, files or a model. `/api/deploy`, `/api/ser
   the spawn sheet, zero page errors and foreign requests, source strings rendering as
   text, and app pages unable to drive the console from a frame or a top-level tab.
 
+`cases/_page_dom.mjs` runs the console's page scripts in node over a stand-in DOM, for a FAST
+case about what the page does with what the server sent. It has no layout or CSS, so whether
+something can be seen stays with the browser arm.
+
 **Cases written before their surface exists.** The design board (Penpot, *Thalamus console
 — living design space*; `_console_spec.PENPOT_FILE`) specifies surfaces `src/` does not
 serve yet. Their cases are written from the board's own rules, declare a

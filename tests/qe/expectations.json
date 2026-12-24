@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "console-read-view-reaches-earlier-items",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "cold open drew 60 of 150 turns, oldest QE-TURN-091; at the top of the feed the reader reached 60, oldest QE-TURN-091; the page asked for earlier items 0 times",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #590. A cold open serves the newest COLD_OPEN_ITEMS items, and the read view asks for older ones only on a media or background-task jump, so scrolling to its top reaches nothing earlier although the server holds it. The pin is the 60 turns drawn before and after the reader asks, of 150 the server holds. A fix that makes all 150 reachable from the feed, by a larger cold open or by loading earlier items, turns this entry stale; one that reaches only some of them drifts it."
     }
   ]
 }
