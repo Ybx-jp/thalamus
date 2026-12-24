@@ -841,7 +841,7 @@ function renderRead(idx) {
         ? "Nothing written yet — this session hasn't taken its first turn. Send it a message and the transcript starts here."
       : st.reason === "shell"
         ? "This is a shell, not a session: there is no transcript to read. The terminal view beside this one is the whole of what it says."
-      : "Can't tell which session is in this window yet. Sessions started before the console learned to record it resolve on their next restart (INFRA → restart).";
+      : "Can't tell which session is in this window yet. Sessions started before the console learned to record it resolve on their next restart (the session's own row → restart).";
     readShownIdx = null;
     return;
   }
@@ -1389,7 +1389,7 @@ function updateHints() {
   els.hints.hidden = false;
 }
 
-// ---- Infra admin ----
+// ---- Settings ----
 // The gear panel. Restart replaces a window's claude process — MCP servers arm
 // per process, so this is how a server or env change takes effect. Everything the
 // panel does could be typed into the composer by hand; this is the one-tap version.
@@ -3142,6 +3142,7 @@ document.getElementById("admin-btn").addEventListener("click", () => {
   els.admin.hidden = !els.admin.hidden;
   if (!els.admin.hidden) {
     els.spawn.hidden = true;
+    loadNotify();
     loadServices();
     loadLaunchPolicy();
     loadExtractorPolicy();
@@ -3713,7 +3714,7 @@ async function doDeploy() {
 }
 
 /**
- * The INFRA sheet's build panel: the commit, whether or not anything is wrong with it.
+ * The settings sheet's build panel: the commit, whether or not anything is wrong with it.
  *
  * Reads `build` off the `/api/admin` payload the sheet already fetches rather than
  * asking again — the server serves the same object to both surfaces, and a second

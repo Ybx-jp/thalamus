@@ -852,6 +852,33 @@ never cached — a stale pane would be a lie.
 
 ---
 
+### Notifications
+
+The first section of the settings page (⚙) turns notifications on for the device in your
+hand and sends it a test. They arrive with the console closed, and a tap opens the
+console on the page the notification names. The test is the only notification so far.
+
+They are standard Web Push. The console signs and encrypts each message and posts it to
+the browser vendor's push service, which wakes the device. That needs outgoing HTTPS and
+nothing else: no account, and no new way in to the machine. The push service cannot read
+a message, but it does see when one is sent and to which device.
+
+- **The page must be on `https://`** (or `localhost`). Browsers offer no notifications on
+  plain `http://`, and the section says so.
+- **On an iPhone or iPad**, add the console to the Home Screen first and open it from there.
+- **Chrome on Android may show "Possible spam"** in place of a notification. Show it from
+  there, and choose to always trust the site.
+- **A blocked device cannot be asked again by the page.** The section lists the steps to
+  allow notifications in the browser's or the phone's own settings.
+
+Every device you turn on is listed, and can be turned off from any other. One whose push
+service says the subscription is gone is kept as `stopped`, with the date, until you turn
+it on again or remove it.
+
+The signing key and the devices are kept in `~/.thalamus/console/notify/`, readable only
+by you. The key is made on first use. Deleting the directory turns every device off; turn
+each one on again after that.
+
 ### Apps
 
 An app source can serve apps: pages of its own that the console shows without knowing what
@@ -931,7 +958,7 @@ the last row is the session's own MCP server's, by handle:
 
 The console runs under whatever supervises processes on the box — systemd on Linux,
 launchd on macOS — and the admin sheet's Services section drives both: `--service`
-names a systemd `--user` unit or a launchd label, `restart` and **INFRA → Build →
+names a systemd `--user` unit or a launchd label, `restart` and **SETTINGS → Build →
 deploy** work the same on either, and a host with neither reports `no service manager`
 in place of a state rather than hiding the control. A macOS cell also serves the shell
 and passes both asset checks on every pull request and every push to master (`.github/workflows/qe-macos.yml`).
@@ -1041,7 +1068,7 @@ process start, so a merged API change stays invisible until the unit recycles no
 matter how current the tree is. A client built against a server field the running
 process does not return renders as *nothing happened*.
 
-Both moves are one action. **INFRA → Build → deploy** fast-forwards the checkout onto
+Both moves are one action. **SETTINGS → Build → deploy** fast-forwards the checkout onto
 its upstream, syncs the environment, and restarts the unit hosting the console, then
 the page reloads onto what it now serves. By hand it is the same three commands:
 
@@ -1064,7 +1091,7 @@ nothing, so a checkout pulled by hand without a sync is repaired by the next dep
 keeps the dev extras a plain `uv sync` would remove. `uv` is looked up on the unit's
 PATH — one more reason to pin it (below). A sync that fails, or a `uv` that is not on
 PATH, stops the deploy before the restart: the checkout has moved, the unit is left
-running, and the INFRA log carries `uv`'s error. The sync runs only when the console
+running, and the settings log carries `uv`'s error. The sync runs only when the console
 runs out of the checkout's own `.venv`; a console installed anywhere else is not the
 checkout's to rewrite.<!-- (A0238, cites-as-live) -->
 
@@ -1088,7 +1115,7 @@ dismissal would silence the bar permanently at the moment it starts being right.
 key folds in the behind-count and the process flag, which is what makes the next merge
 raise it again. It is per-device, in `localStorage`.
 
-The INFRA sheet states the commit whether or not anything is wrong with it, alongside
+The settings sheet states the commit whether or not anything is wrong with it, alongside
 how long the process has been up and when the remote was last heard from — a panel
 that appeared only when something was wrong would make "nothing to report" and "never
 looked" the same picture. It reads the build off the `/api/admin` payload it already

@@ -328,7 +328,7 @@ def test_self_unit_under_launchd_never_reads_the_cgroup(tmp_path: Path,
 
 
 def test_the_bar_and_the_sheet_read_the_same_build(checkout: Path):
-    """The staleness bar polls `/api/build` and the INFRA sheet reads `/api/admin`.
+    """The staleness bar polls `/api/build` and the settings sheet reads `/api/admin`.
     One source behind both, so they cannot disagree about whether the surface the
     operator is looking at is current."""
     from test_console import _serving

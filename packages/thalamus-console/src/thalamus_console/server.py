@@ -24,6 +24,7 @@ the scope list, spawn, roster sync — is the one part that needs the rest of th
 package, so those imports are deferred to the call that uses them. Run this
 module with a bare `python3` and you get the tmux bridge and the whole client;
 the expert controls report themselves unavailable instead of failing to import.
+Notifications (`notify.py`) are deferred the same way: they need `cryptography`.
 """
 
 from __future__ import annotations
@@ -860,6 +861,7 @@ STATIC = {
     "/sheet.js": ("sheet.js", "application/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
+    "/notify.js": ("notify.js", "application/javascript; charset=utf-8"),
     "/work.js": ("work.js", "application/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/sw.js": ("sw.js", "application/javascript; charset=utf-8"),
@@ -960,6 +962,10 @@ class Config:
     # default — means no apps; nothing is invented.
     app_source: str = ""
     app_source_token_file: Path | None = None
+    # Where the notification key and the subscribed devices are kept (`notify.py`).
+    # None — the default — means this console sends none and its page says so. Opt-in
+    # for the reason `favorites_store` is.
+    notify_dir: Path | None = None
 
     def __post_init__(self) -> None:
         pin, windows = pin_module(), windows_module()
@@ -983,6 +989,8 @@ class Config:
             self.frames_file = Path(self.frames_file).expanduser()
         if self.app_source_token_file:
             self.app_source_token_file = Path(self.app_source_token_file).expanduser()
+        if self.notify_dir:
+            self.notify_dir = Path(self.notify_dir).expanduser()
 
 
 # ---- Frame themes ----
@@ -3393,6 +3401,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/cursor-sweep":
             from thalamus_console import sweep
             return self._send(200, sweep.status())
+        if path == "/api/notify":
+            from thalamus_console import notify
+            return self._send(200, notify.view(self.cfg.notify_dir))
         if path == "/api/spawn-options":
             rooms = rooms_module()
             dirs, _ = spawn_dirs(self.cfg)
@@ -3678,6 +3689,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(code, {"error": str(exc)})
             return self._send(200, {"ok": True, "change": row,
                                     "harnesses": launch_policy_view()})
+
+        if path in ("/api/notify/on", "/api/notify/off", "/api/notify/test"):
+            from thalamus_console import notify
+            where = self.cfg.notify_dir
+            why = notify.unavailable(where)
+            if why or not where:
+                return self._send(503, {"error": why})
+            try:
+                if path == "/api/notify/on":
+                    notify.turn_on(where, data.get("subscription"), data.get("name"),
+                                   data.get("replaces"))
+                elif path == "/api/notify/off":
+                    notify.turn_off(where, data.get("id"))
+                else:
+                    notify.send_test(where, data.get("id"))
+            except notify.Refused as exc:
+                # Written for the page, which shows it as it stands. The view rides
+                # along because a refused test may have found the device stopped.
+                return self._send(409, {"error": str(exc), **notify.view(where)})
+            return self._send(200, {"ok": True, **notify.view(where)})
 
         if path == "/api/extractor-policy":
             module = extractor_policy_module()

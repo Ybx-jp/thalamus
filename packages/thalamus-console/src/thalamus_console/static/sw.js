@@ -10,7 +10,7 @@
 // removed files from the cache.
 const VERSION = "console-v4";
 const SHELL = [
-  "./", "index.html", "markdown.js", "sheet.js", "app.js", "media.js", "work.js", "style.css",
+  "./", "index.html", "markdown.js", "sheet.js", "app.js", "media.js", "work.js", "notify.js", "style.css",
   "manifest.webmanifest", "bud-192.png", "bud-512.png", "bud-maskable-512.png",
   "apple-touch-icon-180.png", "favicon.svg", "favicon-32.png", "favicon-16.png",
   // The app host's shell. Listed so a phone that cannot reach the box shows its shell and
@@ -54,4 +54,45 @@ self.addEventListener("fetch", (e) => {
       caches.match(e.request).then((hit) => hit || caches.match("./"))
     )
   );
+});
+
+// ---- Notifications ----
+// A push is one JSON message from the console (`notify.py`): title, body, tag, and `url`,
+// the console page a tap opens. Every push must show something: a browser that sees a
+// silent one shows its own notice, or takes the permission away.
+self.addEventListener("push", (e) => {
+  let m = {};
+  try { m = (e.data && e.data.json()) || {}; } catch (_) { /* shown below, without words of its own */ }
+  e.waitUntil(self.registration.showNotification(m.title || "Console", {
+    body: m.body || "", tag: m.tag || "", icon: "bud-192.png", data: { url: m.url || "./" },
+  }));
+});
+
+// Where a tap goes: a page under this console, whatever the message named.
+function tapTarget(url, scope) {
+  try {
+    const to = new URL(url, scope);
+    if (to.href.startsWith(scope)) return to.href;
+  } catch (_) { /* not an address */ }
+  return scope;
+}
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const to = tapTarget((e.notification.data || {}).url || "./", self.registration.scope);
+  e.waitUntil((async () => {
+    // A window already on that page is brought forward and moved, which for a change of
+    // hash alone reloads nothing, so a message half typed there survives.
+    const page = (u) => { const at = new URL(u); return at.origin + at.pathname; };
+    const open = await self.clients.matchAll({ type: "window" });
+    const here = open.find((c) => page(c.url) === page(to));
+    if (here) {
+      try {
+        await here.focus();
+        if (here.url !== to) await here.navigate(to);
+        return;
+      } catch (_) { /* a window that cannot be moved: open another */ }
+    }
+    await self.clients.openWindow(to);
+  })());
 });
