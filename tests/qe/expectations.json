@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "console-cache-clock-shown-while-background-work-runs",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "agent out (status busy): no clock in roster, read view; shell out (status shell): no clock in roster, read view; monitor out (status shell): no clock in roster, read view",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #592. _cache_shown draws the clock only for a blocked session or one whose activity is set and not busy. With only a background shell or monitor out Claude Code reports the status `shell`, which attach_blocked drops to no activity; with a background agent out it stays `busy` past the turn's end. The controls (idle shows the clock, a running turn with the agent already out shows none) are asserted in the case. A fix covering only one of the two statuses changes the witness and shows as drift; one covering both makes this entry stale."
     }
   ]
 }

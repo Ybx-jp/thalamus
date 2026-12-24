@@ -99,6 +99,7 @@ CASE_MODULES = (
     "qe.cases.console_feed_odd_record_loses_tail",
     "qe.cases.console_send_bool_index",
     "qe.cases.console_close_reads_pane_death",
+    "qe.cases.console_cache_clock_background",
     "qe.cases.console_send_text_is_data_not_argv",
     "qe.cases.console_distill_seed_clock_skew",
     "qe.cases.console_post_survives_malformed_body",
