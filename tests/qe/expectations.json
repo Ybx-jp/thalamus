@@ -137,6 +137,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "console-send-enter-read-with-text-is-submitted",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "200 characters without a path: reply 200 {\"ok\": true}, text left in the input box",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #589. /api/send types the text and sends Enter with nothing between them for a Claude Code window, so a session that reads both at once takes a text of 63 characters or more as a paste and the Enter as a newline in it. The pane is a stand-in that applies that rule, measured on Claude Code 2.1.358. A settle before the Enter, or a check that the box emptied with one more Enter, submits the text and this entry goes stale."
     }
   ]
 }
