@@ -491,8 +491,9 @@ ul.rd-list { list-style-type: "- "; }
   min-height: 24px;
 }
 .rd-more[hidden] { display: none; }
-/* A background task's notice: one line, no box. The status word sits in a 66 px
-   column and the description wraps under itself beside it, a gap after the column.
+/* A background task's notice: no box of its own; a monitor's event is in an inset
+   under it (`.rd-paste`). The status word sits in a 66 px column and the description
+   wraps under itself beside it, a gap after the column.
    The longest word, `compacted`, all but fills the column, so the gap is its own and
    not left to the column's spare width. A word wider than the column widens it rather
    than running into the description. `.nt-facts` lines up with the description. */
