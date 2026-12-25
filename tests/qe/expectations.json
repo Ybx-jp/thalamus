@@ -144,6 +144,13 @@
       "witness_contains": "pane %11  updatedAt unmoved (queued)' (updated_delta 0 and 0); an idle target that never advanced is reported as queued",
       "triaged_at_rev": "726098f",
       "note": "Issue #315, the confirmation half. dispatch() re-reads the target's descriptor once, straight after the send, so an updatedAt advance landing 0.5s later is recorded as 0 and printed as queued, the same line an idle target that never moved gets. The control, an advance made before the send returns, is seen. A fix that waits for the advance and stops printing queued for an idle target that never moved makes this entry stale; one that does only half of that changes the witness and drifts. The issue's other half, an Enter that did not submit, is not reproduced here."
+    },
+    {
+      "case": "console-send-failure-is-silent",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "failed sends identical to a 200: terminal view, text / HTTP 500; terminal view, text / no answer; read view, attachment only / HTTP 500; read view, attachment only / no answer",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #237. sendMessage hands every send except a read-view text send to post(), which discards a request error and never reads the response status, and empties the composer either way. The pin is the four failed sends that leave the page as a delivered one does. A repair that reports the failure or keeps the text on all four makes this entry stale; one that covers only some of them drifts."
     }
   ]
 }
