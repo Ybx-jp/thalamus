@@ -47,6 +47,13 @@ The reference names pasting into the CLI and providing a path as ways to add an 
 - 2026-12-02T22:40:00-08:00 · corroborated · grade: argued · author: architect
   evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "_attach" =sha256:3078515b29a9e5cb3f2ea139875a882f8c7a593d97acf2eb47955161df98b21e
   note: the paste buffer is now named per paste (uuid) rather than per process, so concurrent sends cannot share it (#481); a picture's path still goes in by bracketed paste, every other path is still typed with a trailing space, and the pause before Enter is unchanged — the assertion is unaffected
+- 2026-12-25T13:12:30-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "_attach" =sha256:3078515b29a9e5cb3f2ea139875a882f8c7a593d97acf2eb47955161df98b21e
+  artifact: sha256:d3679ad217de9e92336aa4954beee4adf5ad35ef8f939b0acdb18b4f6899f446
+  note: propagated from a moved ground
+- 2026-12-25T13:12:51-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "_attach" =sha256:d3679ad217de9e92336aa4954beee4adf5ad35ef8f939b0acdb18b4f6899f446
+  note: only the comment on the typed path's trailing space changed; a picture's path is still pasted and every other path still typed, so the assertion is unaffected. The warrant's sentence that path completion takes the Enter did not hold when re-measured on 2.1.332 and 2.1.358 (#453), which found no completion menu for an absolute path; the read timing in A0363 is consistent with those failures and is not proven to be their cause
 
 ## References
 
