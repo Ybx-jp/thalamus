@@ -139,13 +139,6 @@
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
     },
     {
-      "case": "dispatch-confirmation-misses-late-advance",
-      "failure_class": "collapsed-sentinel",
-      "witness_contains": "pane %11  updatedAt unmoved (queued)' (updated_delta 0 and 0); an idle target that never advanced is reported as queued",
-      "triaged_at_rev": "726098f",
-      "note": "Issue #315, the confirmation half. dispatch() re-reads the target's descriptor once, straight after the send, so an updatedAt advance landing 0.5s later is recorded as 0 and printed as queued, the same line an idle target that never moved gets. The control, an advance made before the send returns, is seen. A fix that waits for the advance and stops printing queued for an idle target that never moved makes this entry stale; one that does only half of that changes the witness and drifts. The issue's other half, an Enter that did not submit, is not reproduced here."
-    },
-    {
       "case": "console-send-failure-is-silent",
       "failure_class": "unenforced-signal",
       "witness_contains": "failed sends identical to a 200: terminal view, text / HTTP 500; terminal view, text / no answer; read view, attachment only / HTTP 500; read view, attachment only / no answer",
