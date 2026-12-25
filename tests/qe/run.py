@@ -95,6 +95,7 @@ CASE_MODULES = (
     "qe.cases.extraction_empty_answer",
     "qe.cases.digest_phantom_elision",
     "qe.cases.console_ledger_utf8_split",
+    "qe.cases.console_read_earlier_items",
     "qe.cases.console_shorten_inner_cwd",
     "qe.cases.console_feed_odd_record_loses_tail",
     "qe.cases.console_monitor_event_line_breaks",
