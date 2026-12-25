@@ -1105,8 +1105,8 @@ CLOSING_LOCK = threading.Lock()
 
 # Codex batches rapidly inserted characters before committing them to its composer.
 # Enter in the same instant can finish that batch instead of submitting it, leaving
-# the operator to press Enter a second time. This is deliberately harness-specific:
-# other panes have no such settle boundary and should stay immediate.
+# the operator to press Enter a second time. Claude Code's boundary is longer
+# (`CLAUDE_COMPOSER_SETTLE_S`); a shell or a Cursor pane is typed into with no pause.
 CODEX_COMPOSER_SETTLE_S = 0.08
 
 
@@ -1149,11 +1149,9 @@ def _attach(target: str, files: list[Path], text: str, claude: bool) -> None:
             tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
             pasted = True
         else:
-            # The trailing space closes Claude Code's path completion. A prompt that
-            # ends in a typed path has the completion menu open, and the Enter that
-            # follows accepts a completion instead of submitting (measured 2026-11-29 on
-            # 2.1.332: a typed PDF path then Enter sat unsent; the same with a space
-            # after the path submitted).
+            # The trailing space keeps the path apart from whatever is typed after an
+            # attachment staged without a submit. It is not what makes the Enter
+            # submit: `submit_prompt` is.
             tmux("send-keys", "-t", target, *literal_text_args(sep + str(path) + " "))
     if pasted:
         time.sleep(PASTE_SETTLE_S)
@@ -1555,6 +1553,85 @@ def _settled(read, done):
         time.sleep(0.05)
         value = read()
     return value
+
+
+# How long a Claude Code pane gets to read the typed text before the Enter is sent.
+# Measured on 2.1.358, 2026-12-24, with the process stopped 0.15 s at a time: 0.08 s left
+# 4 of 8 sends unsubmitted, 0.3 s none.
+CLAUDE_COMPOSER_SETTLE_S = 0.3
+# How much of the end of a sent text is looked for in the input, whitespace aside. A tall
+# input shows only its last rows, so the whole text cannot be required.
+SENT_TAIL = 40
+_RULE = "\u2500" * 3
+# What the input draws for a long paste or an attached picture, whitespace removed.
+_PLACEHOLDER = re.compile(r"\[(?:Pastedtext|Image)#\d+[^\]]*\]$")
+
+
+def input_box(screen: str) -> str | None:
+    """What a Claude Code pane's input holds, whitespace removed, or None when no input is
+    drawn. An empty input, or one showing only a dim suggestion, holds "".
+
+    Stricter than `prompt_input`, because `submit_prompt` presses Enter on the answer.
+    The last `\u276f` on a screen can be the highlighted option of a permission prompt or
+    the transcript's copy of a message just sent. The input alone has a `\u2500` rule on
+    the row above its text and another on the row below; its first row starts with the
+    glyph (`!` in shell mode), or the rule above says `\u2191 N more` when the input is too
+    tall to show its start. `screen` is a capture taken with `-e`.
+    """
+    lines = screen.split("\n")
+    drawn = [_dim_runs(line)[0] for line in lines]
+    rules = [i for i, text in enumerate(drawn) if text.startswith(_RULE)]
+    if len(rules) < 2:
+        return None
+    top, bottom = rules[-2:]
+    held = lines[top + 1:bottom]
+    if not held:
+        return None
+    if drawn[top + 1].startswith(PROMPT_GLYPH):
+        # The glyph is not dim, so it goes before asking whether the text is.
+        held[0] = held[0].partition(PROMPT_GLYPH)[2]
+    elif not drawn[top + 1].startswith("!") and "\u2191" not in drawn[top]:
+        return None
+    rows = [_dim_runs(row) for row in held]
+    if all(dim for _, dim in rows):
+        return ""
+    return "".join("".join(text for text, _ in rows).split())
+
+
+def submit_prompt(cfg: Config, idx: int, target: str, typed: str) -> bool:
+    """Press Enter on text just typed into a Claude Code pane, and say whether the text
+    left the input.
+
+    Claude Code takes a long enough read as a paste, and an Enter inside a paste is a
+    newline: when the typed text and the Enter arrive in one read, the message stays in
+    the input unsubmitted (A0363, cites-as-live). So the Enter waits
+    `CLAUDE_COMPOSER_SETTLE_S`, and the input is then read back. A second Enter is sent
+    only while the input still holds the end of `typed`, or the placeholder Claude Code
+    draws for a long paste or a picture. A pane showing no input (a permission prompt, a
+    picker) gets the one Enter and no more, because there a second would answer whatever
+    came next (A0362, cites-as-live).
+    """
+    tail = "".join(typeable(typed).split())[-SENT_TAIL:]
+
+    def read() -> str | None:
+        return input_box(capture_styled(cfg, idx))
+
+    def holds(box: str | None) -> bool:
+        return bool(box and tail and (box.endswith(tail) or _PLACEHOLDER.search(box)))
+
+    time.sleep(CLAUDE_COMPOSER_SETTLE_S)
+    before = read()
+    tmux("send-keys", "-t", target, "Enter")
+    if before is None:
+        return True
+    # An input that has not drawn the text yet belongs to a pane slower than the settle,
+    # which is the one that keeps the message: an empty input there is not an answer.
+    if not holds(before) and not holds(_settled(read, holds)):
+        return True
+    if not holds(_settled(read, lambda box: not holds(box))):
+        return True
+    tmux("send-keys", "-t", target, "Enter")
+    return not holds(_settled(read, lambda box: not holds(box)))
 
 
 def screen_rev(text: str) -> str:
@@ -3775,9 +3852,20 @@ class Handler(BaseHTTPRequestHandler):
                 _attach(target, files, text, claude=bool(win) and win.get("harness",
                                                                        "claude") == "claude")
             if data.get("submit", True):
-                if text and win and win.get("harness") == "codex":
-                    time.sleep(CODEX_COMPOSER_SETTLE_S)
-                tmux("send-keys", "-t", target, "Enter")
+                harness = (win.get("harness") or "claude") if win else ""
+                if win and harness == "claude" and not win.get("shell") and (text or files):
+                    # `_attach` types after the text, so the last file ends the input.
+                    typed = str(files[-1]) if files else text
+                    if not submit_prompt(self.cfg, idx, target, typed):
+                        # `kept`: the text is still in the session's input, so a client
+                        # that put it back in its composer would have it twice.
+                        return self._send(409, {
+                            "error": "not submitted: the message is still in the "
+                                     "session's input", "kept": True})
+                else:
+                    if text and harness == "codex":
+                        time.sleep(CODEX_COMPOSER_SETTLE_S)
+                    tmux("send-keys", "-t", target, "Enter")
             return self._send(200, {"ok": True, **({"dropped_controls": dropped}
                                                    if dropped else {})})
 
