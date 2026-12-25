@@ -513,8 +513,24 @@ function heldBody(row, body, rows, lines, shut, opened) {
   return more;
 }
 
-// A background task's notice: one line, the status word in its column, the task's own
-// description beside it. A tap opens the facts the description leaves out.
+// A notice's long text in the paste's inset, held to four lines. `key` names it on the
+// button and keeps its open state on the notice's row, so a re-render keeps it.
+function noticeInset(el, key, body, lines) {
+  const box = el$("div", "rd-paste");
+  const holder = el$("div");
+  holder.dataset.open = el.dataset[key + "Open"] || "";
+  // One long line can wrap past the four, and has no count worth giving.
+  const all = lines > 1 ? `show all ${lines} lines` : "show all";
+  const btn = heldBody(holder, body, 4, lines, `${key} · ${all}`, `${key} · show less`);
+  btn.addEventListener("click", () => { el.dataset[key + "Open"] = holder.dataset.open; });
+  box.append(body, btn);
+  return box;
+}
+
+// A background task's notice: the status word in its column, the task's own
+// description beside it. A tap opens the facts the description leaves out. A monitor's
+// event is under them in an inset, as raw text with its own line breaks, and needs no
+// tap to be seen: it is what the monitor had to say, not a detail of it (#591).
 function renderNotice(el, it) {
   el.textContent = "";
   const head = el$("button", "nt-head");
@@ -538,23 +554,19 @@ function renderNotice(el, it) {
   const more = el$("div", "nt-more");
   more.hidden = facts.hidden;
   if (it.summary) {
-    const box = el$("div", "rd-paste");
     const body = el$("div", "rd-paste-body rd-md");
     body.innerHTML = renderMarkdown(it.summary);
-    const holder = el$("div");
-    holder.dataset.open = el.dataset.summaryOpen || "";
-    const lines = it.summary_lines || 1;
-    const btn = heldBody(holder, body, 4, lines, `summary · show all ${lines} lines`,
-                         "summary · show less");
-    btn.addEventListener("click", () => { el.dataset.summaryOpen = holder.dataset.open; });
-    box.append(body, btn);
-    more.appendChild(box);
+    more.appendChild(noticeInset(el, "summary", body, it.summary_lines || 1));
   }
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "1" ? "" : "1";
     facts.hidden = more.hidden = el.dataset.open !== "1";
   });
   el.append(head, facts, more);
+  if (it.event) {
+    el.appendChild(noticeInset(el, "event", el$("div", "rd-paste-body", it.event),
+                               it.event_lines || 1));
+  }
 }
 
 // A call auto mode refused, or gave no verdict on (designer, frames 14, 14b). The

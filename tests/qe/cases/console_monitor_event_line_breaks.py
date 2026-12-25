@@ -1,21 +1,25 @@
 """The read view must draw each line of a Monitor event on a line of its own.
 
 A Monitor event arrives as a `<task-notification>` whose `<event>` may run to several
-lines (a log excerpt, a table, a list of matches). `voices.notice` composes it into the
-notice's text and `renderNotice` in `static/app.js` draws it. When the element holding it
-has a `white-space` that collapses newlines, the lines run together into one paragraph.
+lines (a log excerpt, a table, a list of matches). `voices.notice` returns it apart from
+the description and `renderNotice` in `static/app.js` draws it in an inset under it. When
+the element holding it has a `white-space` that collapses newlines, the lines run together
+into one paragraph.
 
 The case takes the whole path without a browser: a transcript record through
 `transcript.Feed`, the item through the shipped scripts under node on a small DOM, and
 the resulting tree through the `white-space` and `display` the shipped `style.css` gives
 each element. It asserts only the outcome, that every event line is drawn and no drawn
-line holds two of them. Keeping the breaks where the text is drawn now, or drawing the
-event in an inset under the description, both satisfy it. It does not judge whether the
-event is folded or shown, nor the look of either.
+line holds two of them. It does not judge whether the event is folded or shown, nor the
+look of either.
 
 **Controls.** The same lines pasted into the operator's own prompt take the same path
 and are drawn on three lines, so the path can show kept breaks. The same lines in a plain
 `<div>` measure as one line, so the measure can show lost ones.
+
+**Shown capable of going red.** Put a copy of `packages/thalamus-console/src` from
+`11a90c06~1`, the tree before the fix for #591, first on `PYTHONPATH`. The case fails with
+`event 'alpha 1\\nbeta 2\\ngamma 3' drawn as one line 'CI log: alpha 1 beta 2 gamma 3'`.
 
 **What the measure leaves out.** Rules inside at-rules, and selectors using anything but
 tags, ids, classes, attributes, `:not()` and the descendant and child combinators.
@@ -397,4 +401,5 @@ CASE = Case(
     summary="each line of a Monitor event is drawn on its own line in the read view",
     run=run,
     issue=591,
+    fixed=True,
 )

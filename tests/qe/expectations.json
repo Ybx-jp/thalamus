@@ -160,13 +160,6 @@
       "note": "Issue #593. sendEchoed pushes a second echo for a retry and settleEchoes keeps every echo with failed set, so the refused copy stays marked not sent after the retry's turn arrives. The pin is the one failed echo left. A fix that drops it, at the retry or at the matching turn, leaves none and this entry goes stale."
     },
     {
-      "case": "console-monitor-event-keeps-line-breaks",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "event 'alpha 1\\nbeta 2\\ngamma 3' drawn as one line 'CI log: alpha 1 beta 2 gamma 3'",
-      "triaged_at_rev": "726098f",
-      "note": "Issue #591. voices.notice composes a Monitor event as \"description: event\" and renderNotice sets it as the text of .nt-text, whose white-space collapses the event's newlines. Keeping the breaks there, or drawing the event in an inset under the description, puts each line on its own and makes this entry stale."
-    },
-    {
       "case": "console-read-view-reaches-earlier-items",
       "failure_class": "invariant-falsified",
       "witness_contains": "cold open drew 60 of 150 turns, oldest QE-TURN-091; at the top of the feed the reader reached 60, oldest QE-TURN-091; the page asked for earlier items 0 times",

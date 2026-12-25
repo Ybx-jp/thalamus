@@ -331,10 +331,11 @@ something the operator wrote.
 text as a user turn, and each is drawn as what it is, where it lands, with no tag, id
 or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
 
-- A background command's or a monitor's notice is one line: a status word (`finished`,
-  `failed`, `stopped`, or `event` for a monitor), then the task's own description, with
+- A background command's or a monitor's notice is a status word (`finished`, `failed`,
+  `stopped`, or `event` for a monitor), then the task's own description, with
   `— exit N` when the exit code is not 0. Tap it for the exit code, output file and
-  task id.
+  task id. A monitor's event is drawn under its description in an inset, with its own
+  line breaks, held to four lines with `event · show all N lines`.<!-- (A0361, cites-as-live) -->
 - A subagent's report is a card headed `report` and the Agent call's description,
   held to five lines with `show all · N lines`, and `ran 2m 28s` from the agent's own
   notice, which folds into the card and is never drawn alone.
