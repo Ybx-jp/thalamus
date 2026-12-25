@@ -78,6 +78,11 @@ const st3 = { echoes: [{ text: "x", at: now - 30, failed: false },
 settleEchoes(st3, []);
 check("an unmatched echo goes after its time; a failed one stays; a fresh one waits",
   st3.echoes.map((e) => e.text).join() === "y,z");
+const st5 = { echoes: [{ text: "left there", at: now - 30, failed: true, kept: true }], queued: [] };
+settleEchoes(st5, []);
+check("one left in the session's input stays past its time", st5.echoes.length === 1);
+settleEchoes(st5, ["left there"]);
+check("and goes once the transcript has it", st5.echoes.length === 0);
 const st4 = { echoes: [{ text: "same", at: now, failed: false },
                        { text: "same", at: now, failed: false }], queued: [] };
 settleEchoes(st4, ["same"]);

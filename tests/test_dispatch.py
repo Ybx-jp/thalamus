@@ -10,6 +10,8 @@ silence uninterpretable, or letting an operator broadcast count as collaboration
 """
 
 import json
+import threading
+import time
 
 import pytest
 
@@ -55,6 +57,9 @@ def room(tmp_path, monkeypatch):
     return {
         "config_dir": config, "pins_file": pins, "guards_dir": guards,
         "panes": {"%11", "%12"},
+        # These fixtures are not sessions and never answer a send, so only the tests
+        # about confirmation wait for one.
+        "confirm_wait": 0,
     }
 
 
@@ -159,6 +164,106 @@ def test_no_submit_types_without_the_enter(room):
         "alpha", "draft", sender="main", submit=False, sender_fn=_sends(sent), **room
     )
     assert all(submit is False for _pane, _text, submit in sent)
+
+
+# --- What confirms a delivery ---------------------------------------------------------
+
+
+def _transcript(room, session_id, *records):
+    """Append records to a member's transcript, as Claude Code files it."""
+    path = room["config_dir"] / "projects" / "-home-op-code" / f"{session_id}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as handle:
+        for record in records:
+            handle.write(json.dumps(record) + "\n")
+
+
+def _user(text):
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+def _enqueue(text):
+    return {"type": "queue-operation", "operation": "enqueue", "content": text}
+
+
+def _dispatch_one(room, scope, effect=None, text="ping", **kwargs):
+    """Dispatch to one member, `effect` standing in for what its session does."""
+    def send(pane, sent, submit):
+        if effect:
+            effect()
+        return ""
+
+    result = dispatch.dispatch("alpha", text, sender="main", scopes=[scope],
+                               sender_fn=send, **{**room, **kwargs})
+    rows = [json.loads(line) for path in room["guards_dir"].glob("*.jsonl")
+            for line in path.read_text().splitlines()]
+    assert rows[-1]["confirmation"] == result.deliveries[0].confirmation
+    return result
+
+
+def test_the_transcript_confirms_a_message_that_lands_late(room):
+    """The wait ends on the record, long before its bound, and the text is matched
+    with its line breaks folded."""
+    text = "first line\nsecond line"
+    timer = threading.Timer(0.3, _transcript, (room, "sid-qe", _user(text)))
+    started = time.monotonic()
+    result = _dispatch_one(room, "qe", timer.start, text=text, confirm_wait=20)
+    timer.join()
+    assert result.deliveries[0].confirmation == dispatch.CONFIRMED_TRANSCRIPT
+    assert result.unconfirmed == ()
+    assert time.monotonic() - started < 10
+
+
+def test_a_busy_target_is_confirmed_by_its_queue_record_with_the_descriptor_frozen(room):
+    result = _dispatch_one(room, "architect",
+                           lambda: _transcript(room, "sid-arch", _enqueue("ping")))
+    assert result.deliveries[0].updated_delta == 0
+    assert result.deliveries[0].confirmation == dispatch.CONFIRMED_TRANSCRIPT
+
+
+@pytest.mark.parametrize("scope, verdict", [
+    ("qe", dispatch.UNCONFIRMED), ("architect", dispatch.STALE_BUSY),
+])
+def test_a_target_that_shows_nothing_is_never_called_queued(room, scope, verdict):
+    result = _dispatch_one(room, scope)
+    assert result.deliveries[0].confirmation == verdict
+    assert result.performed == 1
+    assert result.unconfirmed == (f"alpha-{scope}",)
+    assert verdict in result.note()
+    assert "queued" not in result.note()
+
+
+@pytest.mark.parametrize("scope, session_id, pid, status, verdict", [
+    ("qe", "sid-qe", 101, "busy", dispatch.CONFIRMED_DESCRIPTOR),
+    # The turn it was already in ended. That says nothing about this message.
+    ("architect", "sid-arch", 102, "idle", dispatch.UNCONFIRMED),
+])
+def test_descriptor_movement_counts_only_for_an_idle_target(
+        room, scope, session_id, pid, status, verdict):
+    result = _dispatch_one(room, scope, lambda: _descriptor(
+        room["config_dir"] / "sessions", scope, session_id, pid, status, 1250))
+    assert result.deliveries[0].updated_delta == 250
+    assert result.deliveries[0].confirmation == verdict
+
+
+def test_text_that_is_not_this_prompt_does_not_confirm_it(room):
+    """An earlier copy, a tool's output, a subagent's prompt and a peer's message all
+    carry the words, and none is the session taking this dispatch."""
+    _transcript(room, "sid-qe", _user("ping"))
+    result = _dispatch_one(room, "qe", lambda: _transcript(
+        room, "sid-qe",
+        _user([{"type": "tool_result", "content": "ping"}]),
+        {**_user("ping"), "isSidechain": True},
+        _enqueue("<cross-session-message from='x'>ping</cross-session-message>"),
+        {"type": "assistant", "message": {"content": [{"type": "text", "text": "ping"}]}},
+    ))
+    assert result.deliveries[0].confirmation == dispatch.UNCONFIRMED
+
+
+def test_unsubmitted_text_is_not_waited_on(room):
+    result = _dispatch_one(room, "qe", submit=False, confirm_wait=20)
+    assert result.deliveries[0].confirmation == dispatch.NOT_SUBMITTED
+    assert result.unconfirmed == ()
 
 
 # --- The partial fan-out, and why it is not the default -------------------------------

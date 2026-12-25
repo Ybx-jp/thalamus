@@ -65,8 +65,15 @@ There is no second roster to cross-check against, because the pane *is* the rost
 entry and the address at once; what takes the cross-check's place is that a member
 publishing no readiness we authored is refused, on the same principle.
 
-Confirmation is `updatedAt` advancing on the descriptor. Never `capture-pane`, which
-truncates to the visible height and would report a long reply as no reply.
+## What confirms a delivery
+
+A successful `send-keys` says tmux took the keys, not that the session took the message,
+so after the send `confirm` watches each target for a bounded interval. The target's
+**transcript decides**: a record written after the send that carries the message. The
+**descriptor** is the weaker signal, an `idle` target whose status or `updatedAt` moved.
+A target that shows neither is reported `unconfirmed`, and one that was `busy` and never
+moved is reported `stale-busy`. Never `capture-pane`, which truncates to the visible
+height and would report a long reply as no reply.
 
 ## The rows are not collaboration
 
@@ -82,7 +89,8 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -91,6 +99,7 @@ from thalamus.harness import pin, quick
 from thalamus_console import readiness, rooms
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args
+from thalamus_console.transcript import HARNESS_PROMPT_TAGS
 
 GUARDS_DIR = Path.home() / ".thalamus" / "guards"
 PINS_FILE = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
@@ -113,6 +122,19 @@ WAITING_STATUS = "waiting"
 SHELL_STATUS = "shell"
 # The turn is over and a background shell or monitor is still running
 # (A0365, cites-as-live). Not deliverable: a send into it has not been measured.
+
+# What a send was seen to do, one per performed delivery. Only the first says the
+# session holds the message; no value says "queued", because nothing observed here does.
+CONFIRMED_TRANSCRIPT = "transcript"
+CONFIRMED_DESCRIPTOR = "descriptor"
+UNCONFIRMED = "unconfirmed"
+STALE_BUSY = "stale-busy"
+# Typed without the Enter, on request: there is no submission to confirm.
+NOT_SUBMITTED = "not-submitted"
+
+# How long one fan-out waits for its targets to show the message, shared by all of them.
+CONFIRM_WAIT_S = 3.0
+CONFIRM_POLL_S = 0.05
 
 
 class DispatchRefused(RuntimeError):
@@ -528,9 +550,11 @@ class Delivery:
     target: Target
     performed: bool
     updated_delta: int = 0
-    """`updatedAt` movement after the send. Zero is not proof of failure — a queued
-    message on a busy session may not touch the descriptor until the turn lands — so
-    it is recorded rather than asserted on."""
+    """`updatedAt` movement seen by the end of the confirmation wait, in milliseconds.
+    Zero means no movement was seen, and says nothing about why."""
+
+    confirmation: str = ""
+    """One of the confirmation values above; empty when nothing was sent."""
 
     error: str = ""
 
@@ -547,6 +571,126 @@ def _send(pane: str, text: str, submit: bool = True) -> str:
         if entered.returncode != 0:
             return entered.stderr.strip() or "send-keys refused the Enter"
     return ""
+
+
+def _fold(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _carries(record: dict, message: str) -> bool:
+    """Whether one transcript record is the session taking `message` as a prompt.
+
+    A prompt taken at once is a `user` record. One taken mid-turn is a `queue-operation`
+    enqueue, then a `queued_command` attachment or a `user` record when the turn reaches
+    it. Tool results are `user` records too and carry no `text` block, and what a peer
+    or a background task put in the prompt slot opens with its own tag.
+    """
+    kind = record.get("type")
+    content: object = None
+    if record.get("isSidechain") or record.get("isMeta"):
+        return False
+    if kind == "queue-operation" and record.get("operation") == "enqueue":
+        content = record.get("content")
+    elif kind == "user":
+        content = (record.get("message") or {}).get("content")
+    elif kind == "attachment":
+        attachment = record.get("attachment") or {}
+        if attachment.get("type") == "queued_command":
+            content = attachment.get("prompt")
+    if isinstance(content, list):
+        content = " ".join(
+            str(block.get("text") or "") for block in content
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+    if not isinstance(content, str) or content.lstrip().startswith(HARNESS_PROMPT_TAGS):
+        return False
+    return message in _fold(content)
+
+
+@dataclass
+class _Watch:
+    """One target between its send and its confirmation.
+
+    Built before the send, because `offset` is what makes an earlier copy of the same
+    message no evidence of this one.
+    """
+
+    target: Target
+    projects_dir: Path
+    path: Path | None = field(init=False)
+    offset: int = field(init=False, default=0)
+    in_transcript: bool = field(init=False, default=False)
+    status_moved: bool = field(init=False, default=False)
+    updated_delta: int = field(init=False, default=0)
+
+    def __post_init__(self) -> None:
+        self.path = quick.find_transcript(self.target.session_id, self.projects_dir)
+        if self.path is not None:
+            self.offset = self.path.stat().st_size
+
+    def read_transcript(self, message: str) -> None:
+        # Looked for again while absent: a session has no transcript until its first turn.
+        self.path = self.path or quick.find_transcript(
+            self.target.session_id, self.projects_dir)
+        if self.path is None:
+            return
+        try:
+            with self.path.open("rb") as handle:
+                handle.seek(self.offset)
+                # Whole lines only: a poll can land inside a write.
+                chunk, newline, _ = handle.read().rpartition(b"\n")
+        except OSError:
+            return
+        self.offset += len(chunk) + len(newline)
+        for line in chunk.splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(record, dict) and _carries(record, message):
+                self.in_transcript = True
+
+    def read_descriptor(self, session: quick.LiveSession) -> None:
+        self.updated_delta = max(self.updated_delta,
+                                 session.updated_at - self.target.updated_at)
+        self.status_moved |= session.status != self.target.status
+
+    @property
+    def confirmation(self) -> str:
+        if self.in_transcript:
+            return CONFIRMED_TRANSCRIPT
+        moved = self.status_moved or self.updated_delta > 0
+        if self.target.status == IDLE_STATUS:
+            return CONFIRMED_DESCRIPTOR if moved else UNCONFIRMED
+        # A busy session moves its descriptor when the turn it was already in ends, so
+        # movement there is not evidence about this message.
+        return UNCONFIRMED if moved else STALE_BUSY
+
+
+def confirm(watches: list[_Watch], text: str, config_dir: Path,
+            wait: float = CONFIRM_WAIT_S) -> None:
+    """Watch every sent target until its transcript shows the message, or `wait` ends.
+
+    One deadline for the whole fan-out, so a room of silent members costs one wait. The
+    descriptor alone does not end the wait early, because the transcript outranks it.
+    The bound is generous against what a real session takes: on Claude Code 2.1.358 the
+    message was in the transcript within 0.21 s of the send in six sends of six, idle
+    and busy, and in the two busy ones the descriptor did not move in the 5 s watched
+    (A0358, cites-as-live).
+    """
+    message = _fold(text)
+    deadline = time.monotonic() + wait
+    while True:
+        sessions = {s.session_id: s for s in quick.live_sessions(config_dir)}
+        for watch in watches:
+            if not watch.in_transcript:
+                watch.read_transcript(message)
+            session = sessions.get(watch.target.session_id)
+            if session is not None:
+                watch.read_descriptor(session)
+        if all(watch.in_transcript for watch in watches) or time.monotonic() >= deadline:
+            return
+        time.sleep(CONFIRM_POLL_S)
 
 
 def _row(
@@ -582,6 +726,7 @@ def _row(
         "performed": delivery.performed,
         "refusal": delivery.target.refusal or delivery.error,
         "updated_delta": delivery.updated_delta,
+        "confirmation": delivery.confirmation,
         # Carried on every row of a partial fan-out so a later reader can tell an
         # expert's silence from an expert that was never asked. Without it a partial
         # broadcast's timeouts are uninterpretable.
@@ -599,6 +744,22 @@ def _append_rows(rows: list[dict], guards_dir: Path | None = None) -> Path:
     return path
 
 
+def _confirmation_note(delivery: Delivery) -> str:
+    moved = (f"updatedAt +{delivery.updated_delta}ms" if delivery.updated_delta
+             else "updatedAt unmoved")
+    if delivery.confirmation == CONFIRMED_TRANSCRIPT:
+        return "confirmed — the message is in its transcript"
+    if delivery.confirmation == CONFIRMED_DESCRIPTOR:
+        return f"descriptor moved ({moved}), message not in its transcript"
+    if delivery.confirmation == STALE_BUSY:
+        return f"stale-busy — {moved}, message not in its transcript"
+    if delivery.confirmation == NOT_SUBMITTED:
+        return "typed, not submitted"
+    if delivery.target.harness != "claude":
+        return f"unconfirmed — {delivery.target.harness} publishes nothing to confirm against"
+    return f"unconfirmed — {moved}, message not in its transcript"
+
+
 @dataclass(frozen=True)
 class DispatchResult:
     room: str
@@ -612,10 +773,19 @@ class DispatchResult:
     def performed(self) -> int:
         return sum(1 for delivery in self.deliveries if delivery.performed)
 
+    @property
+    def unconfirmed(self) -> tuple[str, ...]:
+        """Targets that were sent to and showed no sign of taking the message."""
+        return tuple(
+            delivery.target.name or delivery.target.scope
+            for delivery in self.deliveries
+            if delivery.confirmation in (UNCONFIRMED, STALE_BUSY)
+        )
+
     def note(self) -> str:
         lines = [
             f"dispatch {self.handle} — room `{self.room}`, sender `{self.sender}`, "
-            f"{self.performed}/{len(self.deliveries)} delivered"
+            f"{self.performed}/{len(self.deliveries)} sent"
             + (" (dry run, nothing sent)" if self.dry_run else "")
         ]
         for delivery in self.deliveries:
@@ -623,14 +793,19 @@ class DispatchResult:
                 lines.append(
                     f"  → {delivery.target.name or delivery.target.scope:24} "
                     f"{delivery.target.status:8} pane {delivery.target.pane}"
-                    + (f"  updatedAt +{delivery.updated_delta}ms"
-                       if delivery.updated_delta else "  updatedAt unmoved (queued)")
+                    f"  {_confirmation_note(delivery)}"
                 )
             else:
                 reason = delivery.target.refusal or delivery.error
                 lines.append(
                     f"  ✗ {delivery.target.name or delivery.target.scope:24} {reason}"
                 )
+        if self.unconfirmed:
+            lines.append(
+                f"  {len(self.unconfirmed)} target(s) may not have taken this: "
+                f"{', '.join(self.unconfirmed)} — look at the pane before sending again, "
+                "the text may still be in the input box"
+            )
         if self.undelivered:
             lines.append(
                 f"  {len(self.undelivered)} target(s) never received this: "
@@ -658,8 +833,13 @@ def dispatch(
     room_panes: list | None = None,
     status_fn=None,
     sender_fn=None,
+    confirm_wait: float = CONFIRM_WAIT_S,
 ) -> DispatchResult:
     """Pre-flight every member, then deliver — or refuse the whole fan-out.
+
+    Each performed delivery carries what `confirm` saw of it within `confirm_wait`
+    seconds. An unconfirmed one is still `performed`: the keys were typed, and calling
+    it undelivered would invite a second copy.
 
     `dry_run` runs the pre-flight and writes no rows, which is the mode to answer
     *would this land?* without the send that answers it destructively.
@@ -703,8 +883,10 @@ def dispatch(
 
     undelivered = [target.name or target.scope for target in blocked]
     send = sender_fn or _send
+    root = config_dir or pin.room_config_dir(room)
 
     deliveries: list[Delivery] = []
+    watches: dict[int, _Watch] = {}
     for target in targets:
         if not target.deliverable:
             deliveries.append(Delivery(target=target, performed=False))
@@ -713,24 +895,24 @@ def dispatch(
             deliveries.append(Delivery(target=target, performed=False,
                                        error="dry run"))
             continue
+        # Claude Code only, because only it publishes a descriptor and a transcript
+        # `confirm` can read. A Cursor target stays unconfirmed.
+        watch = (_Watch(target, root / "projects")
+                 if submit and target.harness == "claude" else None)
         error = send(target.pane, text, submit)
-        delta = 0
-        if not error and target.harness == "claude":
-            # Re-read the descriptor rather than the pane: `capture-pane` truncates to
-            # the visible height, so a long reply would read as no reply at all.
-            #
-            # Claude Code only, because only it publishes the descriptor. A Cursor
-            # target's row carries a zero delta, which the field already documents as
-            # "not proof of failure" — the honest reading for a member whose harness
-            # offers nothing to confirm against.
-            for session in quick.live_sessions(config_dir or pin.room_config_dir(room)):
-                if session.session_id == target.session_id:
-                    delta = max(0, session.updated_at - target.updated_at)
-                    break
-        deliveries.append(
-            Delivery(target=target, performed=not error, updated_delta=delta,
-                     error=error)
-        )
+        if watch is not None and not error:
+            watches[len(deliveries)] = watch
+        confirmation = "" if error else UNCONFIRMED if submit else NOT_SUBMITTED
+        deliveries.append(Delivery(target=target, performed=not error, error=error,
+                                   confirmation=confirmation))
+
+    # After the last send, not between them: one member's silence must not hold the
+    # message back from the next.
+    if watches:
+        confirm(list(watches.values()), text, root, confirm_wait)
+    for at, watch in watches.items():
+        deliveries[at] = replace(deliveries[at], confirmation=watch.confirmation,
+                                 updated_delta=watch.updated_delta)
 
     handle = dispatch_id(room, sender, text, targets)
     result = DispatchResult(

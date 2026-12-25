@@ -331,10 +331,11 @@ something the operator wrote.
 text as a user turn, and each is drawn as what it is, where it lands, with no tag, id
 or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
 
-- A background command's or a monitor's notice is one line: a status word (`finished`,
-  `failed`, `stopped`, or `event` for a monitor), then the task's own description, with
+- A background command's or a monitor's notice is a status word (`finished`, `failed`,
+  `stopped`, or `event` for a monitor), then the task's own description, with
   `— exit N` when the exit code is not 0. Tap it for the exit code, output file and
-  task id.
+  task id. A monitor's event is drawn under its description in an inset, with its own
+  line breaks, held to four lines with `event · show all N lines`.<!-- (A0361, cites-as-live) -->
 - A subagent's report is a card headed `report` and the Agent call's description,
   held to five lines with `show all · N lines`, and `ran 2m 28s` from the agent's own
   notice, which folds into the card and is never drawn alone.
@@ -420,9 +421,18 @@ is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the mo
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn
 replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
-empty composer. One that neither lands nor queues within 20 seconds (a slash command)
-is taken down. While the session works and nothing has come back after the prompt (or
-after prose, or after an answered question), a bare live line holds the place:
+empty composer. In a Claude Code window the server waits 0.3 s between the text and the
+Enter, then reads the input back, and presses Enter once more only if the text is still
+there; if it stays after that, the reply is a `409` with
+`kept`.<!-- (A0362, cites-as-live) -->
+The prompt is then marked `not submitted: still in the session's input` until the
+transcript shows it, and its text is not put back in the composer, where a second SEND
+would double it.<!-- (A0364, cites-as-live) -->
+A second message to the same window waits for the first one's last Enter; a key does
+not.<!-- (A0366, cites-as-live) -->
+A prompt that neither lands nor queues within 20 seconds (a slash command) is taken down.
+While the session works and nothing has come back after the prompt (or after prose, or after an
+answered question), a bare live line holds the place:
 `working`, a time counting from that item, the pending dot, no count and no tap. The
 first call fills that line in, and a run's time counts from the thing before it, not
 from its first call. A live run is drawn as a line from its first call; a finished run
