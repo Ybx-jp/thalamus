@@ -137,6 +137,55 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "dispatch-confirmation-misses-late-advance",
+      "failure_class": "collapsed-sentinel",
+      "witness_contains": "pane %11  updatedAt unmoved (queued)' (updated_delta 0 and 0); an idle target that never advanced is reported as queued",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #315, the confirmation half. dispatch() re-reads the target's descriptor once, straight after the send, so an updatedAt advance landing 0.5s later is recorded as 0 and printed as queued, the same line an idle target that never moved gets. The control, an advance made before the send returns, is seen. A fix that waits for the advance and stops printing queued for an idle target that never moved makes this entry stale; one that does only half of that changes the witness and drifts. The issue's other half, an Enter that did not submit, is not reproduced here."
+    },
+    {
+      "case": "console-send-failure-is-silent",
+      "failure_class": "unenforced-signal",
+      "witness_contains": "failed sends identical to a 200: terminal view, text / HTTP 500; terminal view, text / no answer; read view, attachment only / HTTP 500; read view, attachment only / no answer",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #237. sendMessage hands every send except a read-view text send to post(), which discards a request error and never reads the response status, and empties the composer either way. The pin is the four failed sends that leave the page as a delivered one does. A repair that reports the failure or keeps the text on all four makes this entry stale; one that covers only some of them drifts."
+    },
+    {
+      "case": "console-not-sent-marker-outlives-successful-retry",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "after the retry's turn arrived the read view still held [{\"text\": \"run the tests\", \"failed\": true}]",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #593. sendEchoed pushes a second echo for a retry and settleEchoes keeps every echo with failed set, so the refused copy stays marked not sent after the retry's turn arrives. The pin is the one failed echo left. A fix that drops it, at the retry or at the matching turn, leaves none and this entry goes stale."
+    },
+    {
+      "case": "console-monitor-event-keeps-line-breaks",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "event 'alpha 1\\nbeta 2\\ngamma 3' drawn as one line 'CI log: alpha 1 beta 2 gamma 3'",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #591. voices.notice composes a Monitor event as \"description: event\" and renderNotice sets it as the text of .nt-text, whose white-space collapses the event's newlines. Keeping the breaks there, or drawing the event in an inset under the description, puts each line on its own and makes this entry stale."
+    },
+    {
+      "case": "console-read-view-reaches-earlier-items",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "cold open drew 60 of 150 turns, oldest QE-TURN-091; at the top of the feed the reader reached 60, oldest QE-TURN-091; the page asked for earlier items 0 times",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #590. A cold open serves the newest COLD_OPEN_ITEMS items, and the read view asks for older ones only on a media or background-task jump, so scrolling to its top reaches nothing earlier although the server holds it. The pin is the 60 turns drawn before and after the reader asks, of 150 the server holds. A fix that makes all 150 reachable from the feed, by a larger cold open or by loading earlier items, turns this entry stale; one that reaches only some of them drifts it."
+    },
+    {
+      "case": "console-cache-clock-shown-while-background-work-runs",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "agent out (status busy): no clock in roster, read view; shell out (status shell): no clock in roster, read view; monitor out (status shell): no clock in roster, read view",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #592. _cache_shown draws the clock only for a blocked session or one whose activity is set and not busy. With only a background shell or monitor out Claude Code reports the status `shell`, which attach_blocked drops to no activity; with a background agent out it stays `busy` past the turn's end. The controls (idle shows the clock, a running turn with the agent already out shows none) are asserted in the case. A fix covering only one of the two statuses changes the witness and shows as drift; one covering both makes this entry stale."
+    },
+    {
+      "case": "console-send-enter-read-with-text-is-submitted",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "200 characters without a path: reply 200 {\"ok\": true}, text left in the input box",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #589. /api/send types the text and sends Enter with nothing between them for a Claude Code window, so a session that reads both at once takes a text of 63 characters or more as a paste and the Enter as a newline in it. The pane is a stand-in that applies that rule, measured on Claude Code 2.1.358. A settle before the Enter, or a check that the box emptied with one more Enter, submits the text and this entry goes stale."
     }
   ]
 }
