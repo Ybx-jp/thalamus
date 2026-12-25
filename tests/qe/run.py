@@ -155,6 +155,7 @@ CASE_MODULES = (
     "qe.cases.console_integ_origin_gate",
     "qe.cases.console_integ_source_proxy",
     "qe.cases.console_integ_source_app_sandbox",
+    "qe.cases.console_not_sent_after_retry",
     "qe.cases.console_api_post_fuzz",
     "qe.cases.console_api_get_fuzz",
     "qe.cases.console_api_favorites_model",

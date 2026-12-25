@@ -151,6 +151,13 @@
       "witness_contains": "failed sends identical to a 200: terminal view, text / HTTP 500; terminal view, text / no answer; read view, attachment only / HTTP 500; read view, attachment only / no answer",
       "triaged_at_rev": "726098f",
       "note": "Issue #237. sendMessage hands every send except a read-view text send to post(), which discards a request error and never reads the response status, and empties the composer either way. The pin is the four failed sends that leave the page as a delivered one does. A repair that reports the failure or keeps the text on all four makes this entry stale; one that covers only some of them drifts."
+    },
+    {
+      "case": "console-not-sent-marker-outlives-successful-retry",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "after the retry's turn arrived the read view still held [{\"text\": \"run the tests\", \"failed\": true}]",
+      "triaged_at_rev": "726098f",
+      "note": "Issue #593. sendEchoed pushes a second echo for a retry and settleEchoes keeps every echo with failed set, so the refused copy stays marked not sent after the retry's turn arrives. The pin is the one failed echo left. A fix that drops it, at the retry or at the matching turn, leaves none and this entry goes stale."
     }
   ]
 }
