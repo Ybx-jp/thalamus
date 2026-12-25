@@ -1904,6 +1904,18 @@ body.desktop .ds-grip { display: none; }
   width: 36px; height: 36px; color: var(--muted); font-size: .9rem;
 }
 
+/* ---- A send that failed ---- */
+.send-notes { display: flex; flex-direction: column; gap: .4rem; }
+.send-notes:empty { display: none; }
+.send-note {
+  display: flex; align-items: flex-start; gap: .6rem; min-width: 0;
+  background: var(--bg); border: 1px solid var(--hair); border-radius: 9px;
+  padding: .4rem .45rem;
+}
+.send-note-words { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: .74rem; overflow-wrap: anywhere; }
+.send-note-head { color: var(--danger-text); }
+.send-note-text { color: var(--ink); white-space: pre-wrap; max-height: 6rem; overflow-y: auto; margin-top: .2rem; }
+
 /* ---- Drop, desktop ---- */
 .drop {
   position: fixed; inset: 3.4rem 1rem 11rem; z-index: 50;
