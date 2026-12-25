@@ -165,13 +165,6 @@
       "witness_contains": "agent out (status busy): no clock in roster, read view; shell out (status shell): no clock in roster, read view; monitor out (status shell): no clock in roster, read view",
       "triaged_at_rev": "726098f",
       "note": "Issue #592. _cache_shown draws the clock only for a blocked session or one whose activity is set and not busy. With only a background shell or monitor out Claude Code reports the status `shell`, which attach_blocked drops to no activity; with a background agent out it stays `busy` past the turn's end. The controls (idle shows the clock, a running turn with the agent already out shows none) are asserted in the case. A fix covering only one of the two statuses changes the witness and shows as drift; one covering both makes this entry stale."
-    },
-    {
-      "case": "console-send-enter-read-with-text-is-submitted",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "200 characters without a path: reply 200 {\"ok\": true}, text left in the input box",
-      "triaged_at_rev": "726098f",
-      "note": "Issue #589. /api/send types the text and sends Enter with nothing between them for a Claude Code window, so a session that reads both at once takes a text of 63 characters or more as a paste and the Enter as a newline in it. The pane is a stand-in that applies that rule, measured on Claude Code 2.1.358. A settle before the Enter, or a check that the box emptied with one more Enter, submits the text and this entry goes stale."
     }
   ]
 }

@@ -535,8 +535,7 @@ def test_a_pdf_is_typed_as_a_path_not_pasted(console):
     console.request("POST", "/api/send", payload, {"Content-Type": "application/json"})
     assert not [c for c in console.tmux.calls if c[0] == "paste-buffer"]
     sends = [c for c in console.tmux.calls if c[0] == "send-keys"]
-    # The trailing space closes Claude Code's path completion, which would otherwise
-    # take the Enter.
+    # The trailing space keeps the path apart from anything typed after it.
     assert sends[0][-1] == up["path"] + " " and sends[-1][-1] == "Enter"
 
 

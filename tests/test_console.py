@@ -2250,6 +2250,114 @@ def test_a_suggestion_on_a_codex_window_is_refused(tmp_path, monkeypatch):
     assert status == 400 and sends == []
 
 
+# ---- a send to a Claude Code window leaves its input ----
+
+# Screens as Claude Code 2.1.358 drew them, captured 2026-12-25 with `capture-pane -e`.
+_MESSAGE = "please look over the failing check and tell me what changed since last week."
+_WRAPPED = ("please look over the failing check and\n  tell me what changed since last week.")
+_TOP = "\x1b[38;5;244m" + "─" * 40 + "\x1b[39m"
+_FOOT = f"{_TOP}\n  \x1b[38;5;220m⏵⏵ auto mode on\x1b[39m\n"
+_EMPTY = f"⏺ Done.\n\n{_TOP}\n❯\u00a0\x1b[7m \x1b[0m\n{_FOOT}"
+_KEPT = f"⏺ Done.\n\n{_TOP}\n❯\u00a0{_WRAPPED}\n  \x1b[7m \x1b[0m\n{_FOOT}"
+_KEPT_PASTE = f"⏺ Done.\n\n{_TOP}\n❯\u00a0[Pasted text #1 +1 line]\x1b[7m \x1b[0m\n{_FOOT}"
+_KEPT_TALL = (f"{'─' * 3} ↑ 46 more {'─' * 26}\n  an earlier row\n  {_WRAPPED}\n{_FOOT}")
+# The message is in the transcript, and a permission prompt has replaced the input.
+_DIALOG = (f"❯ {_WRAPPED}\n\n● Touching a file\n{_TOP}\n Bash command\n\n"
+           " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n esc to cancel\n")
+
+
+@pytest.mark.parametrize("screen, held", [
+    (_EMPTY, ""),
+    (_KEPT, "".join(_MESSAGE.split())),
+    (_KEPT_PASTE, "[Pastedtext#1+1line]"),
+    (_KEPT_TALL, "anearlierrow" + "".join(_MESSAGE.split())),
+    # An agent's name is drawn in the rule above the input.
+    (_KEPT.replace("─" * 40, "─" * 20 + " thalamus-qe ─", 1), "".join(_MESSAGE.split())),
+    (_EMPTY.replace("\x1b[7m \x1b[0m", f"\x1b[2m{_MESSAGE}\x1b[0m"), ""),
+    (_DIALOG, None),
+    ("$ ls\n", None),
+])
+def test_input_box_reads_the_input_and_nothing_that_looks_like_it(screen, held):
+    assert server.input_box(screen) == held
+
+
+class _Input(_FakeTmux):
+    """A Claude Code pane whose screen after each Enter is the next of `after`."""
+
+    def __init__(self, typed: str, *after: str):
+        super().__init__(WINDOW_FIELDS, {0: _EMPTY})
+        self.typed, self.after = typed, list(after)
+
+    def __call__(self, *args: str):
+        out = super().__call__(*args)
+        if args and args[0] == "send-keys":
+            if args[-1] != "Enter":
+                self.screens[0] = self.typed
+            elif self.after:
+                self.screens[0] = self.after.pop(0)
+        return out
+
+
+def _send(tmp_path, monkeypatch, pane: _Input):
+    monkeypatch.setattr(server, "TAKE_SETTLE_S", 0.1)
+    monkeypatch.setattr(server, "CLAUDE_COMPOSER_SETTLE_S", 0.01)
+    serving = _serving(Config(project_root=tmp_path, scan_roots=[tmp_path], session="s"))
+    serving.fake = pane
+    with serving as post:
+        status, body = post("/api/send", {"index": 0, "text": _MESSAGE})
+    return status, body, sum(c[0] == "send-keys" and c[-1] == "Enter" for c in pane.calls)
+
+
+@pytest.mark.parametrize("typed, after, enters", [
+    pytest.param(_KEPT, [_EMPTY], 1, id="submitted by the first Enter"),
+    pytest.param(_KEPT, [_KEPT, _EMPTY], 2, id="kept once"),
+    pytest.param(_KEPT_PASTE, [_KEPT_PASTE, _EMPTY], 2, id="kept as a paste placeholder"),
+    pytest.param(_KEPT_TALL, [_KEPT_TALL, _EMPTY], 2, id="kept in a tall input"),
+    # The pane had not drawn the text when the settle ended: empty is not yet an answer.
+    pytest.param(_EMPTY, [_KEPT, _EMPTY], 2, id="drawn late, then kept"),
+    # A second Enter here would answer the permission prompt.
+    pytest.param(_KEPT, [_DIALOG], 1, id="a permission prompt opens after the send"),
+    # The same with no option highlighted: the last glyph is the transcript's copy.
+    pytest.param(_KEPT, [f"❯ {_WRAPPED}\n\n{_TOP}\n Loading…\n"], 1,
+                 id="the input is gone and the transcript shows the message"),
+    pytest.param(_DIALOG, [_DIALOG], 1, id="typed at a permission prompt"),
+])
+def test_a_second_enter_goes_only_to_an_input_still_holding_the_text(
+        tmp_path, monkeypatch, typed, after, enters):
+    status, body, sent = _send(tmp_path, monkeypatch, _Input(typed, *after))
+    assert (status, body) == (200, {"ok": True}) and sent == enters
+
+
+def test_a_message_the_input_keeps_is_not_acknowledged(tmp_path, monkeypatch):
+    status, body, sent = _send(tmp_path, monkeypatch, _Input(_KEPT, _KEPT, _KEPT))
+    assert status == 409 and body["kept"] is True and "not submitted" in body["error"]
+    assert sent == 2
+
+
+def test_a_send_during_anothers_settle_waits_for_its_enter(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "CLAUDE_COMPOSER_SETTLE_S", 1.0)
+    serving = _serving(Config(project_root=tmp_path, scan_roots=[tmp_path], session="s"),
+                       WINDOW_FIELDS)
+    with serving as post:
+        def send(text):
+            thread = threading.Thread(target=post, args=("/api/send", {"index": 0, "text": text}))
+            thread.start()
+            return thread
+
+        first = send("first")
+        deadline = time.monotonic() + 5
+        while not any(c[-1] == "first" for c in serving.fake.calls):
+            assert time.monotonic() < deadline, serving.fake.calls
+            time.sleep(0.005)
+        second = send("second")
+        # A key is not a message: it goes in while the first is still settling.
+        assert post("/api/key", {"index": 0, "key": "escape"})[0] == 200
+        first.join(5)
+        second.join(5)
+        keys = [c[-1] for c in serving.fake.calls if c[0] == "send-keys"]
+    assert keys == ["first", "Escape", "Enter", "second", "Enter"]
+
+
 # ---- the read view's read-status field ----
 
 

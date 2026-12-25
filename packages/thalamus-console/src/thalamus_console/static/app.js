@@ -1242,7 +1242,8 @@ function sendMessage() {
 // A send from the read view shows the prompt at the bottom of the feed at once, as it
 // will look once the transcript has it; the transcript's turn (or its queued entry)
 // replaces it. A send that fails stays, marked "not sent", and its text goes back into
-// an empty composer.
+// an empty composer. One the session kept in its own input (`kept` in the reply) is
+// marked as that instead and is not put back: a second SEND would double it there.
 async function sendEchoed(idx, body, text) {
   const st = readStateFor(idx);
   const echo = { text, at: Date.now() / 1000, failed: false };
@@ -1254,11 +1255,12 @@ async function sendEchoed(idx, body, text) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+    if (r.status === 409) echo.kept = !!(await r.json()).kept;
     if (!r.ok) throw new Error(r.status);
     setTimeout(poll, 120);
   } catch (e) {
     echo.failed = true;
-    if (idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
+    if (!echo.kept && idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
   }
   if (idx === activeIdx) renderRead(idx);
 }
