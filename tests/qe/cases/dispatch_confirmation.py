@@ -1,10 +1,9 @@
 """A dispatch must tell a submitted message from one left unsubmitted in the composer.
 
-`dispatch()` confirms a delivery by re-reading the target's descriptor once, immediately
-after the send returns, and records the movement as `updated_delta`. A descriptor that
-advances any later is missed, so the delta is 0 and `DispatchResult.note()` prints
-`updatedAt unmoved (queued)`: the same report an idle target that never took the message
-gets.
+`dispatch()` watches the target for a bounded interval after the send and reports what it
+saw. Re-reading the descriptor once, immediately after the send returns, misses one that
+advances any later: the delta is 0 and the note gives the same report an idle target that
+never took the message gets.
 
 Three dispatches to one idle target, each with a stub sender and a fixture descriptor:
 
@@ -134,4 +133,5 @@ CASE = Case(
     summary="a dispatch tells a submitted message from one the target never took",
     run=run,
     issue=315,
+    fixed=True,
 )
