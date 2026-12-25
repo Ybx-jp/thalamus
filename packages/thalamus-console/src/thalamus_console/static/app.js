@@ -1963,7 +1963,7 @@ function sessionRow(r, now, graceS) {
   // The prompt cache's clock (frame 16), stacked under the state slot as one column:
   // its right edge on the slot's, keeping the expander's lane. It keeps its own
   // colour on a row that needs you: the red belongs to the qualifiers' lane. The
-  // server serves no cache on a row it must not show one on (busy, a shell, ended,
+  // server serves no cache on a row it must not show one on (a running turn, a shell, ended,
   // no window, a harness with no usage, no assistant turn yet).
   const cw = cacheWords(w && w.cache, now);
   if (cw.text) {

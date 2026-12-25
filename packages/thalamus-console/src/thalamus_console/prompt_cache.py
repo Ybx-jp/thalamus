@@ -18,6 +18,10 @@ own records (A0312, cites-as-live):
     cached context no longer exists — the next message creates the summary-sized
     context afresh whenever it is sent — so there is no clock until the next
     assistant record.
+  * A turn that ends with a background agent still out closes with a `turn_duration`
+    record carrying `pendingBackgroundAgentCount`. From there until the next main-thread
+    user or assistant record the session is waiting, not running a turn, though its
+    status still reads busy (A0365, cites-as-live).
 
 The reader tails each transcript forward the way `transcript.Feed` does and keeps only
 the newest usage, so a roster that polls every live session every 1.2 s parses each
@@ -93,6 +97,14 @@ def is_compaction(record: dict) -> bool:
             and not record.get("isSidechain"))
 
 
+def ends_turn_awaiting_agents(record: dict) -> bool:
+    """Whether a record closes a main-thread turn that left background agents running."""
+    return (isinstance(record, dict) and record.get("type") == "system"
+            and record.get("subtype") == "turn_duration"
+            and not record.get("isSidechain")
+            and bool(record.get("pendingBackgroundAgentCount")))
+
+
 @dataclass
 class CacheClock:
     """One transcript's newest usage, tailed forward."""
@@ -105,6 +117,8 @@ class CacheClock:
     # The lifetime of the newest call that wrote to the cache, which a pure read keeps.
     ttl: int | None = None
     compacted: bool = False
+    # The last turn ended with background agents out, and no turn has started since.
+    awaiting_agents: bool = False
 
     def refresh(self) -> None:
         try:
@@ -118,6 +132,7 @@ class CacheClock:
         if st.st_size < self.offset:
             self.offset, self.buffer = 0, b""
             self.last, self.ttl, self.compacted = None, None, False
+            self.awaiting_agents = False
         try:
             with self.path.open("rb") as fh:
                 fh.seek(self.offset)
@@ -128,13 +143,22 @@ class CacheClock:
         lines = (self.buffer + chunk).split(b"\n")
         self.buffer = lines.pop()
         for raw in lines:
-            # Only two kinds of record matter; the rest are skipped unparsed.
-            if b'"assistant"' not in raw and b'"compact_boundary"' not in raw:
+            # Only these kinds of record matter; the rest are skipped unparsed. A user
+            # record matters only as the start of the turn that ends a wait.
+            if b'"assistant"' not in raw and b'"compact_boundary"' not in raw \
+                    and b'"turn_duration"' not in raw \
+                    and not (self.awaiting_agents and b'"user"' in raw):
                 continue
             try:
                 record = json.loads(raw.decode("utf-8", errors="replace"))
             except json.JSONDecodeError:
                 continue
+            if ends_turn_awaiting_agents(record):
+                self.awaiting_agents = True
+                continue
+            if isinstance(record, dict) and record.get("type") in ("user", "assistant") \
+                    and not record.get("isSidechain"):
+                self.awaiting_agents = False
             if is_compaction(record):
                 self.compacted = True
                 continue
@@ -161,12 +185,17 @@ class CacheClocks:
         self._clocks: OrderedDict[Path, CacheClock] = OrderedDict()
         self._cap = cap
 
-    def state(self, path: Path | None) -> dict | None:
-        if path is None:
-            return None
+    def _read(self, path: Path) -> CacheClock:
         clock = self._clocks.pop(path, None) or CacheClock(path)
         self._clocks[path] = clock
         while len(self._clocks) > self._cap:
             self._clocks.popitem(last=False)
         clock.refresh()
-        return clock.state()
+        return clock
+
+    def state(self, path: Path | None) -> dict | None:
+        return None if path is None else self._read(path).state()
+
+    def waiting_on_agents(self, path: Path | None) -> bool:
+        """Whether the session's turn is over and only background agents are running."""
+        return path is not None and self._read(path).awaiting_agents
