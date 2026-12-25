@@ -626,14 +626,7 @@ async function scrollToTurn(idx, turn, fromItem) {
   if (loaded() === undefined && fromItem) {
     // Older than the cold-open tail: ask for everything from that turn on.
     try {
-      const r = await req(`api/read?index=${idx}&from=${fromItem}`, { cache: "no-store" });
-      const d = await r.json();
-      for (const it of d.items || []) {
-        if (!st.items.has(it.id)) st.order.push(it.id);
-        st.items.set(it.id, it);
-      }
-      st.order.sort((a, b) => a - b);
-      renderRead(idx);
+      await loadEarlier(idx, fromItem);
     } catch (e) { /* the scroll below lands on whatever is loaded */ }
   }
   const id = loaded();

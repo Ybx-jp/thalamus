@@ -869,7 +869,7 @@ function renderRead(idx) {
   // A call or thinking item the server filed under a run goes into that run's work
   // line, which takes the item's place in the feed; everything else is placed itself.
   let prev = null;
-  const lines = new Set();
+  const lines = new Map();   // each work line, and the last of its calls placed so far
   for (const id of st.order) {
     const it = st.items.get(id);
     let node = st.nodes.get(id);
@@ -891,7 +891,13 @@ function renderRead(idx) {
       if (prev) prev.after(top);
       else els.read.prepend(top);
     }
-    if (wl && node.parentNode !== wl.list) wl.list.appendChild(node);
+    // In feed order inside the line as well: a page of earlier items can start in the
+    // middle of a run whose later calls are already drawn.
+    if (wl && node.parentNode !== wl.list) {
+      const above = lines.get(wl);
+      if (above) above.after(node);
+      else wl.list.prepend(node);
+    }
     if (node.dataset.seq !== String(it.seq)) {
       updateReadNode(node, it);
       if (wl && it.kind === "tool") renderCallTime(node, it);
@@ -899,10 +905,10 @@ function renderRead(idx) {
       if (typeof renderItemMedia === "function") renderItemMedia(node, idx, it);
       node.dataset.seq = String(it.seq);
     }
-    if (wl) lines.add(wl);
+    if (wl) lines.set(wl, node);
     prev = top;
   }
-  for (const wl of lines) {
+  for (const wl of lines.keys()) {
     const line = st.runs.get(wl.rid);
     const stamp = line ? JSON.stringify(line) : "";
     if (wl.stamp !== stamp || line && line.live) { renderWorkLine(st, wl); wl.stamp = stamp; }
@@ -1025,7 +1031,74 @@ async function pollRead(idx) {
   st.pendingAsk = !!(latest && latest.kind === "tool" && latest.status === "pending" &&
                      latest.ask && latest.ask.length);
   renderRead(idx);
+  pageEarlier();
 }
+
+// ---- Earlier items ----
+//
+// A cold open holds the newest items only; the server keeps more. Scrolling up loads
+// the ones before, a page at a time, until the server has none older.
+const EARLIER_PAGE = 60;   // the size of a cold open (COLD_OPEN_ITEMS in transcript.py)
+
+// Load the items from id `from` up to the first one held, and draw them above it with
+// what the reader is looking at left where it is. Returns how many the server sent, or
+// null when the answer was not about the session held.
+async function loadEarlier(idx, from) {
+  const st = readStateFor(idx);
+  const first = st.order.length ? st.order[0] : Infinity;
+  const until = st.order.length ? `&before=${first}` : "";
+  const r = await req(`api/read?index=${idx}&from=${from}${until}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  const d = await r.json();
+  // The window's session or the console changed while this was on its way: these ids
+  // are numbered for another transcript than the one now held.
+  if (!d.available || readState.get(idx) !== st || (st.sid && d.session_id !== st.sid) ||
+      (st.epoch && d.epoch !== st.epoch)) return null;
+  // Only what is older than the feed: anything newer is the poll's to deliver, which is
+  // also where a sent prompt's echo is settled.
+  const older = (d.items || []).filter((it) => it.id < first);
+  for (const it of older) {
+    if (st.items.has(it.id)) continue;
+    st.order.push(it.id);
+    st.items.set(it.id, it);
+  }
+  st.order.sort((a, b) => a - b);
+  // The older runs' work lines. One already held is kept: the poll has it current.
+  for (const line of d.runs || []) if (!st.runs.has(line.id)) st.runs.set(line.id, line);
+  if (!older.length || idx !== activeIdx || !readMode) return older.length;
+  // Browsers do not hold the view for content added above it when the feed is at its
+  // very top, so the first thing in view is measured before and after instead.
+  const sc = scroller();
+  const edge = sc.getBoundingClientRect().top;
+  const kept = [...els.read.children].find((n) => n.getBoundingClientRect().bottom > edge);
+  const was = kept ? kept.getBoundingClientRect().top : 0;
+  renderRead(idx);
+  if (kept && kept.isConnected) sc.scrollTop += kept.getBoundingClientRect().top - was;
+  return older.length;
+}
+
+// Load a page when the reader is within a screen of the top, and go on until they are
+// not: a page of calls can fold into one line, and a feed shorter than the screen never
+// scrolls at all. Asked on every scroll and after every poll, so a page that failed to
+// load is asked for again by the next poll.
+let pagingEarlier = false;
+async function pageEarlier() {
+  if (pagingEarlier) return;
+  pagingEarlier = true;
+  try {
+    while (readMode && activeIdx !== null) {
+      const idx = activeIdx, st = readStateFor(idx), sc = scroller();
+      if (st.reason || st.noEarlier || !st.order.length || readShownIdx !== idx ||
+          sc.scrollTop >= sc.clientHeight) break;
+      const first = st.order[0];
+      const got = first > 1 ? await loadEarlier(idx, Math.max(1, first - EARLIER_PAGE)) : 0;
+      if (got === null) break;
+      if (!got) st.noEarlier = true;
+    }
+  } catch (e) { /* the next poll or scroll asks again */ }
+  finally { pagingEarlier = false; }
+}
+els.wrap.addEventListener("scroll", pageEarlier, { passive: true });
 
 
 // The header's scale (style.css, ---- Header ----). Its reference is the widest row

@@ -167,13 +167,6 @@
       "note": "Issue #591. voices.notice composes a Monitor event as \"description: event\" and renderNotice sets it as the text of .nt-text, whose white-space collapses the event's newlines. Keeping the breaks there, or drawing the event in an inset under the description, puts each line on its own and makes this entry stale."
     },
     {
-      "case": "console-read-view-reaches-earlier-items",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "cold open drew 60 of 150 turns, oldest QE-TURN-091; at the top of the feed the reader reached 60, oldest QE-TURN-091; the page asked for earlier items 0 times",
-      "triaged_at_rev": "726098f",
-      "note": "Issue #590. A cold open serves the newest COLD_OPEN_ITEMS items, and the read view asks for older ones only on a media or background-task jump, so scrolling to its top reaches nothing earlier although the server holds it. The pin is the 60 turns drawn before and after the reader asks, of 150 the server holds. A fix that makes all 150 reachable from the feed, by a larger cold open or by loading earlier items, turns this entry stale; one that reaches only some of them drifts it."
-    },
-    {
       "case": "console-cache-clock-shown-while-background-work-runs",
       "failure_class": "invariant-falsified",
       "witness_contains": "agent out (status busy): no clock in roster, read view; shell out (status shell): no clock in roster, read view; monitor out (status shell): no clock in roster, read view",

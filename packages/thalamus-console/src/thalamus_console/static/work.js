@@ -537,14 +537,7 @@ async function jumpToCall(idx, item) {
   const st = readStateFor(idx);
   if (!st.items.has(item)) {
     try {
-      const r = await req(`api/read?index=${idx}&from=${item}`, { cache: "no-store" });
-      const d = await r.json();
-      for (const it of d.items || []) {
-        if (!st.items.has(it.id)) st.order.push(it.id);
-        st.items.set(it.id, it);
-      }
-      st.order.sort((a, b) => a - b);
-      renderRead(idx);
+      await loadEarlier(idx, item);
     } catch (e) { /* nothing older is loaded; the scroll below finds nothing */ }
   }
   const node = st.nodes.get(item);

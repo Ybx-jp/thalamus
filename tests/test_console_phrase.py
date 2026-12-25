@@ -197,6 +197,17 @@ def test_off_queues_nothing():
     assert not p.pending
 
 
+def test_a_phrase_reaches_a_call_far_back_in_the_feed(monkeypatch):
+    monkeypatch.setenv(ph.ENV, "off")
+    model = ph.Phraser(runner=lambda prompt: "{}")
+    monkeypatch.setattr(server, "_PHRASER", model)
+    held = [{"id": n, "kind": "tool", "name": "Bash", "summary": f"Bash $ {n}"}
+            for n in range(1, server.PHRASE_SCAN + 51)]
+    model.cache[ph.key_of("Bash $ 1")] = ("listing files", 3)
+    assert server._phrase_items([], held, 2) == {1: "listing files"}
+    assert server._phrase_items([], held, 3) == {}
+
+
 def test_the_read_route_sends_the_name_alone_then_the_models_phrase(console, monkeypatch):  # noqa: F811
     monkeypatch.delenv(ph.ENV, raising=False)
     model = ph.Phraser(runner=lambda prompt: json.dumps(
