@@ -286,6 +286,12 @@ rarely wanted. These scroll on a phone. `read`/`term`, `tab` and `⏎` are held 
 row's right edge. `A−`/`A+` nudge the font off the auto-fit size, which is computed so
 a full pane line fits your screen without horizontal scrolling.
 
+A send that fails, whether the console did not answer or answered with an error, is
+reported. In the terminal view, and for attachments sent with no text from either view,
+a note above the input line says `not sent to` the session and why. The message goes
+back into the composer if you are still on that window and have not started another;
+otherwise the note holds its text and file names until you dismiss it.<!-- (A0357, cites-as-live) -->
+
 In the read view the composer's placeholder is the session's own suggested next
 prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
 prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
@@ -419,8 +425,9 @@ is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the mo
 
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn
-replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
-empty composer. One that neither lands nor queues within 20 seconds (a slash command)
+replaces it. A send that fails stays, marked `not sent`, and its text and attachments go
+back into an empty composer, or into the note above the input line when they cannot.
+One that neither lands nor queues within 20 seconds (a slash command)
 is taken down. While the session works and nothing has come back after the prompt (or
 after prose, or after an answered question), a bare live line holds the place:
 `working`, a time counting from that item, the pending dot, no count and no tap. The

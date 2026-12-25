@@ -1066,6 +1066,14 @@ function takeTray() {
   return paths;
 }
 
+// Attachments of a send that failed, back ahead of any added since. Their uploads are
+// still on the box; only the thumbnail URLs `takeTray` revoked are made again.
+function returnToTray(items) {
+  for (const t of items) if (t.url) t.url = URL.createObjectURL(t.file);
+  tray.unshift(...items);
+  renderTray();
+}
+
 // The desktop layouts above hang off a body class, kept in step with app.js's own
 // desktop test so the two cannot disagree about which surface this is.
 function syncDesktopClass() {
