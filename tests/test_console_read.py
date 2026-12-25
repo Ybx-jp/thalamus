@@ -394,6 +394,17 @@ def test_cold_open_is_bounded_and_keeps_the_newest(tmp_path):
     assert tail[-1]["text"] == "m99"            # truncating the head, never the tail
 
 
+def test_a_page_of_earlier_items_stops_short_of_what_the_page_holds(tmp_path):
+    path = tmp_path / "s.jsonl"
+    write_jsonl(path, [assistant({"type": "text", "text": f"m{i}"}) for i in range(100)])
+    feed = tr.Feed(session_id="s", path=path)
+    feed.refresh()
+    first = feed.since(0, limit=10)[0]["id"]
+    page = feed.from_item(first - 5, first)
+    assert [i["text"] for i in page] == [f"m{i}" for i in range(85, 90)]
+    assert feed.from_item(first)[-1]["text"] == "m99"      # no `before`: to the newest
+
+
 def test_feed_store_evicts_least_recently_used(tmp_path):
     store = tr.FeedStore(cap=2)
     for name in ("a", "b", "c"):

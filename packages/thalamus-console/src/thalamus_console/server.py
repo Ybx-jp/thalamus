@@ -203,8 +203,8 @@ _FEEDS = None
 READ_EPOCH = f"{os.getpid()}-{time.time_ns()}"
 
 # The read view's call rows in plain words (`phrase.py`): one cache and one worker for
-# the process, built on first use. A poll looks over this many of the feed's newest
-# items for phrases that arrived after the client's last poll.
+# the process, built on first use. A poll queues unphrased calls from this many of the
+# feed's newest items; one further back is queued when the reader loads it.
 _PHRASER = None
 PHRASE_SCAN = 200
 
@@ -245,9 +245,10 @@ def _name_senders(cfg: Config, wired: list[dict]) -> list[dict]:
     return out
 
 
-def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> dict:
+def _phrase_items(wired: list[dict], held: list[dict], since_version: int) -> dict:
     """Give each served call its label and phrase; return the phrases that arrived for
-    calls the client already holds, by item id, newer than `since_version`.
+    calls the client already holds, by item id, newer than `since_version`. `held` is
+    every item the server keeps, since the reader may have loaded any of them.
 
     A call whose input carries a `description` is phrased by it, verbatim, and never
     queued. Any other call with no phrase yet is served with an empty one, so its row
@@ -265,7 +266,7 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
 
     # Queued in feed order, oldest first, so the phraser's newest-first batches start
     # at the bottom of the feed, where the reader is.
-    for it in recent:
+    for it in held[-PHRASE_SCAN:]:
         if wanted(it) and ph.lookup(it.get("summary") or "")[0] is None:
             ph.want(it["name"], it.get("summary") or "")
     sent = set()
@@ -281,7 +282,7 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
         it["label"] = label(it["name"])
         it["phrase"] = phrase
     later = {}
-    for it in recent:
+    for it in held:
         if it.get("kind") != "tool" or it.get("description") or it["id"] in sent:
             continue
         phrase, version = ph.lookup(it.get("summary") or "")
@@ -3254,11 +3255,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"available": False, "reason": reason,
                                         "permission_mode_read": reason,
                                         "epoch": READ_EPOCH})
-            # `from` asks for every item from one id on, regardless of `since`: the
-            # media list's "jump to turn" for a turn older than the cold-open tail.
+            # `from` asks for the items from one id on, regardless of `since`, and
+            # `before` ends them short of another: the items older than the ones the
+            # page holds, for a scroll to the top or a jump to an older turn.
             start = query_int(q.get("from", [""])[0], signed=False)
+            before = query_int(q.get("before", [""])[0], signed=False)
             with READ_LOCK:
-                items = (feed.from_item(start) if start
+                items = (feed.from_item(start, before) if start
                          else feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0))
                 # The work lines for every run these items belong to, and always the
                 # trailing one: whether it is still working can change with no item
@@ -3289,7 +3292,7 @@ class Handler(BaseHTTPRequestHandler):
                 pv = query_int(q.get("pv", ["0"])[0], signed=False) or 0
                 phrase_version = phraser().version
                 wired = _name_senders(self.cfg, tr.wire(items))
-                phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                phrases = _phrase_items(wired, list(feed.items), pv)
                 # What is still running in the background, for the strip (designer,
                 # frames 13–13c): reduced here, drawn as given. The whole transcript
                 # feeds it, not the cold-open tail, so a monitor armed hours ago is
