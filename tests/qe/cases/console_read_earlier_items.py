@@ -2,9 +2,9 @@
 
 A cold open of the read view sends the newest `COLD_OPEN_ITEMS` items
 (`Handler`'s `/api/read` passes the constant to `Feed.since`). The server holds up to
-`MAX_ITEMS` and serves them to a caller that names one (`from=<item id>`), but the page
-asks that way only when a media entry or a background task is jumped to. Scrolling to
-the top of the feed asks for nothing, so the earlier items are out of reach there.
+`MAX_ITEMS`, and the page has to ask for the older ones when the reader scrolls to the
+top of the feed; a page that asks only on a media or background-task jump leaves them
+out of reach there. Issue #590; this case is its regression guard.
 
 The oracle is what the read view holds. A real console serves a planted transcript of
 `TURNS` items, fewer than `MAX_ITEMS`; the page's own scripts run in node over
@@ -17,9 +17,10 @@ button in the pane all satisfy that, and nothing is asserted of items past `MAX_
 to item 1 draws all `TURNS` turns: the server still holds them and this DOM shows them
 once the page asks. Without that the case reports a collapsed control, not the defect.
 
-**Driven green.** Give `els.wrap` a `scroll` listener in `app.js` that, at the top, reads
-`api/read?index=<idx>&from=<first held id - 60>`, merges the items the way `jumpToCall`
-does and calls `renderRead`.
+**Driven red.** Point `QE_CONSOLE_SRC` at a copy of `packages/thalamus-console/src` whose
+`app.js` does not load earlier items on scroll (the parent of the commit that fixed #590
+is one): the reader reaches 60 of the 150 turns, oldest QE-TURN-091, and the control
+draws all of them.
 """
 
 from __future__ import annotations
@@ -96,4 +97,5 @@ CASE = Case(
     summary="every item the server holds can be reached by scrolling up in the read view",
     run=run,
     issue=590,
+    fixed=True,
 )
