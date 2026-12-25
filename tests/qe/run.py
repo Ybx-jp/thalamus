@@ -89,6 +89,7 @@ CASE_MODULES = (
     "qe.cases.console_host_gate_hostile_shapes",
     "qe.cases.console_host_gate_ambiguous_host",
     "qe.cases.bootstrap_list_crash",
+    "qe.cases.extract_bare_lists_nothing",
     "qe.cases.pin_room_from_env",
     "qe.cases.confined_scope_spawn",
     "qe.cases.confined_socket_routes",

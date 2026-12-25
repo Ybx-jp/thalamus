@@ -12,6 +12,7 @@
     "exit 2, which is deliberate - a silently-fixed defect hides the next regression at that site."
   ],
   "expectations": [
+    {"case": "extract-without-projects-lists-nothing", "failure_class": "doc-code-drift", "witness_contains": "stdout='Specify project dir(s); `thalamus bootstrap` lists what is available.'", "triaged_at_rev": "726098f", "note": "Issue #648. extract's projects help promises 'Omit to list what is available'; _candidates_claude prints a pointer to bootstrap and names no project dir. The pin is that pointer sentence; a fix that lists the project dirs changes stdout and this entry goes stale."},
     {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
