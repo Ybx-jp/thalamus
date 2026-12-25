@@ -97,6 +97,7 @@ CASE_MODULES = (
     "qe.cases.console_ledger_utf8_split",
     "qe.cases.console_shorten_inner_cwd",
     "qe.cases.console_feed_odd_record_loses_tail",
+    "qe.cases.console_monitor_event_line_breaks",
     "qe.cases.console_send_bool_index",
     "qe.cases.console_send_failure_silent",
     "qe.cases.console_close_reads_pane_death",
