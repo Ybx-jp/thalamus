@@ -2334,6 +2334,30 @@ def test_a_message_the_input_keeps_is_not_acknowledged(tmp_path, monkeypatch):
     assert sent == 2
 
 
+def test_a_send_during_anothers_settle_waits_for_its_enter(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "CLAUDE_COMPOSER_SETTLE_S", 1.0)
+    serving = _serving(Config(project_root=tmp_path, scan_roots=[tmp_path], session="s"),
+                       WINDOW_FIELDS)
+    with serving as post:
+        def send(text):
+            thread = threading.Thread(target=post, args=("/api/send", {"index": 0, "text": text}))
+            thread.start()
+            return thread
+
+        first = send("first")
+        deadline = time.monotonic() + 5
+        while not any(c[-1] == "first" for c in serving.fake.calls):
+            assert time.monotonic() < deadline, serving.fake.calls
+            time.sleep(0.005)
+        second = send("second")
+        # A key is not a message: it goes in while the first is still settling.
+        assert post("/api/key", {"index": 0, "key": "escape"})[0] == 200
+        first.join(5)
+        second.join(5)
+        keys = [c[-1] for c in serving.fake.calls if c[0] == "send-keys"]
+    assert keys == ["first", "Escape", "Enter", "second", "Enter"]
+
+
 # ---- the read view's read-status field ----
 
 

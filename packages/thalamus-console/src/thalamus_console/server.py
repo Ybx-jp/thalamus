@@ -1598,6 +1598,22 @@ def input_box(screen: str) -> str | None:
     return "".join("".join(text for text, _ in rows).split())
 
 
+_TYPING: dict[str, threading.Lock] = {}
+_TYPING_LOCK = threading.Lock()
+
+
+def typing_into(target: str) -> threading.Lock:
+    """The lock held from a message's first key to its last Enter, one per window.
+
+    A message waits between its text and its Enter, and requests are served on threads:
+    without this, a second message sent inside that wait is typed onto the end of the
+    first and both go in as one (A0366, cites-as-live). `/api/key` does not take it, so
+    Ctrl-C and Escape never wait for a send.
+    """
+    with _TYPING_LOCK:
+        return _TYPING.setdefault(target, threading.Lock())
+
+
 def submit_prompt(cfg: Config, idx: int, target: str, typed: str) -> bool:
     """Press Enter on text just typed into a Claude Code pane, and say whether the text
     left the input.
@@ -3816,7 +3832,9 @@ class Handler(BaseHTTPRequestHandler):
             # SEND on an empty read-view composer: the session's suggestion, whole, for
             # the composer, with the session's own input left empty.
             win = next((w for w in windows if w["index"] == idx), None)
-            return self._send(*take_suggestion(self.cfg, idx, target, win))
+            with typing_into(target):
+                reply = take_suggestion(self.cfg, idx, target, win)
+            return self._send(*reply)
 
         if path == "/api/send":
             # No `waiting` pre-flight here, and that is not an oversight — it is the
@@ -3846,26 +3864,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "attach names a file that is not an upload"})
             win = next((w for w in windows if w["index"] == idx), None)
             dropped = len(text) - len(typeable(text))
-            if typeable(text):
-                tmux("send-keys", "-t", target, *literal_text_args(text))
-            if files:
-                _attach(target, files, text, claude=bool(win) and win.get("harness",
-                                                                       "claude") == "claude")
-            if data.get("submit", True):
-                harness = (win.get("harness") or "claude") if win else ""
-                if win and harness == "claude" and not win.get("shell") and (text or files):
-                    # `_attach` types after the text, so the last file ends the input.
-                    typed = str(files[-1]) if files else text
-                    if not submit_prompt(self.cfg, idx, target, typed):
-                        # `kept`: the text is still in the session's input, so a client
-                        # that put it back in its composer would have it twice.
-                        return self._send(409, {
-                            "error": "not submitted: the message is still in the "
-                                     "session's input", "kept": True})
-                else:
-                    if text and harness == "codex":
-                        time.sleep(CODEX_COMPOSER_SETTLE_S)
-                    tmux("send-keys", "-t", target, "Enter")
+            harness = (win.get("harness") or "claude") if win else ""
+            kept = False
+            with typing_into(target):
+                if typeable(text):
+                    tmux("send-keys", "-t", target, *literal_text_args(text))
+                if files:
+                    _attach(target, files, text, claude=harness == "claude")
+                if data.get("submit", True):
+                    if win and harness == "claude" and not win.get("shell") and (text or files):
+                        # `_attach` types after the text, so the last file ends the input.
+                        typed = str(files[-1]) if files else text
+                        kept = not submit_prompt(self.cfg, idx, target, typed)
+                    else:
+                        if text and harness == "codex":
+                            time.sleep(CODEX_COMPOSER_SETTLE_S)
+                        tmux("send-keys", "-t", target, "Enter")
+            if kept:
+                # `kept`: the text is still in the session's input, so a client that put
+                # it back in its composer would have it twice.
+                return self._send(409, {"error": "not submitted: the message is still in "
+                                                 "the session's input", "kept": True})
             return self._send(200, {"ok": True, **({"dropped_controls": dropped}
                                                    if dropped else {})})
 
@@ -3931,9 +3950,10 @@ def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
 
     def send(idx: int, text: str) -> None:
         target = f"{cfg.session}:{idx}"
-        if typeable(text):
-            tmux("send-keys", "-t", target, *literal_text_args(text))
-        tmux("send-keys", "-t", target, "Enter")
+        with typing_into(target):
+            if typeable(text):
+                tmux("send-keys", "-t", target, *literal_text_args(text))
+            tmux("send-keys", "-t", target, "Enter")
 
     def feed(idx: int, since: int):
         _w, f, _reason = read_feed(cfg, idx)

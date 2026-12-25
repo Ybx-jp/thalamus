@@ -427,7 +427,9 @@ there; if it stays after that, the reply is a `409` with
 The prompt is then marked `not submitted: still in the session's input` until the
 transcript shows it, and its text is not put back in the composer, where a second SEND
 would double it.<!-- (A0364, cites-as-live) -->
-One that neither lands nor queues within 20 seconds (a slash command) is taken down.
+A second message to the same window waits for the first one's last Enter; a key does
+not.<!-- (A0366, cites-as-live) -->
+A prompt that neither lands nor queues within 20 seconds (a slash command) is taken down.
 While the session works and nothing has come back after the prompt (or after prose, or after an
 answered question), a bare live line holds the place:
 `working`, a time counting from that item, the pending dot, no count and no tap. The
