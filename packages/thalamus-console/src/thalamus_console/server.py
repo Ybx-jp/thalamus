@@ -3638,6 +3638,7 @@ class Handler(BaseHTTPRequestHandler):
                         "name": delivery.target.name,
                         "status": delivery.target.status,
                         "performed": delivery.performed,
+                        "confirmation": delivery.confirmation,
                         "refusal": delivery.target.refusal or delivery.error,
                     }
                     for delivery in result.deliveries
