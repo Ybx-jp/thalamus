@@ -1114,6 +1114,67 @@ def tmux(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(tmux_argv(*args), capture_output=True, text=True, timeout=5)
 
 
+def type_text(target: str, text: str) -> str:
+    """Put `text` into a pane as data. Returns "" once it is there, or why it is not.
+
+    tmux refuses a `send-keys` whose arguments exceed its message size (about 16 KB on
+    3.4, `command too long`), and past the kernel's own argument limit tmux never starts.
+    Either way nothing was typed, so the text goes again through a tmux buffer, which has
+    neither limit. A caller that gets an error back must not press Enter: the prompt may
+    not hold the text. (A0359, cites-as-live)
+    """
+    text = typeable(text)
+    if not text:
+        return ""
+    try:
+        typed = tmux("send-keys", "-t", target, *literal_text_args(text))
+    except OSError as exc:
+        if exc.errno != errno.E2BIG:
+            return f"tmux did not run: {exc.strerror}"
+    except subprocess.TimeoutExpired:
+        return "tmux did not answer"
+    else:
+        if typed.returncode == 0:
+            return ""
+        refusal = typed.stderr.strip() or "send-keys refused the text"
+        if "too long" not in refusal:
+            return refusal
+    return _paste_text(target, text)
+
+
+def _paste_text(target: str, text: str) -> str:
+    """`type_text` for a text too long for one tmux command: load it, paste it, wait.
+
+    The paste is bracketed where the pane's program asked for that (`-p`) and keeps its
+    newlines as typed text does (`-r`). The buffer has a name of its own, for the reason
+    `_attach` gives, and is deleted whether or not the paste happened.
+    """
+    buf = f"thalamus-send-{uuid.uuid4().hex}"
+    delivered = False
+    try:
+        # A file, readable by this user alone and gone when the block ends.
+        with tempfile.NamedTemporaryFile(prefix="thalamus-send-") as f:
+            f.write(text.encode())
+            f.flush()
+            loaded = tmux("load-buffer", "-b", buf, f.name)
+        if loaded.returncode != 0:
+            return loaded.stderr.strip() or "load-buffer refused the text"
+        pasted = tmux("paste-buffer", "-p", "-r", "-d", "-b", buf, "-t", target)
+        if pasted.returncode != 0:
+            return pasted.stderr.strip() or "paste-buffer refused the text"
+        delivered = True
+    except OSError as exc:
+        return f"the text could not be handed to tmux: {exc.strerror}"
+    except subprocess.TimeoutExpired:
+        return "tmux did not answer"
+    finally:
+        if not delivered:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                tmux("delete-buffer", "-b", buf)
+    time.sleep(PASTE_SETTLE_S)
+    return ""
+
+
 def _upload_path(path: str) -> Path | None:
     from thalamus_console import media as md
     return md.is_upload(path)
@@ -3769,8 +3830,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "attach names a file that is not an upload"})
             win = next((w for w in windows if w["index"] == idx), None)
             dropped = len(text) - len(typeable(text))
-            if typeable(text):
-                tmux("send-keys", "-t", target, *literal_text_args(text))
+            # A failure ends the send here: no attachment and no Enter into a prompt
+            # that may not hold the text.
+            failed = type_text(target, text)
+            if failed:
+                return self._send(502, {"error": f"sending the text failed: {failed}"})
             if files:
                 _attach(target, files, text, claude=bool(win) and win.get("harness",
                                                                        "claude") == "claude")
