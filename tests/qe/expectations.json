@@ -165,6 +165,13 @@
       "witness_contains": "agent out (status busy): no clock in roster, read view; shell out (status shell): no clock in roster, read view; monitor out (status shell): no clock in roster, read view",
       "triaged_at_rev": "726098f",
       "note": "Issue #592. _cache_shown draws the clock only for a blocked session or one whose activity is set and not busy. With only a background shell or monitor out Claude Code reports the status `shell`, which attach_blocked drops to no activity; with a background agent out it stays `busy` past the turn's end. The controls (idle shows the clock, a running turn with the agent already out shows none) are asserted in the case. A fix covering only one of the two statuses changes the witness and shows as drift; one covering both makes this entry stale."
+    },
+    {
+      "case": "uninstall-untouched-message-matches-removal",
+      "failure_class": "doc-code-drift",
+      "witness_contains": "printed '~/.thalamus/ and the transcript archive are untouched' and removed ['hook-library'] from ~/.thalamus/",
+      "triaged_at_rev": "edd8013",
+      "note": "Issue #670. install.run's uninstall branch prints that ~/.thalamus/ is untouched, while uninstall() unlinks ~/.thalamus/hook-library (and ~/.thalamus/python for a wheel install). The pin is the claim beside the removed record; rewording the message to match, or keeping the records, makes this entry go stale."
     }
   ]
 }
