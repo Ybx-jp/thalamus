@@ -16,14 +16,19 @@ session waiting only on one is a session whose turn is over.
   the transcript can: the turn's last record is a `system` / `turn_duration`, here with
   `pendingBackgroundAgentCount`.
 
-The console reads `shell` as no activity at all and `busy` as a running turn, and draws no
-clock for either. One session's descriptor and transcript are replayed through those
+The console reads `shell` as a finished turn, and takes a `busy` session's turn as over when
+its transcript says so. One session's descriptor and transcript are replayed through those
 states, and the clock is read off both surfaces, `/api/panes` and `/api/read`.
 
 **Controls.** The same session idle carries the clock on both surfaces, so a missing clock
 is not a transcript or a descriptor the console never read. The turn that launched the
 agent carries none while it is still running, with the agent already out and the status
 the same `busy`, so a repair that shows the clock on every busy session stays red.
+
+**Driven red** through `QE_CONSOLE_SRC` against mutated copies of the console: with
+`attach_blocked`'s `SHELL_STATUS` branch off, the shell and monitor states lose the clock;
+with `_cache_shown` true for every `busy` session, the running-turn control fails; with the
+console from before the repair, all three states lose it.
 """
 
 from __future__ import annotations
@@ -197,4 +202,5 @@ CASE = Case(
             "in the read view while a background agent, shell or monitor is out",
     run=run,
     issue=592,
+    fixed=True,
 )

@@ -549,7 +549,9 @@ def attach_blocked(windows: list[dict]) -> None:
     handed the word to draw for one that does not, never the status field it would
     need in order to decide either for itself. One owner computes, the client renders.
 
-    `activity` is that word — `idle`, `busy`, or empty when the status is neither. It
+    `activity` is that word — `idle`, `busy`, or empty when the status is neither. A
+    session whose turn ended with a background shell or monitor still running reports
+    `shell`, and its word is `idle` (A0365, cites-as-live). It
     travels under a display name rather than as `status` because the row's whole job
     is to print it: a field named for the policy value invites a second reading of
     the thing this function exists to reduce. `activity_since` carries the transition
@@ -630,6 +632,8 @@ def attach_blocked(windows: list[dict]) -> None:
                 # had finished is a finding; an elapsed on every idle row is motion on
                 # most rows at once, which costs the loud channel what it is worth.
                 w["activity_since"] = (session.status_updated_at / 1000) or None
+        elif session.status == dispatch.SHELL_STATUS:
+            w["activity"] = dispatch.IDLE_STATUS
 
 
 # The vocabulary of `permission_mode_read`, the read-status field `/api/read`
@@ -688,47 +692,55 @@ _CLOCKS = CacheClocks()
 _CACHE_PATHS: dict[str, Path] = {}
 
 
-def _cache_shown(w: dict) -> bool:
+def _cache_row(w: dict) -> bool:
+    """Whether a window can carry the cache's clock at all: a live Claude Code session,
+    the one harness whose transcript carries usage, whose status could be observed."""
+    return not (w.get("shell") or w.get("dead")) and bool(w.get("observed")) \
+        and (w.get("harness") or "claude") == "claude"
+
+
+def _cache_shown(w: dict, path: Path | None = None) -> bool:
     """Whether a window's row may carry the cache's clock (designer, frames 15, 16).
 
     Only once the turn is over — idle, or stopped waiting on the operator — since every
-    call a running turn makes refreshes the cache, and only for a Claude Code session,
-    the one harness whose transcript carries usage. Not on a shell, an ended window, or
-    a row whose liveness could not be observed: a turn might be refreshing that one.
-    Read off the reduction `attach_blocked` already made, so the two cannot disagree.
+    call a running turn makes refreshes the cache. Not on a row whose liveness could not
+    be observed: a turn might be refreshing that one. Read off the reduction
+    `attach_blocked` already made, so the two cannot disagree.
+
+    A `busy` session is running a turn or waiting on a background agent, and its status
+    does not say which; the transcript at `path` does (A0365, cites-as-live). A busy row
+    with no transcript to read shows no clock. The caller holds `READ_LOCK`.
     """
-    if w.get("shell") or w.get("dead") or (w.get("harness") or "claude") != "claude":
-        return False
-    if not w.get("observed"):
+    if not _cache_row(w):
         return False
     if w.get("blocked"):
         return True
     dispatch = dispatch_module()
-    return bool(w.get("activity")) and dispatch is not None \
-        and w["activity"] != dispatch.BUSY_STATUS
+    if dispatch is None or not w.get("activity"):
+        return False
+    return w["activity"] != dispatch.BUSY_STATUS or _CLOCKS.waiting_on_agents(path)
 
 
-def cache_for(w: dict, path: Path | None = None) -> dict | None:
+def cache_for(w: dict) -> dict | None:
     """`{"expires_at", "ttl", "tokens"}` for a window that went through
     `attach_blocked` and carries its `session_id`, or None when it shows no clock.
     The client works out the minutes left against its own clock at draw time."""
-    if not _cache_shown(w):
+    if not _cache_row(w):
         return None
     tr = transcript_module()
-    if path is None:
-        sid = w.get("session_id") or ""
-        path = _CACHE_PATHS.get(sid)
-        if path is None and sid and tr is not None:
-            path = tr.transcript_path(sid, w.get("cwd") or "")
-            if path is not None:
-                _CACHE_PATHS[sid] = path
+    sid = w.get("session_id") or ""
+    path = _CACHE_PATHS.get(sid)
+    if path is None and sid and tr is not None:
+        path = tr.transcript_path(sid, w.get("cwd") or "")
+        if path is not None:
+            _CACHE_PATHS[sid] = path
     with READ_LOCK:
-        return _CLOCKS.state(path)
+        return _cache_or_none(w, path)
 
 
-def _cache_or_none(w: dict, path: Path) -> dict | None:
+def _cache_or_none(w: dict, path: Path | None) -> dict | None:
     """`cache_for` inside a request that already holds `READ_LOCK`."""
-    return _CLOCKS.state(path) if _cache_shown(w) else None
+    return _CLOCKS.state(path) if _cache_shown(w, path) else None
 
 
 def attach_cache(windows: list[dict]) -> None:
