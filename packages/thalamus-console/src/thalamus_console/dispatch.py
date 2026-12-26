@@ -119,6 +119,9 @@ IDLE_STATUS = "idle"
 BUSY_STATUS = "busy"
 DELIVERABLE_STATUSES = (IDLE_STATUS, BUSY_STATUS)
 WAITING_STATUS = "waiting"
+SHELL_STATUS = "shell"
+# The turn is over and a background shell or monitor is still running
+# (A0365, cites-as-live). Not deliverable: a send into it has not been measured.
 
 # What a send was seen to do, one per performed delivery. Only the first says the
 # session holds the message; no value says "queued", because nothing observed here does.

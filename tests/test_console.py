@@ -149,6 +149,8 @@ def test_an_unobservable_session_is_not_reported_as_unblocked(monkeypatch):
     class _Dispatch:
         WAITING_STATUS = "waiting"
         BUSY_STATUS = "busy"
+        SHELL_STATUS = "shell"
+        IDLE_STATUS = "idle"
         DELIVERABLE_STATUSES = ("idle", "busy")
 
         class quick:
@@ -216,6 +218,8 @@ def test_a_room_members_row_is_read_from_the_rooms_own_config_dir(monkeypatch):
     class _Dispatch:
         WAITING_STATUS = "waiting"
         BUSY_STATUS = "busy"
+        SHELL_STATUS = "shell"
+        IDLE_STATUS = "idle"
         DELIVERABLE_STATUSES = ("idle", "busy")
 
         class quick:
@@ -637,6 +641,8 @@ def test_the_state_word_is_composed_here_and_only_busy_earns_a_clock(monkeypatch
     class _Dispatch:
         WAITING_STATUS = "waiting"
         BUSY_STATUS = "busy"
+        SHELL_STATUS = "shell"
+        IDLE_STATUS = "idle"
         DELIVERABLE_STATUSES = ("idle", "busy")
 
         class quick:

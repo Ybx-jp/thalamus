@@ -40,6 +40,15 @@ The reference gives the live session's `status` as one of busy, waiting or idle,
 
 ## Verdicts
 
+- 2026-12-25T13:34:04-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "attach_blocked" =sha256:2ab501524f43b4d966b8186b26989182ab6f4567d5ba7c76b4e6ee556b81d143
+  artifact: sha256:72cb4a4e83bccd16ff80e78db8c9a7d7e2b8a1c6d3ca49d913c311748b292cd2
+  note: propagated from a moved ground
+
+- 2026-12-25T13:35:26-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/server.py § "attach_blocked" =sha256:72cb4a4e83bccd16ff80e78db8c9a7d7e2b8a1c6d3ca49d913c311748b292cd2
+  note: attach_blocked now also reads status `shell`, wording it `idle`. `blocked` is still set from `status == waiting` and nothing else, so the assertion is unaffected.
+
 ## References
 
 - docs/console.md · standing · cites-as-live

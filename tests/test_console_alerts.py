@@ -222,6 +222,52 @@ def test_the_roster_serves_each_rows_clock(console, monkeypatch):  # noqa: F811
     assert json.loads(raw)["windows"][0]["cache"] is None
 
 
+def turn_end(at, agents=0):
+    return {"type": "system", "subtype": "turn_duration", "durationMs": 9, "timestamp": at,
+            **({"pendingBackgroundAgentCount": agents} if agents else {})}
+
+
+def test_a_turn_that_ends_with_agents_out_waits_until_the_next_turn(tmp_path):
+    log = tmp_path / "s.jsonl"
+    clocks = pc.CacheClocks()
+    write(log, [user("go"), spoke("2026-12-01T10:00:00Z", made=500, h1=500)])
+    assert not clocks.waiting_on_agents(log)
+    write(log, [turn_end("2026-12-01T10:00:01Z")])       # nothing left running
+    assert not clocks.waiting_on_agents(log)
+    write(log, [turn_end("2026-12-01T10:00:02Z", agents=1)])
+    assert clocks.waiting_on_agents(log)
+    write(log, [{"type": "queue-operation", "operation": "enqueue", "content": "x"},
+                {**user("inside the agent"), "isSidechain": True}])
+    assert clocks.waiting_on_agents(log)
+    write(log, [user("<task-notification>")])            # the notice starts a turn
+    assert not clocks.waiting_on_agents(log)
+    assert not clocks.waiting_on_agents(None)
+
+
+def test_both_routes_serve_the_clock_while_background_work_runs(console, monkeypatch):  # noqa: F811
+    # Keyed by session id, which every test's console shares.
+    monkeypatch.setattr(server, "_CACHE_PATHS", {})
+    monkeypatch.setattr(server, "capture", lambda *a, **k: "")
+    monkeypatch.setattr(server, "alternate_screens", lambda cfg: set())
+
+    def served():
+        _, _, panes = console.request("GET", "/api/panes")
+        _, _, read = console.request("GET", "/api/read?index=0&since=0")
+        (w,) = json.loads(panes)["windows"]
+        return w["activity"], w["cache"] is not None, json.loads(read)["cache"] is not None
+
+    console.append([stamped(user("go"), "2026-12-01T10:00:00Z"),
+                    spoke("2026-12-01T10:00:05Z", read=90000, made=4000, h1=4000)])
+    _descriptor_says(monkeypatch, "shell")
+    assert served() == ("idle", True, True)
+    _descriptor_says(monkeypatch, "busy")
+    assert served() == ("busy", False, False)
+    console.append([turn_end("2026-12-01T10:00:06Z", agents=1)])
+    assert served() == ("busy", True, True)
+    console.append([stamped(user("next"), "2026-12-01T10:01:00Z")])
+    assert served() == ("busy", False, False)
+
+
 def test_rows_that_never_show_a_clock():
     idle = {"observed": True, "blocked": False, "activity": "idle", "harness": "claude"}
 

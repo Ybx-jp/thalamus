@@ -474,8 +474,9 @@ background agent runs inside the Claude Code process, so it died with the proces
 launched it, and Claude Code writes no end for it.<!-- (A0337, cites-as-live) -->
 Nothing is inferred from elapsed time and nothing is read from the pane.
 
-**The prompt cache.** Once a turn is over (the session idle, or stopped waiting on
-you), a line above the session bar says how long its cached context has left:
+**The prompt cache.** Once a turn is over (the session idle, stopped waiting on you, or
+waiting on a background agent, shell or monitor<!-- (A0365, cites-as-live) -->),
+a line above the session bar says how long its cached context has left:
 `cache warm · 41 min left` with `until 21:52` at the right and a 2 px bar of the time
 left. At ten minutes or less it reads `cache expires in 6 min` in the pending colour,
 with `after that, a message re-reads up to 94k tokens` under it; a 5-minute cache reads
@@ -1310,14 +1311,16 @@ keeps that true.
   reporting "not stuck" on evidence that says nothing is the failure the indicator
   exists to remove.
 - **The state word is composed by the server, not chosen by the client.** `activity`
-  is `idle`, `busy`, or empty when the status is neither — a display word the row
-  prints, deliberately not carried as `status`, because a field named for the policy
-  value invites a second reading of what the reduction exists to consume. Which
-  states are worth a clock is decided in the same place: `activity_since` carries the
-  transition stamp for `busy` and is null for `idle`, and the client draws an elapsed
-  exactly when the stamp is present. Both are empty on an unobserved row — without a
-  descriptor the words are equally unknown, so observability travels as one fact
-  about the row rather than as an absence repeated across each field.
+  is `idle`, `busy`, or empty when the status is neither (a session whose turn ended
+  with a background shell or monitor still running is
+  `idle`<!-- (A0365, cites-as-live) -->) — a display word the row prints, deliberately
+  not carried as `status`, because a field named for the policy value invites a second
+  reading of what the reduction exists to consume. Which states are worth a clock is
+  decided in the same place: `activity_since` carries the transition stamp for `busy`
+  and is null for `idle`, and the client draws an elapsed exactly when the stamp is
+  present. Both are empty on an unobserved row — without a descriptor the words are
+  equally unknown, so observability travels as one fact about the row rather than as
+  an absence repeated across each field.
 - **The lifecycle flags are start stamps, not booleans.** A restart or close in
   flight records the epoch second it began, and `grace_s` rides the same payload, so
   elapsed time is renderable and a flag leaked by a dead worker reports its own age
