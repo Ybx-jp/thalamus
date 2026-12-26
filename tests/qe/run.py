@@ -76,6 +76,7 @@ CASE_MODULES = (
     "qe.cases.uninstall_roundtrip",
     "qe.cases.uninstall_subagent_model_residue",
     "qe.cases.uninstall_spares_hand_written_agents",
+    "qe.cases.uninstall_untouched_message",
     "qe.cases.suite_containment",
     "qe.cases.published_config",
     "qe.cases.published_host_addresses",
