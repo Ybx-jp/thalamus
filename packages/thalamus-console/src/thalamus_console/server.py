@@ -204,8 +204,8 @@ _FEEDS = None
 READ_EPOCH = f"{os.getpid()}-{time.time_ns()}"
 
 # The read view's call rows in plain words (`phrase.py`): one cache and one worker for
-# the process, built on first use. A poll looks over this many of the feed's newest
-# items for phrases that arrived after the client's last poll.
+# the process, built on first use. A poll queues unphrased calls from this many of the
+# feed's newest items; one further back is queued when the reader loads it.
 _PHRASER = None
 PHRASE_SCAN = 200
 
@@ -246,9 +246,10 @@ def _name_senders(cfg: Config, wired: list[dict]) -> list[dict]:
     return out
 
 
-def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> dict:
+def _phrase_items(wired: list[dict], held: list[dict], since_version: int) -> dict:
     """Give each served call its label and phrase; return the phrases that arrived for
-    calls the client already holds, by item id, newer than `since_version`.
+    calls the client already holds, by item id, newer than `since_version`. `held` is
+    every item the server keeps, since the reader may have loaded any of them.
 
     A call whose input carries a `description` is phrased by it, verbatim, and never
     queued. Any other call with no phrase yet is served with an empty one, so its row
@@ -266,7 +267,7 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
 
     # Queued in feed order, oldest first, so the phraser's newest-first batches start
     # at the bottom of the feed, where the reader is.
-    for it in recent:
+    for it in held[-PHRASE_SCAN:]:
         if wanted(it) and ph.lookup(it.get("summary") or "")[0] is None:
             ph.want(it["name"], it.get("summary") or "")
     sent = set()
@@ -282,7 +283,7 @@ def _phrase_items(wired: list[dict], recent: list[dict], since_version: int) -> 
         it["label"] = label(it["name"])
         it["phrase"] = phrase
     later = {}
-    for it in recent:
+    for it in held:
         if it.get("kind") != "tool" or it.get("description") or it["id"] in sent:
             continue
         phrase, version = ph.lookup(it.get("summary") or "")
@@ -550,7 +551,9 @@ def attach_blocked(windows: list[dict]) -> None:
     handed the word to draw for one that does not, never the status field it would
     need in order to decide either for itself. One owner computes, the client renders.
 
-    `activity` is that word — `idle`, `busy`, or empty when the status is neither. It
+    `activity` is that word — `idle`, `busy`, or empty when the status is neither. A
+    session whose turn ended with a background shell or monitor still running reports
+    `shell`, and its word is `idle` (A0365, cites-as-live). It
     travels under a display name rather than as `status` because the row's whole job
     is to print it: a field named for the policy value invites a second reading of
     the thing this function exists to reduce. `activity_since` carries the transition
@@ -631,6 +634,8 @@ def attach_blocked(windows: list[dict]) -> None:
                 # had finished is a finding; an elapsed on every idle row is motion on
                 # most rows at once, which costs the loud channel what it is worth.
                 w["activity_since"] = (session.status_updated_at / 1000) or None
+        elif session.status == dispatch.SHELL_STATUS:
+            w["activity"] = dispatch.IDLE_STATUS
 
 
 # The vocabulary of `permission_mode_read`, the read-status field `/api/read`
@@ -689,47 +694,55 @@ _CLOCKS = CacheClocks()
 _CACHE_PATHS: dict[str, Path] = {}
 
 
-def _cache_shown(w: dict) -> bool:
+def _cache_row(w: dict) -> bool:
+    """Whether a window can carry the cache's clock at all: a live Claude Code session,
+    the one harness whose transcript carries usage, whose status could be observed."""
+    return not (w.get("shell") or w.get("dead")) and bool(w.get("observed")) \
+        and (w.get("harness") or "claude") == "claude"
+
+
+def _cache_shown(w: dict, path: Path | None = None) -> bool:
     """Whether a window's row may carry the cache's clock (designer, frames 15, 16).
 
     Only once the turn is over — idle, or stopped waiting on the operator — since every
-    call a running turn makes refreshes the cache, and only for a Claude Code session,
-    the one harness whose transcript carries usage. Not on a shell, an ended window, or
-    a row whose liveness could not be observed: a turn might be refreshing that one.
-    Read off the reduction `attach_blocked` already made, so the two cannot disagree.
+    call a running turn makes refreshes the cache. Not on a row whose liveness could not
+    be observed: a turn might be refreshing that one. Read off the reduction
+    `attach_blocked` already made, so the two cannot disagree.
+
+    A `busy` session is running a turn or waiting on a background agent, and its status
+    does not say which; the transcript at `path` does (A0365, cites-as-live). A busy row
+    with no transcript to read shows no clock. The caller holds `READ_LOCK`.
     """
-    if w.get("shell") or w.get("dead") or (w.get("harness") or "claude") != "claude":
-        return False
-    if not w.get("observed"):
+    if not _cache_row(w):
         return False
     if w.get("blocked"):
         return True
     dispatch = dispatch_module()
-    return bool(w.get("activity")) and dispatch is not None \
-        and w["activity"] != dispatch.BUSY_STATUS
+    if dispatch is None or not w.get("activity"):
+        return False
+    return w["activity"] != dispatch.BUSY_STATUS or _CLOCKS.waiting_on_agents(path)
 
 
-def cache_for(w: dict, path: Path | None = None) -> dict | None:
+def cache_for(w: dict) -> dict | None:
     """`{"expires_at", "ttl", "tokens"}` for a window that went through
     `attach_blocked` and carries its `session_id`, or None when it shows no clock.
     The client works out the minutes left against its own clock at draw time."""
-    if not _cache_shown(w):
+    if not _cache_row(w):
         return None
     tr = transcript_module()
-    if path is None:
-        sid = w.get("session_id") or ""
-        path = _CACHE_PATHS.get(sid)
-        if path is None and sid and tr is not None:
-            path = tr.transcript_path(sid, w.get("cwd") or "")
-            if path is not None:
-                _CACHE_PATHS[sid] = path
+    sid = w.get("session_id") or ""
+    path = _CACHE_PATHS.get(sid)
+    if path is None and sid and tr is not None:
+        path = tr.transcript_path(sid, w.get("cwd") or "")
+        if path is not None:
+            _CACHE_PATHS[sid] = path
     with READ_LOCK:
-        return _CLOCKS.state(path)
+        return _cache_or_none(w, path)
 
 
-def _cache_or_none(w: dict, path: Path) -> dict | None:
+def _cache_or_none(w: dict, path: Path | None) -> dict | None:
     """`cache_for` inside a request that already holds `READ_LOCK`."""
-    return _CLOCKS.state(path) if _cache_shown(w) else None
+    return _CLOCKS.state(path) if _cache_shown(w, path) else None
 
 
 def attach_cache(windows: list[dict]) -> None:
@@ -1113,13 +1126,74 @@ CLOSING_LOCK = threading.Lock()
 
 # Codex batches rapidly inserted characters before committing them to its composer.
 # Enter in the same instant can finish that batch instead of submitting it, leaving
-# the operator to press Enter a second time. This is deliberately harness-specific:
-# other panes have no such settle boundary and should stay immediate.
+# the operator to press Enter a second time. Claude Code's boundary is longer
+# (`CLAUDE_COMPOSER_SETTLE_S`); a shell or a Cursor pane is typed into with no pause.
 CODEX_COMPOSER_SETTLE_S = 0.08
 
 
 def tmux(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(tmux_argv(*args), capture_output=True, text=True, timeout=5)
+
+
+def type_text(target: str, text: str) -> str:
+    """Put `text` into a pane as data. Returns "" once it is there, or why it is not.
+
+    tmux refuses a `send-keys` whose arguments exceed its message size (about 16 KB on
+    3.4, `command too long`), and past the kernel's own argument limit tmux never starts.
+    Either way nothing was typed, so the text goes again through a tmux buffer, which has
+    neither limit. A caller that gets an error back must not press Enter: the prompt may
+    not hold the text. (A0359, cites-as-live)
+    """
+    text = typeable(text)
+    if not text:
+        return ""
+    try:
+        typed = tmux("send-keys", "-t", target, *literal_text_args(text))
+    except OSError as exc:
+        if exc.errno != errno.E2BIG:
+            return f"tmux did not run: {exc.strerror}"
+    except subprocess.TimeoutExpired:
+        return "tmux did not answer"
+    else:
+        if typed.returncode == 0:
+            return ""
+        refusal = typed.stderr.strip() or "send-keys refused the text"
+        if "too long" not in refusal:
+            return refusal
+    return _paste_text(target, text)
+
+
+def _paste_text(target: str, text: str) -> str:
+    """`type_text` for a text too long for one tmux command: load it, paste it, wait.
+
+    The paste is bracketed where the pane's program asked for that (`-p`) and keeps its
+    newlines as typed text does (`-r`). The buffer has a name of its own, for the reason
+    `_attach` gives, and is deleted whether or not the paste happened.
+    """
+    buf = f"thalamus-send-{uuid.uuid4().hex}"
+    delivered = False
+    try:
+        # A file, readable by this user alone and gone when the block ends.
+        with tempfile.NamedTemporaryFile(prefix="thalamus-send-") as f:
+            f.write(text.encode())
+            f.flush()
+            loaded = tmux("load-buffer", "-b", buf, f.name)
+        if loaded.returncode != 0:
+            return loaded.stderr.strip() or "load-buffer refused the text"
+        pasted = tmux("paste-buffer", "-p", "-r", "-d", "-b", buf, "-t", target)
+        if pasted.returncode != 0:
+            return pasted.stderr.strip() or "paste-buffer refused the text"
+        delivered = True
+    except OSError as exc:
+        return f"the text could not be handed to tmux: {exc.strerror}"
+    except subprocess.TimeoutExpired:
+        return "tmux did not answer"
+    finally:
+        if not delivered:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                tmux("delete-buffer", "-b", buf)
+    time.sleep(PASTE_SETTLE_S)
+    return ""
 
 
 def _upload_path(path: str) -> Path | None:
@@ -1157,11 +1231,9 @@ def _attach(target: str, files: list[Path], text: str, claude: bool) -> None:
             tmux("paste-buffer", "-p", "-d", "-b", buf, "-t", target)
             pasted = True
         else:
-            # The trailing space closes Claude Code's path completion. A prompt that
-            # ends in a typed path has the completion menu open, and the Enter that
-            # follows accepts a completion instead of submitting (measured 2026-11-29 on
-            # 2.1.332: a typed PDF path then Enter sat unsent; the same with a space
-            # after the path submitted).
+            # The trailing space keeps the path apart from whatever is typed after an
+            # attachment staged without a submit. It is not what makes the Enter
+            # submit: `submit_prompt` is.
             tmux("send-keys", "-t", target, *literal_text_args(sep + str(path) + " "))
     if pasted:
         time.sleep(PASTE_SETTLE_S)
@@ -1563,6 +1635,101 @@ def _settled(read, done):
         time.sleep(0.05)
         value = read()
     return value
+
+
+# How long a Claude Code pane gets to read the typed text before the Enter is sent.
+# Measured on 2.1.358, 2026-12-24, with the process stopped 0.15 s at a time: 0.08 s left
+# 4 of 8 sends unsubmitted, 0.3 s none.
+CLAUDE_COMPOSER_SETTLE_S = 0.3
+# How much of the end of a sent text is looked for in the input, whitespace aside. A tall
+# input shows only its last rows, so the whole text cannot be required.
+SENT_TAIL = 40
+_RULE = "\u2500" * 3
+# What the input draws for a long paste or an attached picture, whitespace removed.
+_PLACEHOLDER = re.compile(r"\[(?:Pastedtext|Image)#\d+[^\]]*\]$")
+
+
+def input_box(screen: str) -> str | None:
+    """What a Claude Code pane's input holds, whitespace removed, or None when no input is
+    drawn. An empty input, or one showing only a dim suggestion, holds "".
+
+    Stricter than `prompt_input`, because `submit_prompt` presses Enter on the answer.
+    The last `\u276f` on a screen can be the highlighted option of a permission prompt or
+    the transcript's copy of a message just sent. The input alone has a `\u2500` rule on
+    the row above its text and another on the row below; its first row starts with the
+    glyph (`!` in shell mode), or the rule above says `\u2191 N more` when the input is too
+    tall to show its start. `screen` is a capture taken with `-e`.
+    """
+    lines = screen.split("\n")
+    drawn = [_dim_runs(line)[0] for line in lines]
+    rules = [i for i, text in enumerate(drawn) if text.startswith(_RULE)]
+    if len(rules) < 2:
+        return None
+    top, bottom = rules[-2:]
+    held = lines[top + 1:bottom]
+    if not held:
+        return None
+    if drawn[top + 1].startswith(PROMPT_GLYPH):
+        # The glyph is not dim, so it goes before asking whether the text is.
+        held[0] = held[0].partition(PROMPT_GLYPH)[2]
+    elif not drawn[top + 1].startswith("!") and "\u2191" not in drawn[top]:
+        return None
+    rows = [_dim_runs(row) for row in held]
+    if all(dim for _, dim in rows):
+        return ""
+    return "".join("".join(text for text, _ in rows).split())
+
+
+_TYPING: dict[str, threading.Lock] = {}
+_TYPING_LOCK = threading.Lock()
+
+
+def typing_into(target: str) -> threading.Lock:
+    """The lock held from a message's first key to its last Enter, one per window.
+
+    A message waits between its text and its Enter, and requests are served on threads:
+    without this, a second message sent inside that wait is typed onto the end of the
+    first and both go in as one (A0366, cites-as-live). `/api/key` does not take it, so
+    Ctrl-C and Escape never wait for a send.
+    """
+    with _TYPING_LOCK:
+        return _TYPING.setdefault(target, threading.Lock())
+
+
+def submit_prompt(cfg: Config, idx: int, target: str, typed: str) -> bool:
+    """Press Enter on text just typed into a Claude Code pane, and say whether the text
+    left the input.
+
+    Claude Code takes a long enough read as a paste, and an Enter inside a paste is a
+    newline: when the typed text and the Enter arrive in one read, the message stays in
+    the input unsubmitted (A0363, cites-as-live). So the Enter waits
+    `CLAUDE_COMPOSER_SETTLE_S`, and the input is then read back. A second Enter is sent
+    only while the input still holds the end of `typed`, or the placeholder Claude Code
+    draws for a long paste or a picture. A pane showing no input (a permission prompt, a
+    picker) gets the one Enter and no more, because there a second would answer whatever
+    came next (A0362, cites-as-live).
+    """
+    tail = "".join(typeable(typed).split())[-SENT_TAIL:]
+
+    def read() -> str | None:
+        return input_box(capture_styled(cfg, idx))
+
+    def holds(box: str | None) -> bool:
+        return bool(box and tail and (box.endswith(tail) or _PLACEHOLDER.search(box)))
+
+    time.sleep(CLAUDE_COMPOSER_SETTLE_S)
+    before = read()
+    tmux("send-keys", "-t", target, "Enter")
+    if before is None:
+        return True
+    # An input that has not drawn the text yet belongs to a pane slower than the settle,
+    # which is the one that keeps the message: an empty input there is not an answer.
+    if not holds(before) and not holds(_settled(read, holds)):
+        return True
+    if not holds(_settled(read, lambda box: not holds(box))):
+        return True
+    tmux("send-keys", "-t", target, "Enter")
+    return not holds(_settled(read, lambda box: not holds(box)))
 
 
 def screen_rev(text: str) -> str:
@@ -3262,11 +3429,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"available": False, "reason": reason,
                                         "permission_mode_read": reason,
                                         "epoch": READ_EPOCH})
-            # `from` asks for every item from one id on, regardless of `since`: the
-            # media list's "jump to turn" for a turn older than the cold-open tail.
+            # `from` asks for the items from one id on, regardless of `since`, and
+            # `before` ends them short of another: the items older than the ones the
+            # page holds, for a scroll to the top or a jump to an older turn.
             start = query_int(q.get("from", [""])[0], signed=False)
+            before = query_int(q.get("before", [""])[0], signed=False)
             with READ_LOCK:
-                items = (feed.from_item(start) if start
+                items = (feed.from_item(start, before) if start
                          else feed.since(since, tr.COLD_OPEN_ITEMS if not since else 0))
                 # The work lines for every run these items belong to, and always the
                 # trailing one: whether it is still working can change with no item
@@ -3297,7 +3466,7 @@ class Handler(BaseHTTPRequestHandler):
                 pv = query_int(q.get("pv", ["0"])[0], signed=False) or 0
                 phrase_version = phraser().version
                 wired = _name_senders(self.cfg, tr.wire(items))
-                phrases = _phrase_items(wired, list(feed.items)[-PHRASE_SCAN:], pv)
+                phrases = _phrase_items(wired, list(feed.items), pv)
                 # What is still running in the background, for the strip (designer,
                 # frames 13–13c): reduced here, drawn as given. The whole transcript
                 # feeds it, not the cold-open tail, so a monitor armed hours ago is
@@ -3649,6 +3818,7 @@ class Handler(BaseHTTPRequestHandler):
                         "name": delivery.target.name,
                         "status": delivery.target.status,
                         "performed": delivery.performed,
+                        "confirmation": delivery.confirmation,
                         "refusal": delivery.target.refusal or delivery.error,
                     }
                     for delivery in result.deliveries
@@ -3770,7 +3940,9 @@ class Handler(BaseHTTPRequestHandler):
             # SEND on an empty read-view composer: the session's suggestion, whole, for
             # the composer, with the session's own input left empty.
             win = next((w for w in windows if w["index"] == idx), None)
-            return self._send(*take_suggestion(self.cfg, idx, target, win))
+            with typing_into(target):
+                reply = take_suggestion(self.cfg, idx, target, win)
+            return self._send(*reply)
 
         if path == "/api/send":
             # No `waiting` pre-flight here, and that is not an oversight — it is the
@@ -3800,15 +3972,30 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "attach names a file that is not an upload"})
             win = next((w for w in windows if w["index"] == idx), None)
             dropped = len(text) - len(typeable(text))
-            if typeable(text):
-                tmux("send-keys", "-t", target, *literal_text_args(text))
-            if files:
-                _attach(target, files, text, claude=bool(win) and win.get("harness",
-                                                                       "claude") == "claude")
-            if data.get("submit", True):
-                if text and win and win.get("harness") == "codex":
-                    time.sleep(CODEX_COMPOSER_SETTLE_S)
-                tmux("send-keys", "-t", target, "Enter")
+            harness = (win.get("harness") or "claude") if win else ""
+            kept = False
+            with typing_into(target):
+                # A failure ends the send here: no attachment and no Enter into a prompt
+                # that may not hold the text.
+                failed = type_text(target, text)
+                if failed:
+                    return self._send(502, {"error": f"sending the text failed: {failed}"})
+                if files:
+                    _attach(target, files, text, claude=harness == "claude")
+                if data.get("submit", True):
+                    if win and harness == "claude" and not win.get("shell") and (text or files):
+                        # `_attach` types after the text, so the last file ends the input.
+                        typed = str(files[-1]) if files else text
+                        kept = not submit_prompt(self.cfg, idx, target, typed)
+                    else:
+                        if text and harness == "codex":
+                            time.sleep(CODEX_COMPOSER_SETTLE_S)
+                        tmux("send-keys", "-t", target, "Enter")
+            if kept:
+                # `kept`: the text is still in the session's input, so a client that put
+                # it back in its composer would have it twice.
+                return self._send(409, {"error": "not submitted: the message is still in "
+                                                 "the session's input", "kept": True})
             return self._send(200, {"ok": True, **({"dropped_controls": dropped}
                                                    if dropped else {})})
 
@@ -3874,9 +4061,10 @@ def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
 
     def send(idx: int, text: str) -> None:
         target = f"{cfg.session}:{idx}"
-        if typeable(text):
-            tmux("send-keys", "-t", target, *literal_text_args(text))
-        tmux("send-keys", "-t", target, "Enter")
+        with typing_into(target):
+            if typeable(text):
+                tmux("send-keys", "-t", target, *literal_text_args(text))
+            tmux("send-keys", "-t", target, "Enter")
 
     def feed(idx: int, since: int):
         _w, f, _reason = read_feed(cfg, idx)

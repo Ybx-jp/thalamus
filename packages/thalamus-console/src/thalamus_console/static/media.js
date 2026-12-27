@@ -626,14 +626,7 @@ async function scrollToTurn(idx, turn, fromItem) {
   if (loaded() === undefined && fromItem) {
     // Older than the cold-open tail: ask for everything from that turn on.
     try {
-      const r = await req(`api/read?index=${idx}&from=${fromItem}`, { cache: "no-store" });
-      const d = await r.json();
-      for (const it of d.items || []) {
-        if (!st.items.has(it.id)) st.order.push(it.id);
-        st.items.set(it.id, it);
-      }
-      st.order.sort((a, b) => a - b);
-      renderRead(idx);
+      await loadEarlier(idx, fromItem);
     } catch (e) { /* the scroll below lands on whatever is loaded */ }
   }
   const id = loaded();
@@ -1064,6 +1057,14 @@ function takeTray() {
   tray.length = 0;
   renderTray();
   return paths;
+}
+
+// Attachments of a send that failed, back ahead of any added since. Their uploads are
+// still on the box; only the thumbnail URLs `takeTray` revoked are made again.
+function returnToTray(items) {
+  for (const t of items) if (t.url) t.url = URL.createObjectURL(t.file);
+  tray.unshift(...items);
+  renderTray();
 }
 
 // The desktop layouts above hang off a body class, kept in step with app.js's own

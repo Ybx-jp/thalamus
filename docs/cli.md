@@ -301,6 +301,20 @@ thalamus room show <name>          # what one room's config dir holds
 thalamus dispatch <room> "<msg>"   # deliver to live room members; refuses on `waiting`
 ```
 
+After sending, `dispatch` waits up to 3 seconds and reports what each member
+showed:<!-- (A0358, cites-as-live) -->
+
+| Report | What it means |
+|---|---|
+| `confirmed` | the message is in the member's transcript |
+| `descriptor moved` | the member was idle and its status or `updatedAt` changed, but the message is not in its transcript |
+| `stale-busy` | the member was busy, its descriptor never moved, and the message is not in its transcript |
+| `unconfirmed` | none of the above; always the case for a Cursor member, which publishes nothing to check |
+| `typed, not submitted` | `--no-submit` was passed, so there was nothing to wait for |
+
+An unconfirmed or `stale-busy` send still exits 0, because the text was typed. Look at the
+member's pane before sending again: the text may still be in its input box.
+
 ### Ceremonies
 
 An append-only ledger of occasions, written at the start so an aborted occasion still

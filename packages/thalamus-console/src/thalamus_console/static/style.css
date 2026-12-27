@@ -491,8 +491,9 @@ ul.rd-list { list-style-type: "- "; }
   min-height: 24px;
 }
 .rd-more[hidden] { display: none; }
-/* A background task's notice: one line, no box. The status word sits in a 66 px
-   column and the description wraps under itself beside it, a gap after the column.
+/* A background task's notice: no box of its own; a monitor's event is in an inset
+   under it (`.rd-paste`). The status word sits in a 66 px column and the description
+   wraps under itself beside it, a gap after the column.
    The longest word, `compacted`, all but fills the column, so the gap is its own and
    not left to the column's spare width. A word wider than the column widens it rather
    than running into the description. `.nt-facts` lines up with the description. */
@@ -627,6 +628,10 @@ ul.rd-list { list-style-type: "- "; }
   white-space: pre-wrap;
   overflow-x: auto;
 }
+/* The input and the output of a call opened in place, each under its label. */
+.rd-io { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-io-label { font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; }
+.rd-io + .rd-io-label { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--hair); }
 /* A question to the operator. Everything else in the feed is a report of work
    already done and collapses to a chip; this one is a request, so it stays open
    and legible. While it is unanswered it carries the channel hue — the session is
@@ -1955,6 +1960,18 @@ body.desktop .ds-grip { display: none; }
   appearance: none; flex: 0 0 auto; background: none; border: 0; cursor: pointer;
   width: 36px; height: 36px; color: var(--muted); font-size: .9rem;
 }
+
+/* ---- A send that failed ---- */
+.send-notes { display: flex; flex-direction: column; gap: .4rem; }
+.send-notes:empty { display: none; }
+.send-note {
+  display: flex; align-items: flex-start; gap: .6rem; min-width: 0;
+  background: var(--bg); border: 1px solid var(--hair); border-radius: 9px;
+  padding: .4rem .45rem;
+}
+.send-note-words { flex: 1 1 auto; min-width: 0; font-family: var(--mono); font-size: .74rem; overflow-wrap: anywhere; }
+.send-note-head { color: var(--danger-text); }
+.send-note-text { color: var(--ink); white-space: pre-wrap; max-height: 6rem; overflow-y: auto; margin-top: .2rem; }
 
 /* ---- Drop, desktop ---- */
 .drop {

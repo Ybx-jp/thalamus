@@ -344,19 +344,21 @@ const ECHO_TTL_S = 20;
 function normText(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
 
 // Echoes the transcript now shows, as a turn or as queued, are dropped; so are stale
-// ones that never matched. A failed send stays until the reader sends again.
+// ones that never matched. A failed send stays until the same text is sent again
+// (sendEchoed takes it down); one left in the session's input stays until an Enter there
+// submits it.
 function settleEchoes(st, newTurns) {
   if (!st.echoes || !st.echoes.length) return;
   const now = Date.now() / 1000;
   const queued = (st.queued || []).map((q) => normText(q.text));
   const turns = newTurns.map((t) => normText(t));
   st.echoes = st.echoes.filter((e) => {
-    if (e.failed) return true;
+    if (e.failed && !e.kept) return true;
     const t = normText(e.text);
     const hit = turns.findIndex((u) => t && u.includes(t));
     if (hit >= 0) { turns.splice(hit, 1); return false; }
     if (queued.includes(t)) return false;
-    return now - e.at < ECHO_TTL_S;
+    return e.failed || now - e.at < ECHO_TTL_S;
   });
 }
 
@@ -401,7 +403,7 @@ function renderTail(st) {
     if (e.failed) {
       const note = document.createElement("div");
       note.className = "rd-notsent";
-      note.textContent = "not sent";
+      note.textContent = e.kept ? "not submitted: still in the session's input" : "not sent";
       el.appendChild(note);
     }
     tail.appendChild(el);
@@ -537,14 +539,7 @@ async function jumpToCall(idx, item) {
   const st = readStateFor(idx);
   if (!st.items.has(item)) {
     try {
-      const r = await req(`api/read?index=${idx}&from=${item}`, { cache: "no-store" });
-      const d = await r.json();
-      for (const it of d.items || []) {
-        if (!st.items.has(it.id)) st.order.push(it.id);
-        st.items.set(it.id, it);
-      }
-      st.order.sort((a, b) => a - b);
-      renderRead(idx);
+      await loadEarlier(idx, item);
     } catch (e) { /* nothing older is loaded; the scroll below finds nothing */ }
   }
   const node = st.nodes.get(item);

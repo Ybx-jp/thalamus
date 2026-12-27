@@ -48,13 +48,23 @@ def test_a_description_with_quotes_in_it_is_kept_whole():
     assert n["text"] == 'grep "a" then "b" — exit 2'
 
 
-def test_a_monitor_event_reads_description_colon_event():
+def test_a_monitor_event_is_apart_from_its_description_and_keeps_its_lines():
     body = ('<task-notification>\n<task-id>m1</task-id>\n'
             '<summary>Monitor event: "PR #427 CI verdicts"</summary>\n'
-            '<event>adversarial: fail</event>\n</task-notification>')
+            '<event>adversarial: fail\n  2 &lt; 3</event>\n</task-notification>')
     n = voices.notice(body)
-    assert (n["word"], n["tone"], n["text"]) == ("event", "muted",
-                                                 "PR #427 CI verdicts: adversarial: fail")
+    assert (n["word"], n["tone"], n["text"]) == ("event", "muted", "PR #427 CI verdicts")
+    assert (n["event"], n["event_lines"]) == ("adversarial: fail\n  2 < 3", 2)
+
+
+def test_a_monitors_end_says_so_and_keeps_its_last_event_apart():
+    n = voices.notice('<task-notification>\n<task-id>m1</task-id>\n'
+                      '<summary>Monitor "CI log" stream ended</summary>\n</task-notification>')
+    assert (n["word"], n["text"]) == ("event", "CI log: stream ended")
+    assert "event" not in n
+    n = voices.notice('<task-notification>\n<summary>Monitor "CI log" stream ended</summary>\n'
+                      '<event>one\ntwo</event>\n</task-notification>')
+    assert (n["text"], n["event"], n["event_lines"]) == ("CI log: stream ended", "one\ntwo", 2)
 
 
 def test_a_killed_task_is_stopped_and_an_unparsed_summary_is_shown_as_it_is():

@@ -50,6 +50,7 @@ import fnmatch
 import hashlib
 import io
 import json
+import posixpath
 import re
 import tokenize
 from dataclasses import dataclass, field
@@ -365,16 +366,29 @@ def _selected(repo: Path, policy: ReferencePolicy) -> list[Path]:
     return found
 
 
+def _in_tree(repo: Path, candidate: Path) -> bool:
+    """Whether `candidate`, read as a name, stays under `repo` once its `..` are spent.
+
+    The question is whether the tree holds the name, so the check is lexical: a symlink
+    the tree holds is held, wherever it points, and `src/../../x.md` is not, whatever
+    sits beside the checkout.
+    """
+    relative = posixpath.normpath(candidate.relative_to(repo).as_posix())
+    return relative != ".." and not relative.startswith("../")
+
+
 def _resolve_path(repo: Path, target: str, policy: ReferencePolicy) -> Path | None:
     for root in policy.search_roots:
         candidate = (repo / root / target) if root != "." else (repo / target)
-        if candidate.is_file():
+        if _in_tree(repo, candidate) and candidate.is_file():
             return candidate
     # `policy.exclude` governs which files this reads prose *from*, never which files
     # may be a referent. A comment in the gremlin skill cites `gremlin-docs/index.md`,
     # which exists and is excluded from the walk; judging it missing would report the
     # policy's own scope as a defect in the tree.
-    matches = [path for path in repo.glob(f"**/{target}") if path.is_file()]
+    matches = [
+        path for path in repo.glob(f"**/{target}") if _in_tree(repo, path) and path.is_file()
+    ]
     return matches[0] if matches else None
 
 

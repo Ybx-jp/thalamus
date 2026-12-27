@@ -68,6 +68,7 @@ const els = {
   msg: document.getElementById("msg"),
   hints: document.getElementById("hints"),
   send: document.getElementById("send"),
+  sendNotes: document.getElementById("send-notes"),
   form: document.getElementById("composer"),
   conn: document.getElementById("conn"),
   connLabel: document.getElementById("conn-label"),
@@ -417,7 +418,8 @@ function readItemNode(idx, it) {
   if (it.kind === "tool") {
     // The tool's name and what the call does, in plain words (`.rd-text`, one
     // wrapping text: a long phrase wraps under the name, and the time and dot hold
-    // the first line's right end). The input itself is in the call's details.
+    // the first line's right end). The input itself is behind a tap: in the call's
+    // details, or in `.rd-body` for a call on its own.
     el.innerHTML =
       `<div class="rd-head"><span class="rd-text"><span class="rd-name"></span> ` +
       `<span class="rd-phrase"></span></span><span class="rd-dot"></span></div>` +
@@ -513,8 +515,24 @@ function heldBody(row, body, rows, lines, shut, opened) {
   return more;
 }
 
-// A background task's notice: one line, the status word in its column, the task's own
-// description beside it. A tap opens the facts the description leaves out.
+// A notice's long text in the paste's inset, held to four lines. `key` names it on the
+// button and keeps its open state on the notice's row, so a re-render keeps it.
+function noticeInset(el, key, body, lines) {
+  const box = el$("div", "rd-paste");
+  const holder = el$("div");
+  holder.dataset.open = el.dataset[key + "Open"] || "";
+  // One long line can wrap past the four, and has no count worth giving.
+  const all = lines > 1 ? `show all ${lines} lines` : "show all";
+  const btn = heldBody(holder, body, 4, lines, `${key} · ${all}`, `${key} · show less`);
+  btn.addEventListener("click", () => { el.dataset[key + "Open"] = holder.dataset.open; });
+  box.append(body, btn);
+  return box;
+}
+
+// A background task's notice: the status word in its column, the task's own
+// description beside it. A tap opens the facts the description leaves out. A monitor's
+// event is under them in an inset, as raw text with its own line breaks, and needs no
+// tap to be seen: it is what the monitor had to say, not a detail of it (#591).
 function renderNotice(el, it) {
   el.textContent = "";
   const head = el$("button", "nt-head");
@@ -538,23 +556,19 @@ function renderNotice(el, it) {
   const more = el$("div", "nt-more");
   more.hidden = facts.hidden;
   if (it.summary) {
-    const box = el$("div", "rd-paste");
     const body = el$("div", "rd-paste-body rd-md");
     body.innerHTML = renderMarkdown(it.summary);
-    const holder = el$("div");
-    holder.dataset.open = el.dataset.summaryOpen || "";
-    const lines = it.summary_lines || 1;
-    const btn = heldBody(holder, body, 4, lines, `summary · show all ${lines} lines`,
-                         "summary · show less");
-    btn.addEventListener("click", () => { el.dataset.summaryOpen = holder.dataset.open; });
-    box.append(body, btn);
-    more.appendChild(box);
+    more.appendChild(noticeInset(el, "summary", body, it.summary_lines || 1));
   }
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "1" ? "" : "1";
     facts.hidden = more.hidden = el.dataset.open !== "1";
   });
   el.append(head, facts, more);
+  if (it.event) {
+    el.appendChild(noticeInset(el, "event", el$("div", "rd-paste-body", it.event),
+                               it.event_lines || 1));
+  }
 }
 
 // A call auto mode refused, or gave no verdict on (designer, frames 14, 14b). The
@@ -797,17 +811,27 @@ function renderAsk(host, it) {
   }
 }
 
+// A call that stands on its own opens in place to what its details sheet would show:
+// the full input, under the server's label for it, then the output. A call still
+// running, or one that would not load, is asked for again on the next opening.
 async function toggleBody(idx, id, el) {
   const body = el.querySelector(".rd-body");
   if (!body.hidden) { body.hidden = true; return; }
   body.hidden = false;
   if (body.dataset.loaded) return;
   body.textContent = "…";
+  const it = readStateFor(idx).items.get(id);
+  const running = !!it && (it.status || "pending") === "pending";
   try {
     const r = await req(`api/read/body?index=${idx}&item=${id}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
     const d = await r.json();
-    body.textContent = d.body || "(no output)";
-    body.dataset.loaded = "1";
+    body.textContent = "";
+    body.append(el$("div", "rd-io-label", d.input_label || "input"),
+                el$("pre", "rd-io", d.input || "(none)"),
+                el$("div", "rd-io-label", "output"),
+                el$("pre", "rd-io", d.body || (running ? "(still running)" : "(no output)")));
+    if (!running) body.dataset.loaded = "1";
   } catch (e) {
     body.textContent = "(could not load)";
   }
@@ -869,7 +893,7 @@ function renderRead(idx) {
   // A call or thinking item the server filed under a run goes into that run's work
   // line, which takes the item's place in the feed; everything else is placed itself.
   let prev = null;
-  const lines = new Set();
+  const lines = new Map();   // each work line, and the last of its calls placed so far
   for (const id of st.order) {
     const it = st.items.get(id);
     let node = st.nodes.get(id);
@@ -891,7 +915,13 @@ function renderRead(idx) {
       if (prev) prev.after(top);
       else els.read.prepend(top);
     }
-    if (wl && node.parentNode !== wl.list) wl.list.appendChild(node);
+    // In feed order inside the line as well: a page of earlier items can start in the
+    // middle of a run whose later calls are already drawn.
+    if (wl && node.parentNode !== wl.list) {
+      const above = lines.get(wl);
+      if (above) above.after(node);
+      else wl.list.prepend(node);
+    }
     if (node.dataset.seq !== String(it.seq)) {
       updateReadNode(node, it);
       if (wl && it.kind === "tool") renderCallTime(node, it);
@@ -899,10 +929,10 @@ function renderRead(idx) {
       if (typeof renderItemMedia === "function") renderItemMedia(node, idx, it);
       node.dataset.seq = String(it.seq);
     }
-    if (wl) lines.add(wl);
+    if (wl) lines.set(wl, node);
     prev = top;
   }
-  for (const wl of lines) {
+  for (const wl of lines.keys()) {
     const line = st.runs.get(wl.rid);
     const stamp = line ? JSON.stringify(line) : "";
     if (wl.stamp !== stamp || line && line.live) { renderWorkLine(st, wl); wl.stamp = stamp; }
@@ -1025,7 +1055,74 @@ async function pollRead(idx) {
   st.pendingAsk = !!(latest && latest.kind === "tool" && latest.status === "pending" &&
                      latest.ask && latest.ask.length);
   renderRead(idx);
+  pageEarlier();
 }
+
+// ---- Earlier items ----
+//
+// A cold open holds the newest items only; the server keeps more. Scrolling up loads
+// the ones before, a page at a time, until the server has none older.
+const EARLIER_PAGE = 60;   // the size of a cold open (COLD_OPEN_ITEMS in transcript.py)
+
+// Load the items from id `from` up to the first one held, and draw them above it with
+// what the reader is looking at left where it is. Returns how many the server sent, or
+// null when the answer was not about the session held.
+async function loadEarlier(idx, from) {
+  const st = readStateFor(idx);
+  const first = st.order.length ? st.order[0] : Infinity;
+  const until = st.order.length ? `&before=${first}` : "";
+  const r = await req(`api/read?index=${idx}&from=${from}${until}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  const d = await r.json();
+  // The window's session or the console changed while this was on its way: these ids
+  // are numbered for another transcript than the one now held.
+  if (!d.available || readState.get(idx) !== st || (st.sid && d.session_id !== st.sid) ||
+      (st.epoch && d.epoch !== st.epoch)) return null;
+  // Only what is older than the feed: anything newer is the poll's to deliver, which is
+  // also where a sent prompt's echo is settled.
+  const older = (d.items || []).filter((it) => it.id < first);
+  for (const it of older) {
+    if (st.items.has(it.id)) continue;
+    st.order.push(it.id);
+    st.items.set(it.id, it);
+  }
+  st.order.sort((a, b) => a - b);
+  // The older runs' work lines. One already held is kept: the poll has it current.
+  for (const line of d.runs || []) if (!st.runs.has(line.id)) st.runs.set(line.id, line);
+  if (!older.length || idx !== activeIdx || !readMode) return older.length;
+  // Browsers do not hold the view for content added above it when the feed is at its
+  // very top, so the first thing in view is measured before and after instead.
+  const sc = scroller();
+  const edge = sc.getBoundingClientRect().top;
+  const kept = [...els.read.children].find((n) => n.getBoundingClientRect().bottom > edge);
+  const was = kept ? kept.getBoundingClientRect().top : 0;
+  renderRead(idx);
+  if (kept && kept.isConnected) sc.scrollTop += kept.getBoundingClientRect().top - was;
+  return older.length;
+}
+
+// Load a page when the reader is within a screen of the top, and go on until they are
+// not: a page of calls can fold into one line, and a feed shorter than the screen never
+// scrolls at all. Asked on every scroll and after every poll, so a page that failed to
+// load is asked for again by the next poll.
+let pagingEarlier = false;
+async function pageEarlier() {
+  if (pagingEarlier) return;
+  pagingEarlier = true;
+  try {
+    while (readMode && activeIdx !== null) {
+      const idx = activeIdx, st = readStateFor(idx), sc = scroller();
+      if (st.reason || st.noEarlier || !st.order.length || readShownIdx !== idx ||
+          sc.scrollTop >= sc.clientHeight) break;
+      const first = st.order[0];
+      const got = first > 1 ? await loadEarlier(idx, Math.max(1, first - EARLIER_PAGE)) : 0;
+      if (got === null) break;
+      if (!got) st.noEarlier = true;
+    }
+  } catch (e) { /* the next poll or scroll asks again */ }
+  finally { pagingEarlier = false; }
+}
+els.wrap.addEventListener("scroll", pageEarlier, { passive: true });
 
 
 // The header's scale (style.css, ---- Header ----). Its reference is the widest row
@@ -1193,18 +1290,26 @@ async function poll() {
   }
 }
 
+// Resolves to null when the server took it, else to `why` it did not, in words a caller
+// can show, and `kept`: the message is in the session's own input, typed but not
+// submitted. It never rejects: a key press or a mode change has nothing to put back, and
+// the next poll shows its state.
 async function post(path, body) {
   try {
-    await req(path, {
+    const r = await req(path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
     setTimeout(poll, 120); // reflect the change fast
-  } catch (e) { /* next poll will show state */ }
+    if (r.ok) return null;
+    const d = await r.json().catch(() => null);
+    return { why: (d && d.error) || `the console answered ${r.status}`, kept: !!(d && d.kept) };
+  } catch (e) { return { why: "the console did not answer", kept: false }; }
 }
 
 function sendMessage() {
+  // A failure is reported, and the message kept (A0367, cites-as-live)
   if (activeIdx === null) return;
   // An attachment still uploading holds the send; SEND is disabled for the same reason,
   // and Enter in the field must not get round it.
@@ -1217,36 +1322,94 @@ function sendMessage() {
     if (currentSuggestion()) takeSuggestion(activeIdx);
     return;
   }
+  const files = typeof tray !== "undefined" ? tray.slice() : [];
   const attach = typeof takeTray === "function" ? takeTray() : [];
   if (!text.trim() && !attach.length) return;
+  clearSendNotes();
   const body = attach.length ? { index: activeIdx, text, attach } : { index: activeIdx, text };
-  if (readMode && text.trim()) sendEchoed(activeIdx, body, text);
-  else post("api/send", body);
+  const idx = activeIdx;
+  const name = (windows.find((w) => w.index === idx) || {}).name || "the session";
+  if (readMode && text.trim()) sendEchoed(idx, name, body, text, files);
+  else {
+    // No echo to mark here, so a failure is said in a note above the input line.
+    // A kept message is not put back, as in sendEchoed.
+    post("api/send", body).then((fail) => {
+      if (fail) noteUnsent(name, fail, text, files, !fail.kept && putBack(idx, text, files));
+    });
+  }
   els.msg.value = "";
   autosize();
   updateHints();
 }
 
+// What a failed send took out of the composer goes back into it, if the operator is still
+// on that window and has not started another message; the answer says whether it did.
+function putBack(idx, text, files) {
+  if (idx !== activeIdx || els.msg.value.trim()) return false;
+  els.msg.value = text;
+  if (files.length) returnToTray(files);
+  autosize();
+  updateHints();
+  return true;
+}
+
+// One row per failed send: which session it was for and why it failed. When the message
+// could not go back into the composer the row carries its text and file names, so it is
+// not lost, and stays until dismissed; otherwise the next send clears it. A kept message
+// is not lost either: the row says it is in the session's input and carries no copy.
+function noteUnsent(name, fail, text, files, back) {
+  const { why, kept } = fail;
+  const row = document.createElement("div");
+  row.className = "send-note";
+  row.dataset.back = back || kept ? "1" : "";
+  const words = document.createElement("div");
+  words.className = "send-note-words";
+  const head = document.createElement("div");
+  head.className = "send-note-head";
+  head.textContent = kept ? `${name} — ${why}` : `not sent to ${name} — ${why}`;
+  words.appendChild(head);
+  if (!back && !kept) {
+    const held = document.createElement("div");
+    held.className = "send-note-text";
+    held.textContent = [text.trim(), ...files.map((t) => t.name)].filter(Boolean).join("\n");
+    words.appendChild(held);
+  }
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "tray-x";
+  x.textContent = "✕";
+  x.setAttribute("aria-label", "dismiss");
+  x.addEventListener("click", () => row.remove());
+  row.append(words, x);
+  els.sendNotes.appendChild(row);
+}
+
+function clearSendNotes() {
+  for (const row of [...els.sendNotes.children]) if (row.dataset.back) row.remove();
+}
+
 // A send from the read view shows the prompt at the bottom of the feed at once, as it
 // will look once the transcript has it; the transcript's turn (or its queued entry)
-// replaces it. A send that fails stays, marked "not sent", and its text goes back into
-// an empty composer.
-async function sendEchoed(idx, body, text) {
+// replaces it. A send that fails stays, marked "not sent", and its text and
+// attachments go back into an empty composer. When they cannot, the note holds them: the
+// echo names no files, is not seen from another window, and goes with the read state.
+// One the session kept in its own input (`kept`) is marked as that instead and is not put
+// back: a second SEND would double it there.
+async function sendEchoed(idx, name, body, text, files) {
   const st = readStateFor(idx);
+  // Sending the same text again takes down the copy that failed, so the new echo alone
+  // says how it went. A kept one is not a failed copy: it is still in the session's input.
+  // (A0369, cites-as-live)
+  const t = normText(text);
+  st.echoes = (st.echoes || []).filter((e) => !e.failed || e.kept || normText(e.text) !== t);
   const echo = { text, at: Date.now() / 1000, failed: false };
-  (st.echoes = st.echoes || []).push(echo);
+  st.echoes.push(echo);
   if (idx === activeIdx) renderRead(idx);
-  try {
-    const r = await req("api/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!r.ok) throw new Error(r.status);
-    setTimeout(poll, 120);
-  } catch (e) {
+  const fail = await post("api/send", body);
+  if (fail) {
     echo.failed = true;
-    if (idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
+    echo.kept = fail.kept;
+    if (!fail.kept && !putBack(idx, text, files)) noteUnsent(name, fail, text, files, false);
   }
   if (idx === activeIdx) renderRead(idx);
 }
@@ -1963,7 +2126,7 @@ function sessionRow(r, now, graceS) {
   // The prompt cache's clock (frame 16), stacked under the state slot as one column:
   // its right edge on the slot's, keeping the expander's lane. It keeps its own
   // colour on a row that needs you: the red belongs to the qualifiers' lane. The
-  // server serves no cache on a row it must not show one on (busy, a shell, ended,
+  // server serves no cache on a row it must not show one on (a running turn, a shell, ended,
   // no window, a harness with no usage, no assistant turn yet).
   const cw = cacheWords(w && w.cache, now);
   if (cw.text) {

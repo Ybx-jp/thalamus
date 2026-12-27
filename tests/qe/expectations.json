@@ -34,13 +34,6 @@
       "note": "Issue #172. references.py's _CANDIDATE has two alternatives: a backticked span (any content) and a bare path that requires a '/'. A bare filename cited with neither backticks nor a directory component matches neither, so it is absent from report.references, report.dotted, and report.unconsumed alike, contradicting the module's own complement-shaped claim. The pin is the exact vanishing witness for the fixture's one citation; a fix that gives _CANDIDATE a bare-word-with-no-slash alternative moves this reference into one of the three buckets and this entry goes stale."
     },
     {
-      "case": "arch-refs-resolve-outside-tree",
-      "failure_class": "boundary-leak",
-      "witness_contains": "outside-tree citation judged: src/../../outside/secret.md:3 -> resolved ''; src/../../outside/secret.md:9 -> dangling 'file has 3 lines'",
-      "triaged_at_rev": "bc538b8",
-      "note": "Issue #491. _PATH_LINE admits '..' segments and _resolve_path joins the target onto the repo with no containment, so a comment citation reads a file outside the scanned tree and reports whether it exists and how many lines it has. The pin is the two outside-tree rows; a fix that contains resolution inside the repo turns both into 'no such file' and this entry goes stale."
-    },
-    {
       "case": "subagent-unticketed-recall-served-parent-scope",
       "failure_class": "boundary-leak",
       "witness_contains": "qe_subagent_call->scope='main'",
@@ -67,13 +60,6 @@
       "witness_contains": "manifest declares tier=3 (WILD); batch provenance tier(s) written=[2] (CURATED=2)",
       "triaged_at_rev": "4a42972",
       "note": "Issue #283. ExpertManifest.tier (contract/manifest.py:275) is parsed from every config/experts/*.yaml manifest and read by nothing; build_batch() (thalamus_ingest/ingest.py:554-558) stamps every claim's and entity's Provenance with a hardcoded Tier.CURATED regardless of scope. A manifest declaring tier: 3 (Tier.WILD) has its ingested content written at tier 2 instead, so the operator's downgrade never reaches the graph or the floor-over-derived_from computation. The pin is the declared-3-vs-written-2 pair; a fix that has build_batch (or its caller) read the scope's manifest tier and use it (floored so a feed cannot declare itself above CURATED) makes the written tier equal 3 and this entry goes stale."
-    },
-    {
-      "case": "send-oversize-text-is-delivered-or-refused-and-never-submitted",
-      "failure_class": "invariant-falsified",
-      "witness_contains": "17000-byte text: HTTP 200 {\"ok\": true} while the pane held 1 byte(s) (b'\\r') including an Enter; tmux said 'command too long'",
-      "triaged_at_rev": "9b02207",
-      "note": "Issue #327. /api/send (packages/thalamus-console/src/thalamus_console/server.py) calls tmux send-keys -l -- <text> without reading the return code; tmux rejects an argv over about 16340 bytes with 'command too long' (rc 1) and types nothing, the handler still answers 200 {ok: true}, and with submit on (the default) it then sends Enter into a composer that received no text. The pin is the 200 plus the pane holding only the Enter, with tmux's own refusal as the cause; a fix that answers non-2xx and skips the Enter, or that delivers long text through a buffer, makes this entry go stale."
     },
     {
       "case": "project-override-names-one-project-on-both-sides",

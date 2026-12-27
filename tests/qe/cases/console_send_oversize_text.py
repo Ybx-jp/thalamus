@@ -1,11 +1,11 @@
 """A text `/api/send` cannot deliver is refused, not acknowledged and then submitted.
 
-Issue #327. `/api/send` (`console/server.py`) types the posted `text` with one
-`tmux send-keys -t <target> -l -- <text>` and never reads its return code. tmux refuses a
-command whose argv is longer than about 16,340 bytes (`command too long`, rc 1) and types
-nothing. The handler answers `{"ok": true}` all the same and, with `submit` on (the
-default), goes on to send `Enter` into a composer that never received the text.
-`dispatch._send` builds the same argv and reports the failure; this endpoint does not.
+The regression guard for issue #327. tmux refuses a command whose argv is longer than
+about 16,340 bytes (`command too long`, rc 1) and types nothing. A handler that does not
+read that return code answers `{"ok": true}` and, with `submit` on (the default), sends
+`Enter` into a composer that never received the text. `/api/send` (`server.type_text`)
+reads it, delivers the refused text through a tmux buffer, and answers 502 without an
+`Enter` when that fails too.
 
 The property: a text posted over the limit either reaches the pane intact, or the response
 is non-2xx; and when it did not reach the pane, no `Enter` does either.
@@ -27,8 +27,6 @@ recorded, so the witness can say tmux itself refused the text.
    replay.
 
 Measured on tmux 3.4: 16,340 bytes or less is delivered; 17,000 to 70,000 gets rc 1.
-Drive it green by having the handler check the `send-keys` return code, skip the `Enter`
-and answer non-2xx, or by delivering long text through a tmux buffer.
 """
 
 from __future__ import annotations
@@ -213,5 +211,5 @@ CASE = Case(
             "be refused with a non-2xx, and no Enter may follow an undelivered text",
     run=run,
     issue=327,
-    fixed=False,
+    fixed=True,
 )
