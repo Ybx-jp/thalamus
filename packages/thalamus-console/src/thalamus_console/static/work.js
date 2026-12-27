@@ -344,8 +344,9 @@ const ECHO_TTL_S = 20;
 function normText(s) { return String(s || "").replace(/\s+/g, " ").trim(); }
 
 // Echoes the transcript now shows, as a turn or as queued, are dropped; so are stale
-// ones that never matched. A failed send stays until the reader sends again; one left in
-// the session's input stays until an Enter there submits it.
+// ones that never matched. A failed send stays until the same text is sent again
+// (sendEchoed takes it down); one left in the session's input stays until an Enter there
+// submits it.
 function settleEchoes(st, newTurns) {
   if (!st.echoes || !st.echoes.length) return;
   const now = Date.now() / 1000;

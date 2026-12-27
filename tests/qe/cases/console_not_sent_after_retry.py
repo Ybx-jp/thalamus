@@ -2,10 +2,10 @@
 
 `sendEchoed` (app.js) draws a prompt at the bottom of the read view at once, and a send that
 fails leaves that echo marked `failed` and puts the text back into an empty composer. Sending
-it again pushes a second echo. `settleEchoes` (work.js) takes down the echo the transcript's
-turn matches, and keeps every failed one, so the first copy stays "not sent" beside the turn
-that shows the message arrived. The comment above `settleEchoes` says a failed send stays
-until the reader sends again.
+the same text again takes the failed copy down before it draws the new one. `settleEchoes`
+(work.js) takes down the echo the transcript's turn matches and keeps every failed one, so a
+failed copy left at the retry would stay "not sent" beside the turn that shows the message
+arrived.
 
 The case lifts both functions, and the `post` and `putBack` that `sendEchoed` calls, out of
 the shipped source with `tests/js/harness.mjs` and runs them under node: a refused send, a poll, the retry from the restored composer, and a poll
@@ -14,7 +14,11 @@ retry or at the turn.
 
 **Controls.** A send that succeeds first time leaves no echo once its turn arrives, so the
 settle step works. A refused send that is not retried is still there, marked failed, after a
-poll, so the probe sees the marker and a fix that never shows it does not pass.
+poll, so the probe sees the marker and a console that never shows it does not pass.
+
+**Shown red.** Delete the `st.echoes = (st.echoes || []).filter(...)` line from `sendEchoed`
+and push onto `(st.echoes = st.echoes || [])` instead: the case reports one failed echo left
+after the retry's turn, with both controls passing.
 """
 
 from __future__ import annotations
@@ -109,4 +113,5 @@ CASE = Case(
     summary="a failed send's \"not sent\" copy is gone once a retry of it lands",
     run=run,
     issue=593,
+    fixed=True,
 )

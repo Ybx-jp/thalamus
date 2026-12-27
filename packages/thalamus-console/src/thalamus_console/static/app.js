@@ -1397,8 +1397,13 @@ function clearSendNotes() {
 // back: a second SEND would double it there.
 async function sendEchoed(idx, name, body, text, files) {
   const st = readStateFor(idx);
+  // Sending the same text again takes down the copy that failed, so the new echo alone
+  // says how it went. A kept one is not a failed copy: it is still in the session's input.
+  // (A0369, cites-as-live)
+  const t = normText(text);
+  st.echoes = (st.echoes || []).filter((e) => !e.failed || e.kept || normText(e.text) !== t);
   const echo = { text, at: Date.now() / 1000, failed: false };
-  (st.echoes = st.echoes || []).push(echo);
+  st.echoes.push(echo);
   if (idx === activeIdx) renderRead(idx);
   const fail = await post("api/send", body);
   if (fail) {

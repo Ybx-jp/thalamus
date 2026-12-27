@@ -438,8 +438,10 @@ is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the mo
 
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn
-replaces it. A send that fails stays, marked `not sent`, and its text and attachments go
-back into an empty composer, or into the note above the input line when they cannot.
+replaces it. A send that fails stays, marked `not sent`, until the same text is sent
+again from that view; the new prompt replaces it and shows how that send went.<!-- (A0369, cites-as-live) -->
+The failed send's text and attachments go back into an empty composer, or into the note
+above the input line when they cannot.
 In a Claude Code window the server waits 0.3 s between the text and the Enter, then
 reads the input back, and presses Enter once more only if the text is still there; if it
 stays after that, the reply is a `409` with `kept`.<!-- (A0362, cites-as-live) -->

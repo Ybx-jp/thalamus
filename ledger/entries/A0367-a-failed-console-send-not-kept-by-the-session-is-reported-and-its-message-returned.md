@@ -44,6 +44,14 @@ none
 
 ## Verdicts
 
+- 2026-12-26T21:53:08-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
+  artifact: sha256:47218b5176469e57300d5e868d23249cb3d7364143d45fb7a3b14fa6a7eef3f5
+  note: propagated from a moved ground
+- 2026-12-26T21:55:49-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:47218b5176469e57300d5e868d23249cb3d7364143d45fb7a3b14fa6a7eef3f5
+  note: sendEchoed now drops, before it adds the new echo, earlier echoes that failed, were not kept, and have the same text. What it does when post reports a failure is unchanged: the new echo is marked, putBack is tried, and noteUnsent is called when it did not refill. The assertion covers marking a failed send and returning its message, not how long the mark lasts once the text is sent again, which is A0369. It is unaffected.
+
 ## References
 
 - docs/console.md · standing · cites-as-live

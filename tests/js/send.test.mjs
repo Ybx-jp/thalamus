@@ -7,8 +7,9 @@ import { fileURLToPath } from "url";
 import { extractFunction, evaluate, suite, check, done, readApp } from "./harness.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const media = fs.readFileSync(
-  path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static/media.js"), "utf8");
+const STATIC = path.resolve(HERE, "../../packages/thalamus-console/src/thalamus_console/static");
+const media = fs.readFileSync(path.join(STATIC, "media.js"), "utf8");
+const work = fs.readFileSync(path.join(STATIC, "work.js"), "utf8");
 
 function node() {
   const n = {
@@ -28,7 +29,7 @@ function page({ readMode = false, text = "", files = [], answer }) {
   const st = {};
   const src = ["post", "sendMessage", "putBack", "noteUnsent", "clearSendNotes", "sendEchoed"]
     .map((n) => extractFunction(n, readApp()))
-    .concat(["trayBusy", "takeTray", "returnToTray"].map((n) => extractFunction(n, media))).join("\n");
+    .concat(["trayBusy", "takeTray", "returnToTray"].map((n) => extractFunction(n, media)), extractFunction("normText", work)).join("\n");
   const env = evaluate(`let activeIdx = 3;\nconst go = (i) => { activeIdx = i; };\n${src}`,
     ["sendMessage", "post", "go"], {
       els, tray, readMode, windows: [{ index: 3, name: "qe" }, { index: 4, name: "dl" }],
@@ -126,5 +127,31 @@ for (const [name, opts] of [["terminal view", { text: "look" }],
   p.sendMessage(); await settle();
   check("read view, with text: marked kept on its echo, no note, nothing put back",
     p.st.echoes[0].failed && p.st.echoes[0].kept && !p.notes().length && p.els.msg.value === "" && !p.tray.length);
+}
+
+suite("sending the same text again takes down the copy marked not sent");
+const marks = (p) => p.st.echoes.map((e) => `${e.text}:${e.failed}`).join();
+for (const [name, second, after] of [["the retry lands", ok, "look:false"], ["the retry fails too", silent, "look:true"]]) {
+  let answer = silent;
+  const p = page({ readMode: true, text: "look", answer: (...a) => answer(...a) });
+  p.sendMessage(); await settle();
+  answer = second;
+  p.sendMessage();
+  check(`${name}: one copy, unmarked, while it is in flight`, marks(p) === "look:false", marks(p));
+  await settle();
+  check(`${name}: one copy, saying how the retry went`, marks(p) === after, marks(p));
+}
+{
+  const p = page({ readMode: true, text: "look", answer: silent });
+  p.sendMessage(); await settle();
+  p.els.msg.value = "other"; p.sendMessage(); await settle();
+  check("a different message leaves the failed one marked", marks(p) === "look:true,other:true", marks(p));
+}
+{
+  const p = page({ readMode: true, text: "look", answer: keptThere });
+  p.sendMessage(); await settle();
+  p.els.msg.value = "look"; p.sendMessage();
+  check("one kept in the session's input stays marked when its text is sent again",
+    marks(p) === "look:true,look:false" && p.st.echoes[0].kept, marks(p));
 }
 done();
