@@ -19,6 +19,10 @@ always addressing windows *by index*, so the session's active window never moves
 and a terminal attached to the same session is left exactly where you put it. You
 can drive the roster from a phone while your desk is still logged into it.
 
+Text too long for one tmux command (about 16 KB) goes in through a tmux buffer. If tmux
+fails to take the text or does not answer, `/api/send` replies with an error carrying the
+reason and presses no Enter.<!-- (A0359, cites-as-live) -->
+
 ### The console's tmux server
 
 The console's session runs on a tmux server of its own — `tmux -L thalamus`, named by
