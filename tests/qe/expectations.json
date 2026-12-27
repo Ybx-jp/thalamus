@@ -13,6 +13,13 @@
   ],
   "expectations": [
     {
+      "case": "graph-guard-prefixed-invocation",
+      "failure_class": "boundary-leak",
+      "witness_contains": "allowed prefixes: 'env ', 'nohup ', 'exec ', 'ls;'",
+      "triaged_at_rev": "8dc305c",
+      "note": "Issue #679. graph-guard.sh's interpreter anchor knows only leading VAR=value runs and needs a space after a separator, so an inline connect() behind env/nohup/exec or after an unspaced ';' passes as textedit under an expert pin. A fix that lets transparent prefixes and unspaced separators reach the anchor empties the list and this entry goes stale."
+    },
+    {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
       "witness_contains": "relativize gave repo_main='repo-main' repo_secondary='repo-secondary' for the same relative path 'notes/plan.md' \u2014 two Artifact identities for one file",
