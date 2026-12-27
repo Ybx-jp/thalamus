@@ -16,7 +16,8 @@ State is one directory, named by the `Config` (`notify_dir`) and written only he
 `vapid.pem`, this console's signing key, made on first use, and `devices.json`. Both are
 0600: a subscription's address and keys are what it takes to send to that device. They
 never leave this module; `view` names a device by the hash of its address, which its own
-page can compute.
+page can compute. `choices.json` holds which kinds of notification are switched on, one
+set for all devices, and `waits.py` keeps `told.json` beside them.
 
 A device whose push service answers that the subscription is gone is kept as *stopped*,
 with its name and the date and without its address and keys, until it is turned on again
@@ -66,6 +67,16 @@ TOKEN_S = 12 * 3600
 # the operator.
 CONTACT = "https://github.com/Ybx-jp/thalamus"
 
+# The kinds of notification, in the groups the page draws them in. An id starts with the
+# name of whoever sends that kind; `on` is what holds until the operator chooses.
+SESSION_WAITING = "console/session-waiting"
+KINDS: tuple[dict[str, Any], ...] = (
+    {"name": "Console", "kinds": (
+        {"id": SESSION_WAITING, "name": "A session needs you",
+         "line": "A session has stopped to wait for your answer.", "on": True},
+    )},
+)
+
 
 class Refused(ValueError):
     """A request that cannot be done, with the sentence the page shows."""
@@ -107,7 +118,7 @@ def unavailable(state_dir: Path | None) -> str:
 
 # ---- state ----
 
-def _write(path: Path, data: bytes) -> None:
+def write(path: Path, data: bytes) -> None:
     """Whole and 0600 from the first byte: `mkstemp` creates the file that way."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
@@ -131,8 +142,43 @@ def _devices(state_dir: Path) -> list[dict]:
 
 
 def _save(state_dir: Path, devices: list[dict]) -> None:
-    _write(state_dir / "devices.json",
+    write(state_dir / "devices.json",
            (json.dumps({"version": VERSION, "devices": devices}, indent=2) + "\n").encode())
+
+
+def _choices(state_dir: Path) -> dict[str, dict]:
+    """What was chosen: kind id -> {"on", "at"}. A kind not in it is as `KINDS` says."""
+    try:
+        return json.loads((state_dir / "choices.json").read_text(encoding="utf-8"))["kinds"]
+    except FileNotFoundError:
+        return {}
+
+
+def choose(state_dir: Path, kind: Any, on: Any) -> None:
+    """Switch one kind on or off, for every device."""
+    if not isinstance(on, bool):
+        raise Refused("that is neither on nor off")
+    if not any(k["id"] == kind for group in KINDS for k in group["kinds"]):
+        raise Refused("the console has no such kind of notification")
+    with LOCK:
+        choices = {**_choices(state_dir), kind: {"on": on, "at": int(time.time())}}
+        write(state_dir / "choices.json",
+              (json.dumps({"version": VERSION, "kinds": choices}, indent=2) + "\n").encode())
+
+
+def recipients(state_dir: Path, kind: str, began: float | None = None) -> list[str]:
+    """The devices to tell about something of this kind that began at `began`: those that
+    were on by then, if the kind was. Turning either on does not bring what came before."""
+    with LOCK:
+        choice = _choices(state_dir).get(kind)
+        devices = _devices(state_dir)
+    default = any(k["id"] == kind and k["on"] for group in KINDS for k in group["kinds"])
+    if not (choice["on"] if choice else default):
+        return []
+    if began is not None and choice and began < choice["at"]:
+        return []
+    return [d["id"] for d in devices
+            if "endpoint" in d and (began is None or d["since"] <= began)]
 
 
 def _private_key(state_dir: Path):
@@ -142,7 +188,7 @@ def _private_key(state_dir: Path):
     path = state_dir / "vapid.pem"
     with LOCK:
         if not path.exists():
-            _write(path, ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            write(path, ec.generate_private_key(ec.SECP256R1()).private_bytes(
                 ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption()))
         key = ser.load_pem_private_key(path.read_bytes(), password=None)
     if not isinstance(key, ec.EllipticCurvePrivateKey):
@@ -161,13 +207,16 @@ def view(state_dir: Path | None) -> dict:
     a browser needs to subscribe."""
     why = unavailable(state_dir)
     if why or not state_dir:
-        return {"available": False, "reason": why, "key": "", "devices": []}
+        return {"available": False, "reason": why, "key": "", "devices": [], "groups": []}
     with LOCK:
-        devices = _devices(state_dir)
+        devices, choices = _devices(state_dir), _choices(state_dir)
     return {"available": True, "reason": "",
             "key": _b64(_point(_private_key(state_dir).public_key())),
             "devices": [{"id": d["id"], "name": d["name"], "since": d["since"],
-                         "stopped": d.get("stopped")} for d in devices]}
+                         "stopped": d.get("stopped")} for d in devices],
+            "groups": [{"name": group["name"],
+                        "kinds": [{**k, "on": choices.get(k["id"], k)["on"]}
+                                  for k in group["kinds"]]} for group in KINDS]}
 
 
 def _checked_endpoint(value: Any) -> str:
@@ -332,15 +381,25 @@ def _send(state_dir: Path, device: dict, message: dict) -> None:
         raise Refused(f"The push service refused it (HTTP {status}).")
 
 
-def send_test(state_dir: Path, ident: Any) -> None:
-    """One test notification, to one device, whatever else is switched on or off."""
+def send(state_dir: Path, ident: Any, message: dict) -> None:
+    """Send one message to one device by its id. A subscription found `Gone` is kept as
+    stopped, and the caller still hears of it."""
     with LOCK:
         device = next((d for d in _devices(state_dir) if d["id"] == ident), None)
     if device is None or "endpoint" not in device:
         raise Refused("This device is not turned on.")
+    try:
+        _send(state_dir, device, message)
+    except Gone:
+        _mark_stopped(state_dir, device["id"], device["endpoint"])
+        raise
+
+
+def send_test(state_dir: Path, ident: Any) -> None:
+    """One test notification, to one device, whatever else is switched on or off."""
     now = time.time()
     try:
-        _send(state_dir, device, {
+        send(state_dir, ident, {
             "title": "Test from the console",
             "body": f"Sent at {time.strftime('%H:%M', time.localtime(now))}. "
                     "Tap to open the console's settings.",
@@ -349,6 +408,5 @@ def send_test(state_dir: Path, ident: Any) -> None:
             "url": "./#settings",
         })
     except Gone:
-        _mark_stopped(state_dir, device["id"], device["endpoint"])
         raise Refused("This device had stopped getting notifications. "
                       "Turn them on again.") from None

@@ -61,6 +61,7 @@ from thalamus_console.prompt_cache import CacheClocks
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
+from thalamus_console.waits import Waits
 
 STATIC_DIR = Path(__file__).with_name("static")
 DEFAULT_PORT = 8378
@@ -979,6 +980,9 @@ class Config:
     # None — the default — means this console sends none and its page says so. Opt-in
     # for the reason `favorites_store` is.
     notify_dir: Path | None = None
+    # The background check for waiting sessions (`waits.py`), once `serve` has started it.
+    # Runtime state, here for the reason `tailnet` is.
+    waits: Waits | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         pin, windows = pin_module(), windows_module()
@@ -2765,6 +2769,9 @@ _QUERY_INT = re.compile(r"-?[0-9]{1,9}")
 _QUERY_UINT = re.compile(r"[0-9]{1,9}")
 
 
+_SESSION_ID = re.compile(r"[0-9a-f-]{8,64}")
+
+
 def query_int(raw: str, *, signed: bool = True) -> int | None:
     """A query parameter as an int, or None unless it is plain ASCII decimal.
 
@@ -3360,6 +3367,15 @@ class Handler(BaseHTTPRequestHandler):
             idx = query_int(parse_qs(query).get("index", [""])[0])
             return self._send(200, {"commands": list_commands(self.cfg, idx)})
         if path == "/api/panes":
+            # The page says which session it is showing and how long since it was used,
+            # on the poll it runs anyway: what keeps a wait in view from being notified.
+            waits = self.cfg.waits
+            if waits is not None:
+                q = parse_qs(query)
+                idle = query_int(q.get("idle", [""])[0], signed=False)
+                viewed = q.get("viewing", [""])[0]
+                if idle is not None and _SESSION_ID.fullmatch(viewed):
+                    waits.viewing(viewed, idle)
             windows = list_windows(self.cfg)
             alternate = alternate_screens(self.cfg)
             for w in windows:
@@ -3860,7 +3876,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "change": row,
                                     "harnesses": launch_policy_view()})
 
-        if path in ("/api/notify/on", "/api/notify/off", "/api/notify/test"):
+        if path in ("/api/notify/on", "/api/notify/off", "/api/notify/test",
+                    "/api/notify/kind"):
             # Read first: a body that is not an object fails here, before anything acts.
             ident = data.get("id")
             from thalamus_console import notify
@@ -3874,6 +3891,8 @@ class Handler(BaseHTTPRequestHandler):
                                    data.get("replaces"))
                 elif path == "/api/notify/off":
                     notify.turn_off(where, ident)
+                elif path == "/api/notify/kind":
+                    notify.choose(where, ident, data.get("on"))
                 else:
                     notify.send_test(where, ident)
             except notify.Refused as exc:
@@ -4090,6 +4109,26 @@ def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
         close=lambda idx: close_window(cfg, idx), console_url=console_url, waiting_text=waiting_text)
 
 
+def _start_waits(cfg: Config) -> Waits | None:
+    """Start the background check, on a console that can notify and can tell that a
+    session waits. It costs a window list and a few small files per check, and only
+    while a device is on."""
+    from thalamus_console import notify
+
+    if not cfg.notify_dir or notify.unavailable(cfg.notify_dir) or dispatch_module() is None:
+        return None
+
+    def rows() -> list[dict]:
+        windows = list_windows(cfg)
+        attach_ledger_facts(windows)
+        attach_blocked(windows)
+        return windows
+
+    waits = Waits(cfg.notify_dir, rows)
+    threading.Thread(target=waits.run, name="waits", daemon=True).start()
+    return waits
+
+
 def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> None:
     try:
         httpd = ConsoleServer((host, port), Handler)
@@ -4105,6 +4144,7 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()
+    cfg.waits = _start_waits(cfg)
     build = build_info()
     if build.get("vcs"):
         print(f"Serving {build.get('branch')}@{build.get('sha')} from {build.get('root')}")
