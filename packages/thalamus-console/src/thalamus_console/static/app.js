@@ -1206,9 +1206,10 @@ async function poll() {
   }
 }
 
-// Resolves to "" when the server took it, else to why it did not, in words a caller can
-// show. It never rejects: a key press or a mode change has nothing to put back, and the
-// next poll shows its state.
+// Resolves to null when the server took it, else to `why` it did not, in words a caller
+// can show, and `kept`: the message is in the session's own input, typed but not
+// submitted. It never rejects: a key press or a mode change has nothing to put back, and
+// the next poll shows its state.
 async function post(path, body) {
   try {
     const r = await req(path, {
@@ -1217,14 +1218,14 @@ async function post(path, body) {
       body: JSON.stringify(body),
     });
     setTimeout(poll, 120); // reflect the change fast
-    if (r.ok) return "";
+    if (r.ok) return null;
     const d = await r.json().catch(() => null);
-    return (d && d.error) || `the console answered ${r.status}`;
-  } catch (e) { return "the console did not answer"; }
+    return { why: (d && d.error) || `the console answered ${r.status}`, kept: !!(d && d.kept) };
+  } catch (e) { return { why: "the console did not answer", kept: false }; }
 }
 
 function sendMessage() {
-  // A failure is reported, and the message kept (A0357, cites-as-live)
+  // A failure is reported, and the message kept (A0367, cites-as-live)
   if (activeIdx === null) return;
   // An attachment still uploading holds the send; SEND is disabled for the same reason,
   // and Enter in the field must not get round it.
@@ -1247,8 +1248,9 @@ function sendMessage() {
   if (readMode && text.trim()) sendEchoed(idx, name, body, text, files);
   else {
     // No echo to mark here, so a failure is said in a note above the input line.
-    post("api/send", body).then((why) => {
-      if (why) noteUnsent(name, why, text, files, putBack(idx, text, files));
+    // A kept message is not put back, as in sendEchoed.
+    post("api/send", body).then((fail) => {
+      if (fail) noteUnsent(name, fail, text, files, !fail.kept && putBack(idx, text, files));
     });
   }
   els.msg.value = "";
@@ -1269,22 +1271,24 @@ function putBack(idx, text, files) {
 
 // One row per failed send: which session it was for and why it failed. When the message
 // could not go back into the composer the row carries its text and file names, so it is
-// not lost, and stays until dismissed; otherwise the next send clears it.
-function noteUnsent(name, why, text, files, back) {
+// not lost, and stays until dismissed; otherwise the next send clears it. A kept message
+// is not lost either: the row says it is in the session's input and carries no copy.
+function noteUnsent(name, fail, text, files, back) {
+  const { why, kept } = fail;
   const row = document.createElement("div");
   row.className = "send-note";
-  row.dataset.back = back ? "1" : "";
+  row.dataset.back = back || kept ? "1" : "";
   const words = document.createElement("div");
   words.className = "send-note-words";
   const head = document.createElement("div");
   head.className = "send-note-head";
-  head.textContent = `not sent to ${name} — ${why}`;
+  head.textContent = kept ? `${name} — ${why}` : `not sent to ${name} — ${why}`;
   words.appendChild(head);
-  if (!back) {
-    const kept = document.createElement("div");
-    kept.className = "send-note-text";
-    kept.textContent = [text.trim(), ...files.map((t) => t.name)].filter(Boolean).join("\n");
-    words.appendChild(kept);
+  if (!back && !kept) {
+    const held = document.createElement("div");
+    held.className = "send-note-text";
+    held.textContent = [text.trim(), ...files.map((t) => t.name)].filter(Boolean).join("\n");
+    words.appendChild(held);
   }
   const x = document.createElement("button");
   x.type = "button";
@@ -1302,40 +1306,21 @@ function clearSendNotes() {
 
 // A send from the read view shows the prompt at the bottom of the feed at once, as it
 // will look once the transcript has it; the transcript's turn (or its queued entry)
-<<<<<<< f483a92ae79f50b3b2987a377beef7ec124bae47
 // replaces it. A send that fails stays, marked "not sent", and its text and
 // attachments go back into an empty composer. When they cannot, the note holds them: the
 // echo names no files, is not seen from another window, and goes with the read state.
+// One the session kept in its own input (`kept`) is marked as that instead and is not put
+// back: a second SEND would double it there.
 async function sendEchoed(idx, name, body, text, files) {
-=======
-// replaces it. A send that fails stays, marked "not sent", and its text goes back into
-// an empty composer. One the session kept in its own input (`kept` in the reply) is
-// marked as that instead and is not put back: a second SEND would double it there.
-async function sendEchoed(idx, body, text) {
->>>>>>> baa92a5eafdc90c8407b81ce1fd1c0aff59f452b
   const st = readStateFor(idx);
   const echo = { text, at: Date.now() / 1000, failed: false };
   (st.echoes = st.echoes || []).push(echo);
   if (idx === activeIdx) renderRead(idx);
-<<<<<<< f483a92ae79f50b3b2987a377beef7ec124bae47
-  const why = await post("api/send", body);
-  if (why) {
+  const fail = await post("api/send", body);
+  if (fail) {
     echo.failed = true;
-    if (!putBack(idx, text, files)) noteUnsent(name, why, text, files, false);
-=======
-  try {
-    const r = await req("api/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (r.status === 409) echo.kept = !!(await r.json()).kept;
-    if (!r.ok) throw new Error(r.status);
-    setTimeout(poll, 120);
-  } catch (e) {
-    echo.failed = true;
-    if (!echo.kept && idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
->>>>>>> baa92a5eafdc90c8407b81ce1fd1c0aff59f452b
+    echo.kept = fail.kept;
+    if (!fail.kept && !putBack(idx, text, files)) noteUnsent(name, fail, text, files, false);
   }
   if (idx === activeIdx) renderRead(idx);
 }

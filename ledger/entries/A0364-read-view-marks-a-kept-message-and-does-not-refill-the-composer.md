@@ -36,6 +36,15 @@ none
 
 ## Verdicts
 
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:337cce7cfd68a9b041b005b8eb3ee42bca3def70101a71ea6d572f3b52a09260
+  artifact: sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:57-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
+  note: sendEchoed now sends through post, which reads kept from any error reply rather than only a 409, and still sets it on the echo and skips the refill when it is set. For any other failure the attachments go back with the text, and a note holds both when they cannot. settleEchoes and renderTail are unchanged. The assertion is unaffected.
+
 ## References
 
 - docs/console.md · standing · cites-as-live

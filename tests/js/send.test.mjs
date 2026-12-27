@@ -43,6 +43,8 @@ const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) 
 const ok = async () => new Response("{}", { status: 200 });
 const refused = async () => new Response('{"error":"unknown window"}', { status: 400 });
 const bare500 = async () => new Response("oops", { status: 500 });
+const keptThere = async () => new Response(
+  '{"error":"not submitted: the message is still in the session\'s input","kept":true}', { status: 409 });
 const silent = async () => { throw new TypeError("fetch failed"); };
 const file = () => ({ name: "a.png", state: "ready", path: "/up/a.png", url: "blob:old", file: {} });
 
@@ -105,5 +107,24 @@ for (const [name, move] of [["another window", (p) => p.go(4)],
   p.sendMessage(); move(p); await settle();
   check(`read view, ${name}: the echo is marked and the note holds text and file name`,
     p.st.echoes[0].failed && p.notes().length === 1 && p.notes()[0].includes("look") && p.notes()[0].includes("a.png"));
+}
+
+suite("a message the session kept in its own input is not put back");
+for (const [name, opts] of [["terminal view", { text: "look" }],
+  ["read view, attachment only", { readMode: true }]]) {
+  const p = page({ ...opts, files: [file()], answer: keptThere });
+  p.sendMessage(); await settle();
+  check(`${name}: composer and tray stay empty`, p.els.msg.value === "" && !p.tray.length);
+  check(`${name}: the note says where it is, not that it was not sent, and holds no copy`,
+    p.notes().length === 1 && p.notes()[0].includes("qe") && p.notes()[0].includes("still in the session's input")
+      && !p.notes()[0].includes("not sent") && !p.notes()[0].includes("a.png"), p.notes().join());
+  p.els.msg.value = "next"; p.sendMessage();
+  check(`${name}: the next send clears it`, !p.notes().length);
+}
+{
+  const p = page({ readMode: true, text: "look", files: [file()], answer: keptThere });
+  p.sendMessage(); await settle();
+  check("read view, with text: marked kept on its echo, no note, nothing put back",
+    p.st.echoes[0].failed && p.st.echoes[0].kept && !p.notes().length && p.els.msg.value === "" && !p.tray.length);
 }
 done();

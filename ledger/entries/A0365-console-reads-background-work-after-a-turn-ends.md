@@ -40,6 +40,14 @@ none
 
 ## Verdicts
 
+- 2026-12-26T16:04:07-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/dispatch.py § "SHELL_STATUS" =sha256:9017f98c7c73a4e8eff500d37730dac8afc3a2a985727416f13ae5d2451937e5
+  artifact: sha256:eeba1b08fe93567f7a7e4541a69592b9c0890814d9793746164116dea49f07eb
+  note: propagated from a moved ground
+- 2026-12-26T16:04:07-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: code: packages/thalamus-console/src/thalamus_console/dispatch.py § "SHELL_STATUS" =sha256:eeba1b08fe93567f7a7e4541a69592b9c0890814d9793746164116dea49f07eb
+  note: Merging #315 put its delivery-confirmation constants directly after SHELL_STATUS, so the section now ends at CONFIRMED_TRANSCRIPT and takes in the comment above that constant, which is about sends. SHELL_STATUS and its own comment are unchanged, and the assertion is unaffected.
+
 ## References
 
 - packages/thalamus-console/src/thalamus_console/dispatch.py · standing · cites-as-live

@@ -42,7 +42,43 @@ none
 
 ## Verdicts
 
-## References
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendMessage" =sha256:318bf49e857bf8abf66ca93ce04c12f4f09441099fc8909970b80ae2126d8fbb
+  artifact: sha256:3ff7199d7b0cd739577907b3da1ecf8dc1b015992558cf5e442b58556642114a
+  note: propagated from a moved ground
 
-- docs/console.md · standing · cites-as-live
-- packages/thalamus-console/src/thalamus_console/static/app.js · standing · cites-as-live
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "post" =sha256:d2eb29502184c478a4f4a7813876d2d3eb64193f1d84fe7cf5cf0eecc39e4a79
+  artifact: sha256:373a3a603a8455df49f221e7abea23d65f50d64f47a081b9629f36b625c9d10d
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:4817b4b2bfcfac9220efb8ef8f4f346ae60f4231c1b12331b3ead5533e96c168
+  artifact: sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "putBack" =sha256:e7e23b1b0d7ea412152515a07ec7574c057951a913d844af4d260d20cb331a0a
+  artifact: sha256:07524f077842125ae54c4a340e5e91f73cb68d1cf8536bf82ab291107a85b61c
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "noteUnsent" =sha256:fdcc267badf8bdfe0296c2da852dae320f95fdd2794005aa81df76a240a1c76d
+  artifact: sha256:09766c1081263e96fa0cb6eb629c0d68e710e0ca9d20a9f8a9f2ce37496acb86
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/work.js § "settleEchoes" =sha256:ca55427b139947e3a862d3cee34ee17bc07097afd49955c9d4ce560b3a932df7
+  artifact: sha256:6bfa79d90224301943defa7fbfc1f402d65ce46f476ad34f822acc343c33cd26
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:16-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/work.js § "renderTail" =sha256:bd9a9bab5395b61e7f37a40754e85960988b888b7dff070507ebf54e33704cdf
+  artifact: sha256:96d7e771877786963c09ef626e2b95ee404b3cef1f38c9952209a8c713632e5e
+  note: propagated from a moved ground
+
+- 2026-12-26T20:06:57-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0367-a-failed-console-send-not-kept-by-the-session-is-reported-and-its-message-returned · supersedes
+  note: The server can now answer 409 with kept set, meaning the message is still in the session's own input, and the client does not put that message back or call it not sent. The assertion covered any error status, so it no longer holds for that reply; the successor leaves it out and is otherwise unchanged. The kept reply is A0364 for the read view's echo and A0368 for the note.
+
+## References
