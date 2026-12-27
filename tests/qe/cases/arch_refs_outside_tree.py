@@ -1,10 +1,13 @@
 """A path-with-line citation in comment prose must be judged against the tree, not the disk.
 
 `references.py`'s own docstring sets the question: a cited name is one "the tree either
-holds ... or it does not". `_PATH_LINE` admits `..` segments, and `_resolve_path` joins
-the target onto the repo without containing it, so `src/../../outside/secret.md:3`
-reads a file beside the checkout, counts its lines, and reports the count back. The
+holds ... or it does not". `_PATH_LINE` admits `..` segments, so `_resolve_path` drops a
+candidate whose `..` segments leave the repo. Without that, `src/../../outside/secret.md:3`
+would read a file beside the checkout, count its lines, and report the count back. The
 control is the same citation pointed inside the tree, which must still resolve.
+
+**Shown red.** Remove the `_in_tree(repo, candidate) and` test from the search-root loop of
+`_resolve_path`: the case reports both outside citations judged against the outside file.
 """
 
 from __future__ import annotations
@@ -67,5 +70,5 @@ CASE = Case(
     summary="A path-with-line citation resolves only against files inside the scanned tree.",
     run=run,
     issue=491,
-    fixed=False,
+    fixed=True,
 )
