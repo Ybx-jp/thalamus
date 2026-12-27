@@ -227,6 +227,7 @@ def _descriptor_says(monkeypatch, status):
 
     class _Dispatch:
         WAITING_STATUS, BUSY_STATUS = "waiting", "busy"
+        SHELL_STATUS, IDLE_STATUS = "shell", "idle"
         DELIVERABLE_STATUSES = ("idle", "busy")
 
         class quick:

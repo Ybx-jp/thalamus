@@ -61,8 +61,10 @@ def notice(body: str) -> dict:
     "ran": seconds}` and is never drawn alone: it folds into that agent's report card.
     Every other notice is `{"word", "tone", "text", "task_id", "exit", "output_file"}`.
     The text is the task's own description, the quoted part of its summary, with
-    " — exit N" only when N is not 0; a monitor's event reads "description: event". A
-    summary that does not parse is shown as it is, never dropped.
+    " — exit N" only when N is not 0. A monitor's notice that carries an event adds
+    `{"event", "event_lines"}`, the event with its line breaks, drawn under the
+    description (A0361, cites-as-live). A summary that does not parse is shown as it
+    is, never dropped.
     """
     # The notice's fields are XML-escaped (`2&gt;&amp;1`, measured 2026-11-30); they
     # are read back to the text the task was given.
@@ -83,10 +85,10 @@ def notice(body: str) -> dict:
         text, exit_code = m.group(1), int(m.group(2))
         word, tone = _STATUS["failed"]
     elif m := re.fullmatch(r'Monitor event: "(.*)"', summary, re.S):
-        text = f"{m.group(1)}: {event}" if event else m.group(1)
+        text = m.group(1)
         word, tone = _EVENT
     elif m := re.fullmatch(r'Monitor "(.*)" (stream ended)', summary, re.S):
-        text = f"{m.group(1)}: {event or m.group(2)}"
+        text = f"{m.group(1)}: {m.group(2)}"
         word, tone = _EVENT
     elif m := re.fullmatch(r'Background command "(.*)" \S.*', summary, re.S):
         text = m.group(1)
@@ -94,8 +96,11 @@ def notice(body: str) -> dict:
         text = summary or body.strip()
     if exit_code:
         text += f" — exit {exit_code}"
-    return {"word": word, "tone": tone, "text": text.strip(), "task_id": task_id,
-            "exit": exit_code, "output_file": html.unescape(_field(body, "output-file"))}
+    drawn = {"word": word, "tone": tone, "text": text.strip(), "task_id": task_id,
+             "exit": exit_code, "output_file": html.unescape(_field(body, "output-file"))}
+    if event:
+        drawn |= {"event": event, "event_lines": event.count("\n") + 1}
+    return drawn
 
 
 def handback_text(raw: str) -> str:

@@ -35,6 +35,15 @@ none
 
 ## Verdicts
 
+- 2026-12-25T13:34:04-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/prompt_cache.py § "CacheClock" =sha256:e7da397434cf58079e49fc8048601c5b3ee5f577f980b62c80ddaf0d507ead5f
+  artifact: sha256:879604eca7d71ca45485c51e604f40f30406929cbd3bc5de58982e01582c9ca4
+  note: propagated from a moved ground
+
+- 2026-12-25T13:35:26-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/prompt_cache.py § "CacheClock" =sha256:879604eca7d71ca45485c51e604f40f30406929cbd3bc5de58982e01582c9ca4
+  note: CacheClock also tracks whether the last turn ended with background agents out. The expiry, lifetime, size and compaction reading are unchanged, so the assertion is unaffected.
+
 ## References
 
 - packages/thalamus-console/src/thalamus_console/prompt_cache.py · standing · cites-as-live

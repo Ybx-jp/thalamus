@@ -514,8 +514,24 @@ function heldBody(row, body, rows, lines, shut, opened) {
   return more;
 }
 
-// A background task's notice: one line, the status word in its column, the task's own
-// description beside it. A tap opens the facts the description leaves out.
+// A notice's long text in the paste's inset, held to four lines. `key` names it on the
+// button and keeps its open state on the notice's row, so a re-render keeps it.
+function noticeInset(el, key, body, lines) {
+  const box = el$("div", "rd-paste");
+  const holder = el$("div");
+  holder.dataset.open = el.dataset[key + "Open"] || "";
+  // One long line can wrap past the four, and has no count worth giving.
+  const all = lines > 1 ? `show all ${lines} lines` : "show all";
+  const btn = heldBody(holder, body, 4, lines, `${key} · ${all}`, `${key} · show less`);
+  btn.addEventListener("click", () => { el.dataset[key + "Open"] = holder.dataset.open; });
+  box.append(body, btn);
+  return box;
+}
+
+// A background task's notice: the status word in its column, the task's own
+// description beside it. A tap opens the facts the description leaves out. A monitor's
+// event is under them in an inset, as raw text with its own line breaks, and needs no
+// tap to be seen: it is what the monitor had to say, not a detail of it (#591).
 function renderNotice(el, it) {
   el.textContent = "";
   const head = el$("button", "nt-head");
@@ -539,23 +555,19 @@ function renderNotice(el, it) {
   const more = el$("div", "nt-more");
   more.hidden = facts.hidden;
   if (it.summary) {
-    const box = el$("div", "rd-paste");
     const body = el$("div", "rd-paste-body rd-md");
     body.innerHTML = renderMarkdown(it.summary);
-    const holder = el$("div");
-    holder.dataset.open = el.dataset.summaryOpen || "";
-    const lines = it.summary_lines || 1;
-    const btn = heldBody(holder, body, 4, lines, `summary · show all ${lines} lines`,
-                         "summary · show less");
-    btn.addEventListener("click", () => { el.dataset.summaryOpen = holder.dataset.open; });
-    box.append(body, btn);
-    more.appendChild(box);
+    more.appendChild(noticeInset(el, "summary", body, it.summary_lines || 1));
   }
   head.addEventListener("click", () => {
     el.dataset.open = el.dataset.open === "1" ? "" : "1";
     facts.hidden = more.hidden = el.dataset.open !== "1";
   });
   el.append(head, facts, more);
+  if (it.event) {
+    el.appendChild(noticeInset(el, "event", el$("div", "rd-paste-body", it.event),
+                               it.event_lines || 1));
+  }
 }
 
 // A call auto mode refused, or gave no verdict on (designer, frames 14, 14b). The
@@ -1290,18 +1302,40 @@ function clearSendNotes() {
 
 // A send from the read view shows the prompt at the bottom of the feed at once, as it
 // will look once the transcript has it; the transcript's turn (or its queued entry)
+<<<<<<< f483a92ae79f50b3b2987a377beef7ec124bae47
 // replaces it. A send that fails stays, marked "not sent", and its text and
 // attachments go back into an empty composer. When they cannot, the note holds them: the
 // echo names no files, is not seen from another window, and goes with the read state.
 async function sendEchoed(idx, name, body, text, files) {
+=======
+// replaces it. A send that fails stays, marked "not sent", and its text goes back into
+// an empty composer. One the session kept in its own input (`kept` in the reply) is
+// marked as that instead and is not put back: a second SEND would double it there.
+async function sendEchoed(idx, body, text) {
+>>>>>>> baa92a5eafdc90c8407b81ce1fd1c0aff59f452b
   const st = readStateFor(idx);
   const echo = { text, at: Date.now() / 1000, failed: false };
   (st.echoes = st.echoes || []).push(echo);
   if (idx === activeIdx) renderRead(idx);
+<<<<<<< f483a92ae79f50b3b2987a377beef7ec124bae47
   const why = await post("api/send", body);
   if (why) {
     echo.failed = true;
     if (!putBack(idx, text, files)) noteUnsent(name, why, text, files, false);
+=======
+  try {
+    const r = await req("api/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (r.status === 409) echo.kept = !!(await r.json()).kept;
+    if (!r.ok) throw new Error(r.status);
+    setTimeout(poll, 120);
+  } catch (e) {
+    echo.failed = true;
+    if (!echo.kept && idx === activeIdx && !els.msg.value.trim()) { els.msg.value = text; autosize(); updateHints(); }
+>>>>>>> baa92a5eafdc90c8407b81ce1fd1c0aff59f452b
   }
   if (idx === activeIdx) renderRead(idx);
 }
@@ -2018,7 +2052,7 @@ function sessionRow(r, now, graceS) {
   // The prompt cache's clock (frame 16), stacked under the state slot as one column:
   // its right edge on the slot's, keeping the expander's lane. It keeps its own
   // colour on a row that needs you: the red belongs to the qualifiers' lane. The
-  // server serves no cache on a row it must not show one on (busy, a shell, ended,
+  // server serves no cache on a row it must not show one on (a running turn, a shell, ended,
   // no window, a harness with no usage, no assistant turn yet).
   const cw = cacheWords(w && w.cache, now);
   if (cw.text) {
