@@ -143,6 +143,9 @@ async function notifyTurnOff(id) {
 async function notifyTest() {
   const { ok, data } = await postJson("api/notify/test", { id: notifyMine });
   if (data.devices) notifyInfo = data;
+  // Found stopped: the card now says so and what to do, so this adds only what became of the test.
+  const me = (data.devices || []).find((d) => d.id === notifyMine);
+  if (!ok && me && me.stopped) throw new Error("The test could not be sent.");
   if (!ok) throw new Error(`The test could not be sent. ${data.error || "The console did not answer."}`);
   return { kind: "sent", at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
 }
@@ -254,8 +257,11 @@ function renderNotify() {
     after.appendChild(notifyEl("p", "nt-text", "It should show on this device within a few seconds."));
     after.appendChild(notifyEl("p", "nt-q", "If Chrome says “Possible spam” instead"));
     after.appendChild(notifyEl("p", "nt-text", "Do this in the notification itself: show it, then choose to always trust this site. Do not choose Unsubscribe."));
-    after.appendChild(notifyEl("p", "nt-q", "If nothing came"));
+    after.appendChild(notifyEl("p", "nt-q", "If nothing came, or it comes late"));
     after.appendChild(notifyEl("p", "nt-text", "Check that Do Not Disturb is off, then send another test."));
+    if (/\bAndroid\b/.test(navigator.userAgent)) {
+      after.appendChild(notifyEl("p", "nt-text", "On Android, also set your browser's battery use to Unrestricted, in the phone's settings for that app. Otherwise notifications can come more than an hour late while the phone sleeps."));
+    }
     card.appendChild(after);
   }
 

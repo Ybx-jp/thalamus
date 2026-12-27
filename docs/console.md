@@ -868,6 +868,9 @@ a message, but it does see when one is sent and to which device.
 - **On an iPhone or iPad**, add the console to the Home Screen first and open it from there.
 - **Chrome on Android may show "Possible spam"** in place of a notification. Show it from
   there, and choose to always trust the site.
+- **On Android, set the browser's battery use to Unrestricted**, in the phone's settings for
+  that app. Otherwise a notification can come more than an hour late, or not at all, while
+  the phone sleeps.
 - **A blocked device cannot be asked again by the page.** The section lists the steps to
   allow notifications in the browser's or the phone's own settings.
 
