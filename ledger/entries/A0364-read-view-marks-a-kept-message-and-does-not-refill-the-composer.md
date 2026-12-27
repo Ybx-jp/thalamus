@@ -44,6 +44,13 @@ none
 - 2026-12-26T20:06:57-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
   note: sendEchoed now sends through post, which reads kept from any error reply rather than only a 409, and still sets it on the echo and skips the refill when it is set. For any other failure the attachments go back with the text, and a note holds both when they cannot. settleEchoes and renderTail are unchanged. The assertion is unaffected.
+- 2026-12-26T21:53:08-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:0d6d54872a4f479b2096fc7f84f0749b028978ca1094a30c0a021c75e85c9f58
+  artifact: sha256:47218b5176469e57300d5e868d23249cb3d7364143d45fb7a3b14fa6a7eef3f5
+  note: propagated from a moved ground
+- 2026-12-26T21:55:49-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:47218b5176469e57300d5e868d23249cb3d7364143d45fb7a3b14fa6a7eef3f5
+  note: sendEchoed now drops, before it adds the new echo, earlier echoes that failed, were not kept, and have the same text. The filter passes over a kept echo, so its mark stays until the transcript shows it, and the kept branch still skips the refill. settleEchoes and renderTail are unchanged. The assertion is unaffected.
 
 ## References
 
