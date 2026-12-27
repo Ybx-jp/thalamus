@@ -417,7 +417,8 @@ function readItemNode(idx, it) {
   if (it.kind === "tool") {
     // The tool's name and what the call does, in plain words (`.rd-text`, one
     // wrapping text: a long phrase wraps under the name, and the time and dot hold
-    // the first line's right end). The input itself is in the call's details.
+    // the first line's right end). The input itself is behind a tap: in the call's
+    // details, or in `.rd-body` for a call on its own.
     el.innerHTML =
       `<div class="rd-head"><span class="rd-text"><span class="rd-name"></span> ` +
       `<span class="rd-phrase"></span></span><span class="rd-dot"></span></div>` +
@@ -809,17 +810,27 @@ function renderAsk(host, it) {
   }
 }
 
+// A call that stands on its own opens in place to what its details sheet would show:
+// the full input, under the server's label for it, then the output. A call still
+// running, or one that would not load, is asked for again on the next opening.
 async function toggleBody(idx, id, el) {
   const body = el.querySelector(".rd-body");
   if (!body.hidden) { body.hidden = true; return; }
   body.hidden = false;
   if (body.dataset.loaded) return;
   body.textContent = "…";
+  const it = readStateFor(idx).items.get(id);
+  const running = !!it && (it.status || "pending") === "pending";
   try {
     const r = await req(`api/read/body?index=${idx}&item=${id}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
     const d = await r.json();
-    body.textContent = d.body || "(no output)";
-    body.dataset.loaded = "1";
+    body.textContent = "";
+    body.append(el$("div", "rd-io-label", d.input_label || "input"),
+                el$("pre", "rd-io", d.input || "(none)"),
+                el$("div", "rd-io-label", "output"),
+                el$("pre", "rd-io", d.body || (running ? "(still running)" : "(no output)")));
+    if (!running) body.dataset.loaded = "1";
   } catch (e) {
     body.textContent = "(could not load)";
   }
