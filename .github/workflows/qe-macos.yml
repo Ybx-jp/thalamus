@@ -39,13 +39,16 @@
 # naming a fixed issue is a regression at exit 1. See tests/qe/install/README.md.
 name: qe-macos
 
-# A push runs this only on master. A commit pushed to a PR branch is covered by the
-# pull_request run; running both queues two jobs on macos-15 for one commit, and the
-# second can sit without a runner until it is cancelled, blocking the merge (#512).
+# Not on pull_request. GitHub leaves a share of macos-15 jobs without a runner and
+# cancels them after about 15 minutes (29 of 110 attempts, 2026-12-10 to 2026-12-25),
+# which shows on a pull request as a failed check no change to the code can fix. The
+# daily run covers a master push whose job got no runner. Do not make `install-cell`
+# a required check: no pull request reports it, so every merge would wait on it.
 on:
   push:
     branches: [master]
-  pull_request:
+  schedule:
+    - cron: "23 11 * * *"
   workflow_dispatch:
 
 jobs:

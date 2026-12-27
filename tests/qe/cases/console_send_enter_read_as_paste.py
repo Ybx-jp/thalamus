@@ -1,8 +1,9 @@
 """A message `/api/send` acknowledges leaves Claude Code's input box, whatever its length.
 
-Issue #589. `/api/send` types the text with one `tmux send-keys -l` and sends `Enter` with
-a second call straight after it. A codex window gets `CODEX_COMPOSER_SETTLE_S` between the
-two; a Claude Code window gets nothing. The reply is `{"ok": true}` either way.
+The regression guard for issue #589. `/api/send` types the text with one `tmux send-keys -l`
+and sends `Enter` with a second call. For a Claude Code window it waits
+`CLAUDE_COMPOSER_SETTLE_S` between the two, then reads the input box back and presses `Enter`
+once more if the text is still there (`submit_prompt`).
 
 **Measured on Claude Code 2.1.358, tmux 3.4, 2026-12-24**, on a private tmux socket with a
 throwaway HOME and no model. Submissions were read from a `UserPromptSubmit` hook, and in the
@@ -39,8 +40,11 @@ route, the pane and the submission log all work. (b) The long text posted with `
 false, and `Enter` from `/api/key` once the box shows it, is submitted whole: the length
 is not what stops it.
 
-Drive it green by giving a Claude Code window the settle a codex window gets, or by reading
-the box back after the `Enter` and pressing it once more when text is still there.
+**Driven red, 2026-12-25**, with `QE_CONSOLE_SRC` on a copy of the console source. The tree
+before the fix kept 5 of 5 sends under a `{"ok": true}` reply. So did the fixed
+tree with both halves of `submit_prompt` out: `CLAUDE_COMPOSER_SETTLE_S = 0.0`, and a return
+straight after the first `Enter`. With only one half out it stays green, since either is enough
+for a reader this late: the case guards the outcome, not each half.
 """
 
 from __future__ import annotations
@@ -192,4 +196,5 @@ CASE = Case(
     summary="a long message sent to a Claude Code pane that reads late is submitted",
     run=run,
     issue=589,
+    fixed=True,
 )

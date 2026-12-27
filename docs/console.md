@@ -336,10 +336,11 @@ something the operator wrote.
 text as a user turn, and each is drawn as what it is, where it lands, with no tag, id
 or path showing (`voices.py`). Only your own turns carry the channel-hue rule.
 
-- A background command's or a monitor's notice is one line: a status word (`finished`,
-  `failed`, `stopped`, or `event` for a monitor), then the task's own description, with
+- A background command's or a monitor's notice is a status word (`finished`, `failed`,
+  `stopped`, or `event` for a monitor), then the task's own description, with
   `— exit N` when the exit code is not 0. Tap it for the exit code, output file and
-  task id.
+  task id. A monitor's event is drawn under its description in an inset, with its own
+  line breaks, held to four lines with `event · show all N lines`.<!-- (A0361, cites-as-live) -->
 - A subagent's report is a card headed `report` and the Agent call's description,
   held to five lines with `show all · N lines`, and `ran 2m 28s` from the agent's own
   notice, which folds into the card and is never drawn alone.
@@ -425,9 +426,18 @@ is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the mo
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn
 replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
-empty composer. One that neither lands nor queues within 20 seconds (a slash command)
-is taken down. While the session works and nothing has come back after the prompt (or
-after prose, or after an answered question), a bare live line holds the place:
+empty composer. In a Claude Code window the server waits 0.3 s between the text and the
+Enter, then reads the input back, and presses Enter once more only if the text is still
+there; if it stays after that, the reply is a `409` with
+`kept`.<!-- (A0362, cites-as-live) -->
+The prompt is then marked `not submitted: still in the session's input` until the
+transcript shows it, and its text is not put back in the composer, where a second SEND
+would double it.<!-- (A0364, cites-as-live) -->
+A second message to the same window waits for the first one's last Enter; a key does
+not.<!-- (A0366, cites-as-live) -->
+A prompt that neither lands nor queues within 20 seconds (a slash command) is taken down.
+While the session works and nothing has come back after the prompt (or after prose, or after an
+answered question), a bare live line holds the place:
 `working`, a time counting from that item, the pending dot, no count and no tap. The
 first call fills that line in, and a run's time counts from the thing before it, not
 from its first call. A live run is drawn as a line from its first call; a finished run
@@ -469,8 +479,9 @@ background agent runs inside the Claude Code process, so it died with the proces
 launched it, and Claude Code writes no end for it.<!-- (A0337, cites-as-live) -->
 Nothing is inferred from elapsed time and nothing is read from the pane.
 
-**The prompt cache.** Once a turn is over (the session idle, or stopped waiting on
-you), a line above the session bar says how long its cached context has left:
+**The prompt cache.** Once a turn is over (the session idle, stopped waiting on you, or
+waiting on a background agent, shell or monitor<!-- (A0365, cites-as-live) -->),
+a line above the session bar says how long its cached context has left:
 `cache warm · 41 min left` with `until 21:52` at the right and a 2 px bar of the time
 left. At ten minutes or less it reads `cache expires in 6 min` in the pending colour,
 with `after that, a message re-reads up to 94k tokens` under it; a 5-minute cache reads
@@ -939,7 +950,7 @@ launchd on macOS — and the admin sheet's Services section drives both: `--serv
 names a systemd `--user` unit or a launchd label, `restart` and **INFRA → Build →
 deploy** work the same on either, and a host with neither reports `no service manager`
 in place of a state rather than hiding the control. A macOS cell also serves the shell
-and passes both asset checks on every pull request and every push to master (`.github/workflows/qe-macos.yml`).
+and passes both asset checks on every push to master and once a day (`.github/workflows/qe-macos.yml`).
 
 ### Linux
 
@@ -1305,14 +1316,16 @@ keeps that true.
   reporting "not stuck" on evidence that says nothing is the failure the indicator
   exists to remove.
 - **The state word is composed by the server, not chosen by the client.** `activity`
-  is `idle`, `busy`, or empty when the status is neither — a display word the row
-  prints, deliberately not carried as `status`, because a field named for the policy
-  value invites a second reading of what the reduction exists to consume. Which
-  states are worth a clock is decided in the same place: `activity_since` carries the
-  transition stamp for `busy` and is null for `idle`, and the client draws an elapsed
-  exactly when the stamp is present. Both are empty on an unobserved row — without a
-  descriptor the words are equally unknown, so observability travels as one fact
-  about the row rather than as an absence repeated across each field.
+  is `idle`, `busy`, or empty when the status is neither (a session whose turn ended
+  with a background shell or monitor still running is
+  `idle`<!-- (A0365, cites-as-live) -->) — a display word the row prints, deliberately
+  not carried as `status`, because a field named for the policy value invites a second
+  reading of what the reduction exists to consume. Which states are worth a clock is
+  decided in the same place: `activity_since` carries the transition stamp for `busy`
+  and is null for `idle`, and the client draws an elapsed exactly when the stamp is
+  present. Both are empty on an unobserved row — without a descriptor the words are
+  equally unknown, so observability travels as one fact about the row rather than as
+  an absence repeated across each field.
 - **The lifecycle flags are start stamps, not booleans.** A restart or close in
   flight records the epoch second it began, and `grace_s` rides the same payload, so
   elapsed time is renderable and a flag leaked by a dead worker reports its own age
