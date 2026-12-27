@@ -69,14 +69,20 @@
   <button type="button" class="admin-btn navlink media-btn" id="media-btn" hidden
     aria-label="This session's media">media <span class="media-n"></span></button>
   <button type="button" class="admin-btn glyph-btn" id="spawn-btn" aria-label="Spawn a session" title="Spawn a session">＋</button>
-  <button type="button" class="admin-btn glyph-btn" id="admin-btn" aria-label="Infra admin" title="Infra admin">⚙</button>
+  <button type="button" class="admin-btn glyph-btn" id="admin-btn" aria-label="Settings" title="Settings">⚙</button>
 </header>
 
 <div class="admin" id="admin" hidden>
   <div class="admin-head">
-    <span class="admin-title">INFRA</span>
+    <span class="admin-title">SETTINGS</span>
     <button type="button" class="install-x" id="admin-x" aria-label="Close">✕</button>
   </div>
+  <!-- First: the only section about the device in hand, and "off" and "blocked" have to
+       be seen without scrolling. -->
+  <section class="admin-sec">
+    <h3>Notifications</h3>
+    <div class="nt-list" id="admin-notify"></div>
+  </section>
   <section class="admin-sec">
     <h3>Roster</h3>
     <p class="admin-note">Per-session restart and close live on the session's own row.
@@ -409,5 +415,6 @@
 <script src="app.js"></script>
 <script src="media.js"></script>
 <script src="work.js"></script>
+<script src="notify.js"></script>
 </body>
 </html>

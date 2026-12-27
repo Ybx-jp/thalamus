@@ -3166,11 +3166,15 @@ requires-dist = [
 name = "thalamus-console"
 source = { editable = "packages/thalamus-console" }
 dependencies = [
+    { name = "cryptography" },
     { name = "thalamus-memory" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "thalamus-memory", editable = "." }]
+requires-dist = [
+    { name = "cryptography", specifier = ">=42" },
+    { name = "thalamus-memory", editable = "." },
+]
 
 [[package]]
 name = "thalamus-ingest"

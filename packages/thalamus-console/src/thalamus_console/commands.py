@@ -319,6 +319,7 @@ def console(args):
 
     from thalamus_console.server import FAVORITES_STORE, Config, PortInUse, serve
     from thalamus_console import tmux
+    from thalamus_console.notify import NOTIFY_DIR
     from thalamus.contract.paths import default_project_dir
 
     if not shutil.which("tmux"):
@@ -342,6 +343,7 @@ def console(args):
         allowed_hosts=args.allow_host,
         app_source=args.app_source,
         app_source_token_file=args.app_source_token_file,
+        notify_dir=NOTIFY_DIR,
     )
     if subprocess.run(tmux.argv("has-session", "-t", cfg.session),
                       capture_output=True).returncode != 0:

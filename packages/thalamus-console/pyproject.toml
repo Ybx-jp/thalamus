@@ -19,10 +19,12 @@ classifiers = [
 ]
 dependencies = [
     # The floor is the first core with `harness.transcripts.peer_origin`, which the read
-    # view's turn count imports; 0.1.2 does not have it. Everything else is the standard
-    # library: tmux is the one other prerequisite, and it is a binary, not a Python
-    # dependency.
+    # view's turn count imports; 0.1.2 does not have it. tmux is the one
+    # other prerequisite, and it is a binary, not a Python dependency.
     "thalamus-memory>=0.2.0",
+    # Web Push only (`notify.py`): the standard library has no elliptic-curve or AES-GCM.
+    # Imported on use, so the console still serves without it.
+    "cryptography>=42",
 ]
 
 [project.urls]

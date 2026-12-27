@@ -891,7 +891,7 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
 .send:disabled { opacity: .4; }
 .send:active { filter: brightness(1.1); }
 
-/* ---- Infra admin panel ---- */
+/* ---- Settings panel ---- */
 .admin-btn {
   appearance: none;
   align-self: center;
@@ -1052,6 +1052,58 @@ textarea::placeholder { white-space: nowrap; overflow: hidden; }
   word-break: break-all;   /* long URLs wrap rather than force horizontal scroll */
 }
 .screen a:active { background: var(--accent); color: #0b0e12; }
+
+/* ---- Notifications ----
+   Drawn a size up from the sections below it, as the newer sheets are: it is read and
+   tapped on a phone, and its buttons are 44 px. Every state is a word; the dot and the
+   border only repeat it. */
+.nt-list { display: flex; flex-direction: column; gap: .5rem; }
+.nt-card {
+  background: var(--panel);
+  border: 1px solid var(--hair);
+  border-radius: 12px;
+  padding: .85rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.nt-card.bad { border-color: var(--danger); }
+.nt-head { display: flex; align-items: center; gap: .5rem; }
+.nt-name { font: 600 .875rem var(--ui); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.nt-word { margin-left: auto; flex: 0 0 auto; font: 600 .75rem var(--mono); color: var(--muted); }
+.nt-word.ok { color: var(--ok); }
+.nt-word.bad { color: var(--danger-text); }
+.nt-under { margin: -.35rem 0 0 calc(8px + .5rem); font-size: .8125rem; color: var(--muted); }
+.nt-text, .nt-hint, .nt-q, .nt-sent { margin: 0; font-size: .875rem; line-height: 1.45; color: var(--ink); }
+.nt-text.bad { color: var(--danger-text); }
+.nt-hint { font-size: .8125rem; color: var(--muted); }
+.nt-q { font-weight: 600; margin-top: .3rem; }
+.nt-sent { font-weight: 600; color: var(--ok); }
+.nt-after { border-top: 1px solid var(--hair); margin-top: .25rem; padding-top: .7rem; display: flex; flex-direction: column; gap: .2rem; }
+.nt-steps { margin: 0; padding-left: 1.4rem; font-size: .875rem; line-height: 1.45; color: var(--ink); }
+.nt-steps li { padding-left: .3rem; margin-bottom: .35rem; }
+.nt-actions { display: flex; gap: .6rem; }
+.nt-btn {
+  appearance: none;
+  flex: 1 1 0;
+  min-height: 44px;
+  background: var(--panel-hi);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  color: var(--ink);
+  font: 400 .875rem var(--ui);
+  cursor: pointer;
+}
+.nt-btn.primary { background: var(--accent); border-color: var(--accent); color: #0b0e12; font-weight: 600; }
+.nt-btn:active { background: var(--accent); color: #0b0e12; }
+.nt-btn:disabled { opacity: .4; }
+.admin-sec h4.nt-others {
+  margin: .6rem 0 0;
+  font: 600 .6875rem var(--mono);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 
 /* variant admin buttons: primary = spawn CTA, danger-lite = close a session */
 .admin-act.primary { background: var(--accent); color: #0b0e12; border-color: var(--accent); }
