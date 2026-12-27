@@ -308,6 +308,11 @@ go back. Text wraps to your screen instead of to the session's columns, and sinc
 the transcript is written a turn at a time rather than a token at a time, text
 lands as finished blocks instead of shifting mid-sentence.
 
+A session opens on its newest 60 items. Scrolling up loads the ones before, 60 at a time
+and without moving what you are reading, back to the oldest of the 400 the server keeps
+for a session.<!-- (A0360, cites-as-live) -->
+Anything older is in the terminal view.
+
 Prose is rendered as the markdown it was written in: fenced code, inline code,
 headings, lists, quotes, rules, emphasis, links, and pipe tables. The split that
 matters on a phone is that **prose reflows and code does not** — a code block holds

@@ -55,9 +55,9 @@ from thalamus_console.prompt_cache import is_compaction, usage_of
 
 PINS = Path.home() / ".thalamus" / "pins" / "pins.jsonl"
 
-# How much of a feed we keep per session. The client merges by item id and only
-# ever asks for what changed, so this bounds server memory, not what the reader
-# can scroll back through in one sitting.
+# How much of a feed we keep per session. This bounds server memory, and with it how
+# far back a page can load: a page keeps what it already holds, so one left open can
+# show more.
 MAX_ITEMS = 400
 
 # Tool results are shown collapsed; this is the size of what an expand reveals.
@@ -75,7 +75,8 @@ PREVIEW_CAP = 160
 HARNESS_PROMPT_TAGS = ("<cross-session-message", "<task-notification", "<agent-message")
 QUEUE_CAP = 50
 
-# Items delivered on a cold open. Everything older stays on the server.
+# Items delivered on a cold open. Older ones stay on the server until the reader
+# scrolls up to them (`Feed.from_item`).
 COLD_OPEN_ITEMS = 60
 
 # Media found in one session, kept apart from the item deque so a render from 400 items
@@ -1431,10 +1432,14 @@ class Feed:
         for entry in list(self._rendering):
             self._settle_render(entry, final=False)
 
-    def from_item(self, item_id: int) -> list[dict]:
-        """Every item from `item_id` on. The media list's "jump to turn" asks for this
-        when the turn is older than the cold-open tail the client was given."""
-        return [item for item in self.items if item["id"] >= item_id]
+    def from_item(self, item_id: int, before: int | None = None) -> list[dict]:
+        """The items from `item_id` up to, not including, `before`; to the newest when
+        `before` is not given. The page asks for this when the reader scrolls to the top
+        of what it holds, and to jump to a turn or call older than that. `before` keeps
+        a page of history to that page: without it each one would resend everything
+        after it as well."""
+        return [item for item in self.items
+                if item["id"] >= item_id and (before is None or item["id"] < before)]
 
     def since(self, seq: int, limit: int = 0) -> list[dict]:
         """Items changed since `seq`, newest-biased.
