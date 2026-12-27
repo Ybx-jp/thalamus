@@ -13,6 +13,13 @@
   ],
   "expectations": [
     {
+      "case": "graph-guard-ledger-failopen",
+      "failure_class": "failed-open",
+      "witness_contains": "ledger path is a file: exit=1",
+      "triaged_at_rev": "8dc305c",
+      "note": "Issue #681. log_event's bare mkdir -p under set -e kills graph-guard.sh with exit 1 after it decided to block, so the refused call proceeds. A fix that makes the ledger best-effort keeps exit 2 and this entry goes stale."
+    },
+    {
       "case": "artifact-repo-identity-splits-across-worktrees",
       "failure_class": "invariant-falsified",
       "witness_contains": "relativize gave repo_main='repo-main' repo_secondary='repo-secondary' for the same relative path 'notes/plan.md' \u2014 two Artifact identities for one file",

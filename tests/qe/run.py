@@ -145,6 +145,7 @@ CASE_MODULES = (
     "qe.cases.session_end_log_per_session",
     "qe.cases.dispatch_confirmation",
     "qe.cases.graph_guard_script_pairing",
+    "qe.cases.graph_guard_ledger_failopen",
     "qe.cases.project_override_recall_key",
     "qe.cases.preflight_hook",
     "qe.cases.preflight_capability_only_guard",
