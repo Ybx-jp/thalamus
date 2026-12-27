@@ -7,8 +7,8 @@ turn matches, and keeps every failed one, so the first copy stays "not sent" bes
 that shows the message arrived. The comment above `settleEchoes` says a failed send stays
 until the reader sends again.
 
-The case lifts both functions out of the shipped source with `tests/js/harness.mjs` and runs
-them under node: a refused send, a poll, the retry from the restored composer, and a poll
+The case lifts both functions, and the `post` and `putBack` that `sendEchoed` calls, out of
+the shipped source with `tests/js/harness.mjs` and runs them under node: a refused send, a poll, the retry from the restored composer, and a poll
 carrying the retry's turn. No echo may be left, whether a fix drops the failed one at the
 retry or at the turn.
 
@@ -37,14 +37,14 @@ const app = fs.readFileSync(appPath, "utf8"), work = fs.readFileSync(workPath, "
 const ttl = /^const ECHO_TTL_S = .*$/m.exec(work);
 if (!ttl) throw new Error("ECHO_TTL_S not found in work.js");
 const source = [ttl[0], extractFunction("normText", work), extractFunction("settleEchoes", work),
-                extractFunction("sendEchoed", app)].join("\\n");
+                ...["post", "putBack", "sendEchoed"].map((n) => extractFunction(n, app))].join("\\n");
 
 function page() {
   const st = { queued: [] }, els = { msg: { value: "" } };
   let ok = true;
   const { sendEchoed, settleEchoes } = evaluate(source, ["sendEchoed", "settleEchoes"], {
     readStateFor: () => st, activeIdx: 0, els,
-    req: async () => ({ ok, status: ok ? 200 : 503 }),
+    req: async () => ({ ok, status: ok ? 200 : 503, json: async () => ({}) }),
     renderRead() {}, autosize() {}, updateHints() {}, poll() {}, setTimeout() {},
   });
   return {
@@ -52,7 +52,7 @@ function page() {
     // As sendMessage does: the composer is emptied while the request is in flight.
     async send(t, succeeds) {
       ok = succeeds;
-      const done = sendEchoed(0, { index: 0, text: t }, t);
+      const done = sendEchoed(0, "qe", { index: 0, text: t }, t, []);
       els.msg.value = "";
       await done;
     },

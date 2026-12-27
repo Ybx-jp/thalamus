@@ -286,6 +286,14 @@ rarely wanted. These scroll on a phone. `read`/`term`, `tab` and `⏎` are held 
 row's right edge. `A−`/`A+` nudge the font off the auto-fit size, which is computed so
 a full pane line fits your screen without horizontal scrolling.
 
+A send that fails, whether the console did not answer or answered with an error, is
+reported. In the terminal view, and for attachments sent with no text from either view,
+a note above the input line says `not sent to` the session and why. The message goes
+back into the composer if you are still on that window and have not started another;
+otherwise the note holds its text and file names until you dismiss it.<!-- (A0367, cites-as-live) -->
+If the session kept the message in its own input, that note says so instead, and nothing
+goes back into the composer.<!-- (A0368, cites-as-live) -->
+
 In the read view the composer's placeholder is the session's own suggested next
 prompt, when its input shows one. Claude Code draws that suggestion greyed out in its
 prompt, and the console reads it off the pane.<!-- (A0279, cites-as-live) -->
@@ -425,11 +433,11 @@ is logged with its error. `THALAMUS_CONSOLE_PHRASES=off` sends no call to the mo
 
 **After you send.** A prompt sent from the read view shows at the bottom of the feed
 at once, as it will look once the transcript has it, and the transcript's turn
-replaces it. A send that fails stays, marked `not sent`, and its text goes back into an
-empty composer. In a Claude Code window the server waits 0.3 s between the text and the
-Enter, then reads the input back, and presses Enter once more only if the text is still
-there; if it stays after that, the reply is a `409` with
-`kept`.<!-- (A0362, cites-as-live) -->
+replaces it. A send that fails stays, marked `not sent`, and its text and attachments go
+back into an empty composer, or into the note above the input line when they cannot.
+In a Claude Code window the server waits 0.3 s between the text and the Enter, then
+reads the input back, and presses Enter once more only if the text is still there; if it
+stays after that, the reply is a `409` with `kept`.<!-- (A0362, cites-as-live) -->
 The prompt is then marked `not submitted: still in the session's input` until the
 transcript shows it, and its text is not put back in the composer, where a second SEND
 would double it.<!-- (A0364, cites-as-live) -->

@@ -1,10 +1,10 @@
 """A send that fails must leave the operator something a send that worked does not.
 
-`sendMessage` in the console's `app.js` has two ways out. A read-view send with text goes
-through `sendEchoed`, which marks a failure and puts the text back in the composer. Every
-other send (any send from the terminal view, and an attachment with no text from the read
-view) goes through `post`, whose `catch` discards a request that never got an answer and
-which never looks at the status of one that did. The composer is emptied either way.
+`sendMessage` in the console's `app.js` empties the composer as it sends. A read-view send
+with text goes through `sendEchoed`, which marks a failure in the feed; every other send (any
+send from the terminal view, and an attachment with no text from the read view) has no echo
+to mark. All of them learn of a failure from what `post` resolves to. Issue #237 was `post`
+discarding it, which left the sends with no echo looking delivered.
 
 The property is metamorphic, so it does not choose the repair: run the shipped
 `sendMessage` twice from one state, once answered 200 and once failing, and compare all
@@ -19,9 +19,12 @@ node. A name they use that is not lifted resolves to a recording stub, so a repa
 calls a new helper is seen without this file knowing the helper's name.
 
 **Controls.** Each run must have made exactly one `api/send` request carrying the message,
-so a send that never left is not read as silence. And the same comparison over the
-read-view text send must find a difference for both failures, which shows the instrument
-sees a reported failure where one exists.
+so a send that never left is not read as silence. And the same comparison is run with `post`
+swapped for the one #237 shipped, which discards the failure: every send with no echo must
+then come out identical, which shows the comparison still sees the silence it guards against.
+
+**Driven red** against `app.js` and `media.js` from the parent of the fix (ef549259):
+the four failed sends with no echo are reported as identical to a 200.
 """
 
 from __future__ import annotations
@@ -39,14 +42,21 @@ import fs from "fs";
 const [harness, appJs, mediaJs] = process.argv.slice(-3);
 const { extractFunction } = await import(harness);
 const app = fs.readFileSync(appJs, "utf8"), media = fs.readFileSync(mediaJs, "utf8");
-const source = [
-  ...["req", "post", "sendMessage", "sendEchoed"].map((n) => extractFunction(n, app)),
+const lift = (post) => [
+  post,
+  ...["req", "sendMessage", "sendEchoed"].map((n) => extractFunction(n, app)),
   ...["trayBusy", "takeTray"].map((n) => extractFunction(n, media)),
 ].join("\n");
+const shipped = lift(extractFunction("post", app));
+// #237's `post`: no answer is swallowed and an error status is never read.
+const deaf = lift(`async function post(path, body) {
+  try { await req(path, { method: "POST", body: JSON.stringify(body) }); setTimeout(poll, 120); }
+  catch (e) {}
+}`);
 
 const show = (v) => JSON.stringify(v, (k, x) => (typeof x === "function" ? "fn" : x));
 
-async function send({ readMode, text, attach }, answer) {
+async function send(source, { readMode, text, attach }, answer) {
   const log = [], sent = [];
   // Stands in for anything not lifted: records calls and writes, never throws.
   const stub = (name, own = {}) => new Proxy(function () {}, {
@@ -86,21 +96,25 @@ const sends = {
   "terminal view, text": { readMode: false, text: "QE237" },
   "read view, attachment only": { readMode: true, text: "", attach: "QE237.png" },
 };
-const out = {};
-for (const [name, s] of Object.entries(sends)) {
-  const ok = await send(s, answers.ok);
-  out[name] = {};
-  for (const f of ["HTTP 500", "no answer"]) {
-    const bad = await send(s, answers[f]);
-    const left = [ok, bad].every((r) => r.sent.length === 1 && r.sent[0].url === "api/send"
-      && show(r.sent[0].body).includes("QE237"));
-    out[name][f] = { left, told: ok.seen !== bad.seen };
+async function compare(source) {
+  const out = {};
+  for (const [name, s] of Object.entries(sends)) {
+    const ok = await send(source, s, answers.ok);
+    out[name] = {};
+    for (const f of ["HTTP 500", "no answer"]) {
+      const bad = await send(source, s, answers[f]);
+      const left = [ok, bad].every((r) => r.sent.length === 1 && r.sent[0].url === "api/send"
+        && show(r.sent[0].body).includes("QE237"));
+      out[name][f] = { left, told: ok.seen !== bad.seen };
+    }
   }
+  return out;
 }
-console.log(JSON.stringify(out));
+console.log(JSON.stringify({ shipped: await compare(shipped), deaf: await compare(deaf) }));
 """
 
-_CONTROL = "read view, text"
+# The sends with no echo in the feed, which only `post`'s answer can report.
+_NO_ECHO = ("terminal view, text", "read view, attachment only")
 
 
 def _collapsed(summary: str, witness: str) -> Finding:
@@ -123,16 +137,18 @@ def run() -> Finding | None:
         errors = [ln for ln in proc.stderr.splitlines() if "Error" in ln]
         return _collapsed("the node probe died", errors[-1] if errors else f"exit {proc.returncode}")
 
-    unsent = [f"{s} / {f}" for s, fs in got.items() for f, r in fs.items() if not r["left"]]
+    shipped, deaf = got["shipped"], got["deaf"]
+    unsent = [f"{tree}: {s} / {f}" for tree, sends in got.items()
+              for s, fs in sends.items() for f, r in fs.items() if not r["left"]]
     if unsent:
         return _collapsed("control: a send did not make exactly one api/send request",
                           "; ".join(unsent))
-    blind = [f for f, r in got[_CONTROL].items() if not r["told"]]
+    blind = [f"{s} / {f}" for s in _NO_ECHO for f, r in deaf[s].items() if r["told"]]
     if blind:
-        return _collapsed("control: a failed read-view text send looks like one that worked",
+        return _collapsed("control: with the failure discarded the comparison still sees a report",
                           "; ".join(blind))
 
-    silent = [f"{s} / {f}" for s, fs in got.items() for f, r in fs.items() if not r["told"]]
+    silent = [f"{s} / {f}" for s, fs in shipped.items() for f, r in fs.items() if not r["told"]]
     if not silent:
         return None
     return Finding(
@@ -151,4 +167,5 @@ CASE = Case(
     summary="a send that fails leaves the operator something a delivered one does not",
     run=run,
     issue=237,
+    fixed=True,
 )
