@@ -404,11 +404,12 @@ time and a second row naming the call open now, which adds `open 1m 12s` once th
 call has run 8 seconds. A run is working while a call in it is open or the session's
 own status says busy or blocked. Tap the line to open its calls in place; tap a call
 for its full input and result, a sheet on a phone that swipes to the run's next call,
-the docked side panel on a desktop (↑ ↓, Esc).
+the docked side panel on a desktop (↑ ↓, Esc). A call on its own, outside any line, opens
+in place to the same two: its full input, then its result.
 
 **A call row is in plain words.** Every call row in the read view says the tool's name
-and what the call does, `bash: Map roster windows to tmux ids`, and the input itself is
-in the call's details. The name is in lowercase words (`SendMessage` is
+and what the call does, `bash: Map roster windows to tmux ids`, and a tap shows the
+input itself. The name is in lowercase words (`SendMessage` is
 `send message`), an MCP call's is its server's (`penpot`), and the work line counts a
 tool with no kind word of its own by the same words. A picture a tool returns has no
 file name, so it is listed as `picture from claude-in-chrome`, with its size and

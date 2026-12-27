@@ -628,6 +628,10 @@ ul.rd-list { list-style-type: "- "; }
   white-space: pre-wrap;
   overflow-x: auto;
 }
+/* The input and the output of a call opened in place, each under its label. */
+.rd-io { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-io-label { font-size: .62rem; letter-spacing: .14em; text-transform: uppercase; }
+.rd-io + .rd-io-label { margin-top: .6rem; padding-top: .5rem; border-top: 1px solid var(--hair); }
 /* A question to the operator. Everything else in the feed is a report of work
    already done and collapses to a chip; this one is a request, so it stays open
    and legible. While it is unanswered it carries the channel hue — the session is
