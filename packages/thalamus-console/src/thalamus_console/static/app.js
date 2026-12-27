@@ -115,7 +115,8 @@ const els = {
 
 let windows = [];          // last known window list
 let activeIdx = null;      // selected window index
-// `?session=<id>`: an app's "Open in console" and "Watch the session". The
+// `?session=<id>`: an app's "Open in console" and "Watch the session"; a notification's
+// tap names one as `#session=<id>` and sets this too (notify.js). The
 // window is opened once it is in the list; an app-started session's ledger row can lag its
 // window by a few seconds, so the link waits up to DEEP_LINK_WAIT_MS before giving up.
 const DEEP_LINK_WAIT_MS = 15000;
@@ -1209,7 +1210,10 @@ function setConn(state) {
 
 async function poll() {
   try {
-    const r = await req("api/panes", { cache: "no-store" });
+    // The poll carries which session is in view (notify.js), so a wait in front of the
+    // operator is not also sent to their phone.
+    const viewing = typeof notifyViewingNow === "function" ? notifyViewingNow() : "";
+    const r = await req("api/panes" + viewing, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
     const next = data.windows || [];

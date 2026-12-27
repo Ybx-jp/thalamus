@@ -150,6 +150,13 @@ async function notifyTest() {
   return { kind: "sent", at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
 }
 
+async function notifyChoose(id, on) {
+  const { ok, data } = await postJson("api/notify/kind", { id, on });
+  if (!ok) throw new Error(data.error || "The console did not answer.");
+  notifyInfo = data;
+  return null;
+}
+
 async function notifyDo(word, act) {
   if (notifyBusy) return;
   notifyBusy = word;
@@ -158,7 +165,7 @@ async function notifyDo(word, act) {
   try {
     notifySaid = await act();
   } catch (e) {
-    notifySaid = { kind: "failed", text: (e && e.message) || "That did not work." };
+    notifySaid = { kind: "failed", of: word, text: (e && e.message) || "That did not work." };
   }
   notifyBusy = "";
   renderNotify();
@@ -189,6 +196,48 @@ function notifyCard(title, word, tone, under) {
   card.appendChild(head);
   if (under) card.appendChild(notifyEl("div", "nt-under", under));
   return card;
+}
+
+// One kind of notification and its switch. The whole row is the control: on or off is the
+// word, the knob's side and the fill, so it does not rest on colour.
+function notifySwitch(kind) {
+  const word = "kind:" + kind.id;
+  const b = notifyEl("button", "nt-kind");
+  b.type = "button";
+  b.id = "nt-" + word;
+  b.setAttribute("role", "switch");
+  b.setAttribute("aria-checked", String(kind.on));
+  b.setAttribute("aria-label", `${kind.name}. ${kind.line}`);
+  b.disabled = !!notifyBusy;
+  const words = notifyEl("span", "nt-kind-words");
+  words.append(notifyEl("span", "nt-name", kind.name), notifyEl("span", "nt-line", kind.line));
+  b.append(words, notifyEl("span", "nt-onoff", kind.on ? "on" : "off"), notifyEl("span", "nt-track"));
+  b.addEventListener("click", async () => {
+    await notifyDo(word, () => notifyChoose(kind.id, !kind.on));
+    // The row was drawn anew: a keyboard stays on the switch it pressed.
+    const again = document.getElementById(b.id);
+    if (again) again.focus({ preventScroll: true });
+  });
+  return b;
+}
+
+// What to notify about: one set for every device, so it shows while any device is on.
+function renderNotifyKinds(box, devices) {
+  const groups = (notifyInfo && notifyInfo.groups) || [];
+  if (!groups.length || !devices.some((d) => !d.stopped)) return;
+  box.appendChild(notifyEl("h4", "nt-others", "What to notify you about"));
+  box.appendChild(notifyEl("p", "nt-hint", "One set of choices for every device you turn on."));
+  for (const g of groups) {
+    box.appendChild(notifyEl("div", "nt-group", g.name));
+    const card = notifyEl("div", "nt-card nt-kinds");
+    for (const k of g.kinds) {
+      card.appendChild(notifySwitch(k));
+      if (notifySaid && notifySaid.kind === "failed" && notifySaid.of === "kind:" + k.id) {
+        card.appendChild(notifyEl("p", "nt-text bad", notifySaid.text));
+      }
+    }
+    box.appendChild(card);
+  }
 }
 
 const NOTIFY_WORDS = {
@@ -241,7 +290,7 @@ function renderNotify() {
     say("Your notifications come here, even with the console closed.");
     row(notifyButton("Send a test", notifyTest), notifyButton("Turn off", () => notifyTurnOff(notifyMine)));
   } else {
-    say("Get notifications from the console on this device, even with the console closed. So far the only one is the test you can send from here.");
+    say("Get a notification when a session stops to wait for you, even with the console closed. Tap it to open that session.");
     row(notifyButton("Turn on", notifyTurnOn, true));
     say("Your browser will ask for permission. Choose Allow.", "nt-hint");
   }
@@ -249,7 +298,7 @@ function renderNotify() {
   const said = notifySaid || {};
   if (said.kind === "unanswered" && state === "off") {
     say("The question was closed without an answer. Tap Turn on to ask again.");
-  } else if (said.kind === "failed") {
+  } else if (said.kind === "failed" && !said.of.startsWith("kind:")) {
     say(said.text, "nt-text bad");
   } else if (said.kind === "sent" && state === "on") {
     const after = notifyEl("div", "nt-after");
@@ -268,8 +317,7 @@ function renderNotify() {
   box.textContent = "";
   box.appendChild(card);
   const others = devices.filter((d) => d.id !== myId);
-  if (!others.length) return;
-  box.appendChild(notifyEl("h4", "nt-others", "Your other devices"));
+  if (others.length) box.appendChild(notifyEl("h4", "nt-others", "Your other devices"));
   for (const d of others) {
     const c = notifyCard(d.name, d.stopped ? "stopped" : "on", d.stopped ? "bad" : "ok",
       d.stopped ? "" : `Turned on ${notifyDate(d.since)}`);
@@ -281,7 +329,54 @@ function renderNotify() {
     c.appendChild(r);
     box.appendChild(c);
   }
+  renderNotifyKinds(box, devices);
 }
+
+// ---- which session is in view ----
+// A session waiting in front of the operator is not also sent to their phone, so each poll
+// says which session this page is showing and how long since somebody used the page. What
+// that is worth is the server's to decide (`waits.py`).
+function notifyViewing(f) {
+  if (!f.visible || f.view !== "session" || f.covered || !f.session) return "";
+  return `?viewing=${encodeURIComponent(f.session)}&idle=${Math.max(0, Math.floor((f.now - f.used) / 1000))}`;
+}
+
+let notifyUsed = Date.now();
+let notifyPointer = "";
+// Not `scroll`: the page scrolls itself when a session writes. A pointer counts only when
+// it moved on the screen, since a browser also reports a still one that the page moved under.
+for (const kind of ["pointerdown", "keydown", "wheel", "touchmove"]) {
+  window.addEventListener(kind, () => { notifyUsed = Date.now(); }, { capture: true, passive: true });
+}
+window.addEventListener("pointermove", (e) => {
+  const at = `${e.screenX},${e.screenY}`;
+  if (notifyPointer && at !== notifyPointer) notifyUsed = Date.now();
+  notifyPointer = at;
+}, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) notifyUsed = Date.now(); });
+
+function notifyViewingNow() {
+  const w = windows.find((x) => x.index === activeIdx);
+  return notifyViewing({
+    visible: !document.hidden, view: document.body.dataset.view, session: w && w.session_id,
+    covered: !els.admin.hidden || !els.spawn.hidden || !els.dialogue.hidden,
+    used: notifyUsed, now: Date.now(),
+  });
+}
+
+// ---- where a tap lands ----
+// `#session=<id>` opens that session, on the same wait for its window as `?session=`. A
+// hash, because a console already open then moves without reloading.
+function openSessionFromHash() {
+  const to = deepLinkTarget("?" + location.hash.slice(1), Date.now(), DEEP_LINK_WAIT_MS);
+  if (!to) return;
+  history.replaceState(history.state, "", location.pathname + location.search);
+  deepLink = to;
+  for (const panel of [els.admin, els.spawn, els.dialogue]) panel.hidden = true;
+  pollLoop();
+}
+window.addEventListener("hashchange", openSessionFromHash);
+openSessionFromHash();
 
 // `#settings` opens the settings page: where the test notification's tap goes. The hash is
 // taken off at once, so closing the page and reloading does not open it again.

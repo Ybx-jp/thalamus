@@ -7,8 +7,8 @@ import { APP_JS, extractFunction, evaluate, suite, check, done } from "./harness
 
 const read = (f) => fs.readFileSync(path.join(path.dirname(APP_JS), f), "utf8");
 const src = read("notify.js");
-const names = ["notifyState", "notifyDeviceName", "notifyUnblockSteps", "notifyKeyBytes"];
-const { notifyState, notifyDeviceName, notifyUnblockSteps, notifyKeyBytes } =
+const names = ["notifyState", "notifyDeviceName", "notifyUnblockSteps", "notifyKeyBytes", "notifyViewing"];
+const { notifyState, notifyDeviceName, notifyUnblockSteps, notifyKeyBytes, notifyViewing } =
   evaluate(names.map((n) => extractFunction(n, src)).join("\n"), names);
 
 suite("notifyState — one word from three sources that can disagree");
@@ -41,6 +41,34 @@ suite("the rest");
 check("the way out of a block differs in the installed console", notifyUnblockSteps(true)[0] !== notifyUnblockSteps(false)[0]);
 check("the key becomes its bytes", JSON.stringify([...notifyKeyBytes("-_8B")]) === "[251,255,1]"
   && notifyKeyBytes("AQI").length === 2);
+
+suite("notifyViewing — what a poll says is in view");
+const SID = "3f2a9c1e-7b4d-4e8a-9c2f-0a1b2c3d4e5f";
+const look = (over) => notifyViewing({ visible: true, view: "session", covered: false, session: SID, used: 1000, now: 8900, ...over });
+check("the session shown, and the whole seconds since the page was used", look({}) === `?viewing=${SID}&idle=7`);
+check("a hidden page shows nothing", look({ visible: false }) === "");
+check("the roster is not a session", look({ view: "roster" }) === "" && look({ view: undefined }) === "");
+check("a panel over the session hides it", look({ covered: true }) === "");
+check("a shell window has no session to report", look({ session: "" }) === "" && look({ session: undefined }) === "");
+check("a clock set back is not a negative age", look({ now: 0 }).endsWith("idle=0"));
+
+suite("openSessionFromHash — where a notification's tap lands");
+const opened = (hash) => {
+  const did = [], panel = () => ({ hidden: false });
+  const location = { hash, pathname: "/console/", search: "" };
+  const els = { admin: panel(), spawn: panel(), dialogue: panel() };
+  const run = new Function("location", "history", "els", "pollLoop", "DEEP_LINK_WAIT_MS",
+    `let deepLink = null; ${extractFunction("deepLinkTarget")} ${extractFunction("openSessionFromHash", src)}
+     openSessionFromHash(); return deepLink;`);
+  const link = run(location, { state: null, replaceState: (_s, _t, u) => did.push(u) }, els, () => did.push("poll"), 15000);
+  return { link, did, els };
+};
+let o = opened("#session=" + SID);
+check("it is opened by the poll that finds its window, asked for at once", o.link.id === SID && o.did.includes("poll"));
+check("the hash is taken off, so a reload does not open it again", o.did[0] === "/console/");
+check("an open settings page is put away", o.els.admin.hidden && o.els.spawn.hidden && o.els.dialogue.hidden);
+o = opened("#settings");
+check("another hash is left alone", o.link === null && !o.did.length && !o.els.admin.hidden);
 
 suite("sw.js — a push and a tap");
 const sw = read("sw.js");
