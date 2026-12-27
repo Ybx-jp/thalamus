@@ -3861,6 +3861,8 @@ class Handler(BaseHTTPRequestHandler):
                                     "harnesses": launch_policy_view()})
 
         if path in ("/api/notify/on", "/api/notify/off", "/api/notify/test"):
+            # Read first: a body that is not an object fails here, before anything acts.
+            ident = data.get("id")
             from thalamus_console import notify
             where = self.cfg.notify_dir
             why = notify.unavailable(where)
@@ -3871,9 +3873,9 @@ class Handler(BaseHTTPRequestHandler):
                     notify.turn_on(where, data.get("subscription"), data.get("name"),
                                    data.get("replaces"))
                 elif path == "/api/notify/off":
-                    notify.turn_off(where, data.get("id"))
+                    notify.turn_off(where, ident)
                 else:
-                    notify.send_test(where, data.get("id"))
+                    notify.send_test(where, ident)
             except notify.Refused as exc:
                 # Written for the page, which shows it as it stands. The view rides
                 # along because a refused test may have found the device stopped.
