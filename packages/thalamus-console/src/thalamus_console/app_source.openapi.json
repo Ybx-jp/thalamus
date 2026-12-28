@@ -2,8 +2,8 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Thalamus console app source",
-  "version": "2.0.0",
-  "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v2/console/<path> with the bearer token attached; the console itself asks the version, a session's plan and a session's tool calls. The rules are in docs/console-apps.md."
+  "version": "2.1.0",
+  "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v2/console/<path> with the bearer token attached; the console itself asks the version, the kinds of notification, a session's plan and a session's tool calls. The rules are in docs/console-apps.md."
  },
  "servers": [
   {
@@ -307,6 +307,34 @@
     "x-side-effect": true
    }
   },
+  "/notifications": {
+   "get": {
+    "operationId": "listNotifications",
+    "summary": "The source's own kinds of notification",
+    "description": "Asked about every 30 seconds while the operator has a device turned on for notifications, and again before a kind is refused. A source with none answers 404 or an empty list. The console draws the kinds and their switches on its settings page and keeps the operator's choices.",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Notifications"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "502": {
+      "$ref": "#/components/responses/ProxyUnreachable"
+     }
+    }
+   }
+  },
   "/sessions/plan": {
    "post": {
     "operationId": "planSession",
@@ -548,6 +576,74 @@
         "title": "Notes",
         "nav": true,
         "sessions": true
+       }
+      ]
+     }
+    ]
+   },
+   "Notifications": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "name",
+     "kinds"
+    ],
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "The source's own name, over its kinds on the settings page."
+     },
+     "kinds": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "id",
+        "name",
+        "line",
+        "on"
+       ],
+       "properties": {
+        "id": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9-]{0,40}$"
+        },
+        "name": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 60
+        },
+        "line": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 200,
+         "description": "One line on when it is sent."
+        },
+        "on": {
+         "type": "boolean",
+         "description": "Whether it starts switched on."
+        },
+        "covers_sessions": {
+         "type": "boolean",
+         "description": "This kind tells the operator when a session of the source's waits, so the console does not. At most one kind. Default false."
+        }
+       }
+      }
+     }
+    },
+    "examples": [
+     {
+      "name": "Notes",
+      "kinds": [
+       {
+        "id": "note-tidied",
+        "name": "A note was tidied",
+        "line": "A session has rewritten one of your notes.",
+        "on": true
        }
       ]
      }

@@ -7,8 +7,8 @@ import { APP_JS, extractFunction, evaluate, suite, check, done } from "./harness
 
 const read = (f) => fs.readFileSync(path.join(path.dirname(APP_JS), f), "utf8");
 const src = read("notify.js");
-const names = ["notifyState", "notifyDeviceName", "notifyUnblockSteps", "notifyKeyBytes", "notifyViewing"];
-const { notifyState, notifyDeviceName, notifyUnblockSteps, notifyKeyBytes, notifyViewing } =
+const names = ["notifyState", "notifyDeviceName", "notifyUnblockSteps", "notifyKeyBytes", "notifyViewing", "notifySilence"];
+const { notifyState, notifyDeviceName, notifyUnblockSteps, notifyKeyBytes, notifyViewing, notifySilence } =
   evaluate(names.map((n) => extractFunction(n, src)).join("\n"), names);
 
 suite("notifyState — one word from three sources that can disagree");
@@ -41,6 +41,14 @@ suite("the rest");
 check("the way out of a block differs in the installed console", notifyUnblockSteps(true)[0] !== notifyUnblockSteps(false)[0]);
 check("the key becomes its bytes", JSON.stringify([...notifyKeyBytes("-_8B")]) === "[251,255,1]"
   && notifyKeyBytes("AQI").length === 2);
+
+suite("notifySilence — an app source that has stopped answering");
+const noon = new Date(2026, 11, 27, 12, 0).getTime();
+check("one that answers has no line", notifySilence({ name: "Jobs", silent_since: null }, noon) === ""
+  && notifySilence({ name: "Console" }, noon) === "");
+const today = notifySilence({ name: "Jobs", silent_since: noon / 1000 - 3600 }, noon);
+check("today it is a time", today.startsWith("Jobs has not answered since ") && !today.includes("27"));
+check("before today it has its day", notifySilence({ name: "Jobs", silent_since: noon / 1000 - 86400 }, noon).includes("26"));
 
 suite("notifyViewing — what a poll says is in view");
 const SID = "3f2a9c1e-7b4d-4e8a-9c2f-0a1b2c3d4e5f";

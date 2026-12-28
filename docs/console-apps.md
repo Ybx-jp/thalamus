@@ -1,17 +1,19 @@
 # Apps on the console
 
 The console hosts apps that a separate program serves, and starts agent sessions for them. The
-console knows nothing about what an app is for. It offers three things:
+console knows nothing about what an app is for. It offers four things:
 
 - **apps**: it lists them, shows an app's pages in a sandboxed frame, and relays the app's calls
   to its own API;
 - **sessions**: it starts a pinned agent session from a spec the program writes, and lets the
   app and the program watch it, message it and stop it;
 - **a channel**: the session is offered tools the program declares; the console relays each
-  call to the program, and an event the program answers reaches the app.
+  call to the program, and an event the program answers reaches the app;
+- **notifications**: the program notifies the operator's devices through the console, under
+  kinds it declares and the operator switches.
 
 The program is the **app source**. Anything that answers the paths below can be one.
-[`examples/console-app/`](../examples/console-app/) is a complete one in about 150 lines.
+[`examples/console-app/`](../examples/console-app/) is a complete one in under 200 lines.
 
 ## Connecting a source
 
@@ -22,13 +24,13 @@ call it makes to the source. Every source path in this page is relative to `URL/
 `GET version` means `GET URL/v2/console/version`. A source answers only calls that carry the
 token. The token never reaches the browser.<!-- (A0347, cites-as-live) -->
 
-A source calls the console back (§Sessions) with the same token, at the console's own address,
+A source calls the console back (§Sessions, §Notifications) with the same token, at the console's own address,
 which the source takes from its own configuration; the console listens on
 `http://127.0.0.1:8378` unless started with `--port`.
 
 `GET version` is answered `{"contract": "2.<minor>"}`. The console asks it whenever it lists the
-apps, and refuses a source whose major is not 2, saying so on the app page. Additive changes
-raise the minor; a removal or a changed meaning raises the major. Any `2.x` is accepted.<!-- (A0345, cites-as-live) -->
+apps and before it asks for the kinds of notification, and refuses a source whose major is not 2, saying so on the app page. Additive changes
+raise the minor; a removal or a changed meaning raises the major. Any `2.x` is accepted.<!-- (A0375, cites-as-live) -->
 
 ## Rules every reply follows
 
@@ -219,3 +221,67 @@ the session's app receives it. A tool call waits at most 60 seconds.
 The source names what a tool does; the console only relays. A source that wants the app to show
 something when the session decides to (a highlight, a draft, a move) declares a tool for it and
 answers with an event.
+
+## Notifications
+
+The console holds the operator's devices and does the sending. A source says what kinds of
+notification it has, and asks the console to send one. The operator switches each kind on or
+off in the console's settings, one choice for all devices.
+
+### The kinds
+
+`GET notifications` is answered
+
+    {"name", "kinds": [{"id", "name", "line", "on", "covers_sessions"?}]}
+
+| Field | Meaning | Limit |
+|---|---|---|
+| `name` | the source's own name, shown over its kinds | 40 characters |
+| `kinds` | its kinds, in the order they are shown | 12 |
+| `id` | names the kind when sending; the operator's choice is kept under it, so do not reuse or rename one | `^[a-z][a-z0-9-]{0,40}$` |
+| `name`, `line` | what the settings page shows: the kind, and one line on when it is sent | 60 and 200 characters |
+| `on` | whether it starts switched on | `true` or `false` |
+| `covers_sessions` | this kind tells the operator when a session of the source's waits (below) | on one kind at most; default `false` |
+
+A list with anything out of shape is refused whole, and the reason goes to the console's
+stderr. A source with nothing to declare answers 404 or an empty list.
+
+While at least one device is on, the console asks about every 30 seconds. It keeps the last list it accepted. Once 90 seconds
+pass without one, the settings page says since when; its kinds stay there and
+can still be switched. A source that has never answered is not shown.<!-- (A0376, cites-as-live) -->
+
+### Sending one
+
+    POST /api/notifications   {"kind", "title", "body"?, "open"?, "session"?, "tag"?}
+
+to the console, with the token, like the calls in §Sessions.
+
+| Field | Meaning |
+|---|---|
+| `kind` | the `id` of a kind the source declares; any other is refused 400. The console asks for the list again before it refuses, so a kind just added can be used at once, and the source must be able to answer `GET notifications` during this call<!-- (A0374, cites-as-live) --> |
+| `title`, `body` | the text, one line each, at most 100 and 300 characters. **It can show on a lock screen**: send only what a stranger may read. Name what needs attention, and leave its contents to the page the tap opens |
+| `open` | the page a tap opens: `{"app", "view"?}`, one of the source's apps on a view of the shape `app/navigate` takes. The console builds the address, so a tap never leaves the console<!-- (A0374, cites-as-live) --> |
+| `session` | the handle of the session this is about. Without `open`, a tap opens that session |
+| `tag` | at most 100 letters, digits and `._:/-`. A notification with the same tag replaces the earlier one on the device; without one, each stands alone. Give one when a call may be repeated |
+
+One of `open` and `session` is required. The answer is `{"sent", "failed"}`, counted in
+devices: `sent` took it, `failed` did not. Both are 0 when nobody is to be told, because no
+device is on, the kind is off, or the call is about a covered wait (below) that was already
+told or that began before the device or the kind was switched on. The console does not
+retry.<!-- (A0374, cites-as-live) --> It is 503 on a console that cannot send notifications.
+
+### A session of yours that waits
+
+The console notifies the operator when a session stops to wait for them, and that includes
+the sessions a source started. A source that would rather say it itself, with its own words
+and page, marks one kind `"covers_sessions": true`. Then:
+
+- the console leaves those waits to the source, and that kind's switch decides for them;
+- the source sends a notification of that kind for each wait, **with `session`**. The console
+  sees that the session is waiting and records the wait as told, so neither side sends a device
+  what it already took from the other;
+- while the console has had no list it accepts from the source for 90 seconds, the console tells those waits itself, in
+  its own words.<!-- (A0373, cites-as-live) -->
+
+`GET /api/sessions/<handle>` says `waiting` when a session has stopped. The console sends the
+source's notification at once: it does not hold it because the session is in view.<!-- (A0373, cites-as-live) -->

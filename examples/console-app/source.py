@@ -1,5 +1,5 @@
 """A tiny console app source: one app, `notes`. Standard library only."""
-import argparse, json, os, re
+import argparse, json, os, re, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -7,13 +7,30 @@ PFX = "/v2/console/"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".css": "text/css; charset=utf-8"}
 NOTES = {1: "buy milk", 2: "call the dentist about thursday", 3: "idea: apps that start agents"}
-CFG = {"token": "", "dir": os.getcwd()}
+CFG = {"token": "", "dir": os.getcwd(), "console": ""}
 NEXT = [4]
 
 SPEC_TOOL = {"name": "replace_note",
              "description": "Replace the note's text with the rewritten, clearer text.",
              "input_schema": {"type": "object", "required": ["text"],
                               "properties": {"text": {"type": "string"}}}}
+
+
+KINDS = {"name": "Notes", "kinds": [
+    {"id": "note-tidied", "name": "A note was tidied", "line": "A session has rewritten one of your notes.",
+     "on": True}]}
+
+
+def tell(nid):
+    """Ask the console to notify that a note was tidied. The text can show on a lock screen, so it
+    names the note and not what it says; a tap opens the app."""
+    body = {"kind": "note-tidied", "title": f"Note {nid} was tidied", "open": {"app": "notes"}}
+    req = urllib.request.Request(CFG["console"] + "/api/notifications", json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + CFG["token"], "Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=60).close()
+    except OSError as e:
+        print("not notified:", e)
 
 
 class Fail(Exception):
@@ -44,6 +61,8 @@ def tool(name, body):
     if not isinstance(text, str) or not text.strip() or len(text) > 500:
         raise Fail(400, "text must be a non-empty string of at most 500 characters.")
     NOTES[nid] = text.strip()
+    if CFG["console"]:
+        threading.Thread(target=tell, args=(nid,), daemon=True).start()
     return {"result": f"Note {nid} replaced.", "event": {"note": nid, "text": NOTES[nid]}}
 
 
@@ -81,7 +100,9 @@ class H(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise Fail(400, "Body must be a JSON object.")
             if path == "version" and method == "GET":
-                return self.reply(200, {"contract": "2.0"})
+                return self.reply(200, {"contract": "2.1"})
+            if path == "notifications" and method == "GET":
+                return self.reply(200, KINDS)
             if path == "apps" and method == "GET":
                 return self.reply(200, {"apps": [{"id": "notes", "title": "Notes", "nav": True, "sessions": True}]})
             m = re.fullmatch(r"apps/notes/files/([\w./-]+)", path)
@@ -110,8 +131,8 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-def serve(port, token, dir_):
-    CFG.update(token=token, dir=dir_)
+def serve(port, token, dir_, console=""):
+    CFG.update(token=token, dir=dir_, console=console.rstrip("/"))
     return ThreadingHTTPServer(("127.0.0.1", port), H)
 
 
@@ -120,5 +141,6 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=8399)
     ap.add_argument("--token-file", required=True)
     ap.add_argument("--dir", default=os.getcwd())
+    ap.add_argument("--console", default="", help="the console's address, to send notifications")
     a = ap.parse_args()
-    serve(a.port, open(a.token_file).read().strip(), os.path.abspath(a.dir)).serve_forever()
+    serve(a.port, open(a.token_file).read().strip(), os.path.abspath(a.dir), a.console).serve_forever()

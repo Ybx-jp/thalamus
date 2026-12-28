@@ -6,7 +6,7 @@ Three callers, three route families (docs/console-apps.md):
   page names the app; every route reaches only that app's sessions. server.py calls `handle`
   after the Origin gate.
 - `/api/app/sessions/<h>/tools…` — the session's own MCP server, naming its handle.
-- `/api/sessions…` and `/api/host` — the app source, with its bearer token (`source_handle`).
+- `/api/sessions…`, `/api/host` and `/api/notifications` — the app source, with its bearer token (`source_handle`).
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ _SRC = re.compile(rf"/api/sessions(?:/{_H}(?:/(say|stop))?)?")
 
 
 def source_handles(path: str) -> bool:
-    return path == "/api/host" or path.startswith("/api/sessions")
+    return path in ("/api/host", "/api/notifications") or path.startswith("/api/sessions")
 
 
 def source_handle(method: str, path: str, query: str, body: dict, auth: str, token: str,
@@ -91,6 +91,10 @@ def source_handle(method: str, path: str, query: str, body: dict, auth: str, tok
             return 401, {"error": "the app source's token is required"}
         if path == "/api/host" and method == "GET":
             return 200, {"scopes": list(host.known_scopes()), "dirs": list(host.offered_dirs())}
+        if path == "/api/notifications" and method == "POST":
+            if host.notify is None:
+                raise Refused(503, "this console does not send notifications")
+            return 200, host.notify(body)
         m = _SRC.fullmatch(path)
         if not m:
             return 404, {"error": "not found"}

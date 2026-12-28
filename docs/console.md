@@ -894,19 +894,27 @@ wait for your answer. It names the expert and the project, never the question, b
 can show on a lock screen. A tap opens that session, and a console already open moves to
 it without reloading.
 
-- It is sent once per prompt, after the session has waited 5 seconds.<!-- (A0371, cites-as-live) -->
+- It is sent once per prompt, after the session has waited 5 seconds.<!-- (A0372, cites-as-live) -->
 - **Nothing is sent while the session is in view**: open on a visible page that you typed,
   tapped, scrolled or moved the mouse on in the last 2 minutes. A computer left open on the
   session stops counting after that. If you look and leave without answering, it is sent a
-  minute later.<!-- (A0371, cites-as-live) -->
+  minute later.<!-- (A0372, cites-as-live) -->
 - A terminal attached to the console's tmux session does not count as in view.
 - Turning a device or the switch on brings up nothing that was already waiting.
 - **Only Claude Code sessions in the console's own windows.** The console cannot tell from a
   codex session's record that it is waiting for an approval, so a codex session is never
   reported.<!-- (A0278, cites-as-live) -->
 
-**What to notify you about**, in the same section, switches it off and on. It is one choice
-for all your devices, and shows once a device is on.
+**What to notify you about**, in the same section, switches each kind off and on. It is one
+set of choices for all your devices, and shows once a device is on.
+
+**An app source can add its own kinds**, drawn under its name with the same switches. They
+stay there while the source is down, with a line saying since when it has not
+answered.<!-- (A0376, cites-as-live) --> One
+of its kinds can cover the sessions it started: you are then told about those by the source,
+under that kind's switch, and by the console only while the source is not
+answering.<!-- (A0373, cites-as-live) --> See
+[console-apps.md](console-apps.md#notifications).
 
 They are standard Web Push. The console signs and encrypts each message and posts it to
 the browser vendor's push service, which wakes the device. That needs outgoing HTTPS and
@@ -928,7 +936,8 @@ Every device you turn on is listed, and can be turned off from any other. One wh
 service says the subscription is gone is kept as `stopped`, with the date, until you turn
 it on again or remove it.
 
-The signing key, the devices, your choices and which waits were already sent are kept in
+The signing key, the devices, your choices, an app source's last list of kinds and which
+waits were already sent are kept in
 `~/.thalamus/console/notify/`, readable only by you. The key is made on first use. Deleting the directory turns every device off; turn
 each one on again after that.
 

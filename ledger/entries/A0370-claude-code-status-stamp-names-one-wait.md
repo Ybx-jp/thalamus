@@ -37,6 +37,15 @@ none
 
 ## Verdicts
 
+- 2026-12-27T16:19:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/waits.py § "Waits" =sha256:cec1e80b30ad09d5c9f8bc40fbb614c2556a21bc52763310c46148f1c81481ce
+  artifact: sha256:1103aed16654ffcd5cb403533dfb5a0f58ce9e548d44031d2d905f602ef578a9
+  note: propagated from a moved ground
+
+- 2026-12-27T16:19:04-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/waits.py § "Waits" =sha256:1103aed16654ffcd5cb403533dfb5a0f58ce9e548d44031d2d905f602ef578a9
+  note: The comparison of the stamp with the one recorded moved from _consider to tell, which an app source's notification of a wait also goes through. One wait is still told from the next by the stamp alone. The assertion is unaffected.
+
 ## References
 
 - packages/thalamus-console/src/thalamus_console/waits.py · standing · cites-as-live

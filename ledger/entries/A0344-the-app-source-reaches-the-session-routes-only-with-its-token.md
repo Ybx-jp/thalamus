@@ -44,6 +44,14 @@ none
 - 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:78de9adf82b563566bef809b5235eb385478fe105307961e95e8968b6246b1cb
   note: source_handle passes a key_prefix to the listing; the 401 for a missing or wrong token is still its first step. The assertion is unaffected.
+- 2026-12-27T16:19:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:78de9adf82b563566bef809b5235eb385478fe105307961e95e8968b6246b1cb
+  artifact: sha256:ce5e06a6e95197fda67918fe1367f017f72b86652ae1a3c3b0a2082f8196651d
+  note: propagated from a moved ground
+
+- 2026-12-27T16:19:04-08:00 · corroborated · grade: argued · author: architect
+  evidence: code: packages/thalamus-console/src/thalamus_console/app_routes.py § "source_handle" =sha256:ce5e06a6e95197fda67918fe1367f017f72b86652ae1a3c3b0a2082f8196651d
+  note: source_handle also routes /api/notifications, after the token check, which is still its first step. The assertion is about the other two paths and is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live
