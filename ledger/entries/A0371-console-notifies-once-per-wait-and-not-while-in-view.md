@@ -43,7 +43,18 @@ none
 
 ## Verdicts
 
-## References
+- 2026-12-27T16:19:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/waits.py § "Waits" =sha256:cec1e80b30ad09d5c9f8bc40fbb614c2556a21bc52763310c46148f1c81481ce
+  artifact: sha256:1103aed16654ffcd5cb403533dfb5a0f58ce9e548d44031d2d905f602ef578a9
+  note: propagated from a moved ground
 
-- docs/console.md · standing · cites-as-live
-- packages/thalamus-console/src/thalamus_console/waits.py · standing · cites-as-live
+- 2026-12-27T16:19:03-08:00 · contested · grade: argued · author: propagation
+  evidence: code: packages/thalamus-console/src/thalamus_console/notify.py § "recipients" =sha256:2d67d3b9db67bf0b2b26a45a64f2c12f04c523cfcda1fbbb23f5226b7555e7b8
+  artifact: sha256:08c6fdc05d18de5ff1a30ca0ece82d2cfa17a69f5c86167a343de5733cc4094d
+  note: propagated from a moved ground
+
+- 2026-12-27T16:19:04-08:00 · superseded · grade: argued · author: architect
+  evidence: entry: A0372-console-check-tells-a-wait-once-and-not-while-in-view · supersedes
+  note: An app source can now cover the sessions it started with a kind of its own, and what it sends for them is sent at once, in view or not. The successor states the same for the console's own check and leaves those sessions to A0373.
+
+## References

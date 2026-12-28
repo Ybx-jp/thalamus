@@ -61,6 +61,7 @@ from thalamus_console.prompt_cache import CacheClocks
 from thalamus_console.tmux import argv as tmux_argv
 from thalamus_console.tmux import literal_text_args, typeable
 from thalamus_console.tmux import socket_name as tmux_socket
+from thalamus_console.notify_source import SourceKinds
 from thalamus_console.waits import Waits
 
 STATIC_DIR = Path(__file__).with_name("static")
@@ -983,6 +984,8 @@ class Config:
     # The background check for waiting sessions (`waits.py`), once `serve` has started it.
     # Runtime state, here for the reason `tailnet` is.
     waits: Waits | None = field(default=None, repr=False, compare=False)
+    # The app source's own kinds of notification (`notify_source.py`), likewise.
+    notify_source: SourceKinds | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         pin, windows = pin_module(), windows_module()
@@ -3588,7 +3591,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, sweep.status())
         if path == "/api/notify":
             from thalamus_console import notify
-            return self._send(200, notify.view(self.cfg.notify_dir))
+            return self._send(200, notify.view(self.cfg.notify_dir, notify_groups(self.cfg)))
         if path == "/api/spawn-options":
             rooms = rooms_module()
             dirs, _ = spawn_dirs(self.cfg)
@@ -3889,17 +3892,19 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/notify/on":
                     notify.turn_on(where, data.get("subscription"), data.get("name"),
                                    data.get("replaces"))
+                    if self.cfg.notify_source is not None:
+                        self.cfg.notify_source.device_on()
                 elif path == "/api/notify/off":
                     notify.turn_off(where, ident)
                 elif path == "/api/notify/kind":
-                    notify.choose(where, ident, data.get("on"))
+                    notify.choose(where, ident, data.get("on"), notify_groups(self.cfg))
                 else:
                     notify.send_test(where, ident)
             except notify.Refused as exc:
                 # Written for the page, which shows it as it stands. The view rides
                 # along because a refused test may have found the device stopped.
-                return self._send(409, {"error": str(exc), **notify.view(where)})
-            return self._send(200, {"ok": True, **notify.view(where)})
+                return self._send(409, {"error": str(exc), **notify.view(where, notify_groups(self.cfg))})
+            return self._send(200, {"ok": True, **notify.view(where, notify_groups(self.cfg))})
 
         if path == "/api/extractor-policy":
             module = extractor_policy_module()
@@ -4101,12 +4106,41 @@ def app_host(cfg: Config, console_url: str = "") -> app_sessions.Host:
                 return re.sub(r"^[^A-Za-z0-9]+", "", lines[i - 1])[:120] or ln[:120]
         return ""
 
-    return app_sessions.Host(
+    def tell(body: dict) -> dict:
+        from thalamus_console import notify
+
+        if cfg.notify_source is None:
+            raise app_sessions.Refused(503, notify.unavailable(cfg.notify_dir)
+                                       or "This console has no app source to notify for.")
+        return cfg.notify_source.send(
+            body, lambda handle: app_sessions.resolve(host, app_sessions.get(handle))["session_id"], cfg.waits)
+
+    host = app_sessions.Host(
         source=source, known_scopes=known_scopes,
         offered_dirs=lambda: sorted(spawn_dirs(cfg)[1]),
         spawn=lambda scope, cwd, env, kickoff: do_spawn(cfg, scope, cwd, "", "claude", env, kickoff),
         windows=lambda: list_windows(cfg), activity=activity, send=send, feed=feed,
-        close=lambda idx: close_window(cfg, idx), console_url=console_url, waiting_text=waiting_text)
+        close=lambda idx: close_window(cfg, idx), console_url=console_url, waiting_text=waiting_text,
+        notify=tell)
+    return host
+
+
+def notify_groups(cfg: Config) -> tuple[dict, ...]:
+    """Every kind of notification there is: the console's, and its app source's."""
+    from thalamus_console import notify
+
+    return notify.KINDS + (cfg.notify_source.groups() if cfg.notify_source else ())
+
+
+def _start_notify_source(cfg: Config) -> SourceKinds | None:
+    """Start asking the app source for its kinds, on a console that has one and can notify."""
+    from thalamus_console import notify
+
+    if not cfg.app_source or not cfg.notify_dir or notify.unavailable(cfg.notify_dir):
+        return None
+    kinds = SourceKinds(cfg.notify_dir, cfg.app_source, cfg.app_source_token_file)
+    threading.Thread(target=kinds.run, name="notify-source", daemon=True).start()
+    return kinds
 
 
 def _start_waits(cfg: Config) -> Waits | None:
@@ -4122,9 +4156,12 @@ def _start_waits(cfg: Config) -> Waits | None:
         windows = list_windows(cfg)
         attach_ledger_facts(windows)
         attach_blocked(windows)
+        started = app_sessions.session_ids() if cfg.notify_source else set()
+        for w in windows:
+            w["from_app"] = w["session_id"] in started
         return windows
 
-    waits = Waits(cfg.notify_dir, rows)
+    waits = Waits(cfg.notify_dir, rows, source=cfg.notify_source)
     threading.Thread(target=waits.run, name="waits", daemon=True).start()
     return waits
 
@@ -4144,6 +4181,7 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> Non
     if cfg.fetch_interval_s > 0:
         threading.Thread(target=_fetch_loop, args=(cfg.fetch_interval_s,),
                          daemon=True).start()
+    cfg.notify_source = _start_notify_source(cfg)
     cfg.waits = _start_waits(cfg)
     build = build_info()
     if build.get("vcs"):

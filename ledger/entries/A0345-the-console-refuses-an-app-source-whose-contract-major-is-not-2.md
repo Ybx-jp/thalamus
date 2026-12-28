@@ -35,5 +35,8 @@ none
 
 ## Verdicts
 
+- 2026-12-27T16:24:22-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0375-the-console-asks-the-contract-version-before-the-apps-and-the-kinds · supersedes
+  note: The console now asks the version before it asks for the source's kinds of notification too, so the condition that the check is made on the listing only no longer holds. What the listing does is unchanged, and the successor restates it.
+
 ## References
-- docs/console-apps.md · standing · cites-as-live

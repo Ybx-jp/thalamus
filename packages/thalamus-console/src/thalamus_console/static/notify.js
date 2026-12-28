@@ -78,6 +78,16 @@ function notifyDate(epoch) {
   return new Date(epoch * 1000).toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+// Since when an app source has not answered: the day as well, once it is not today.
+function notifySilence(group, now) {
+  if (!group.silent_since) return "";
+  const at = new Date(group.silent_since * 1000);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const day = at.toDateString() === new Date(now).toDateString() ? ""
+    : at.toLocaleDateString([], { month: "short", day: "numeric" }) + ", ";
+  return `${group.name} has not answered since ${day}${time}. You can still change these.`;
+}
+
 async function loadNotify() {
   try {
     if (window.isSecureContext && notifySupported()) {
@@ -229,6 +239,8 @@ function renderNotifyKinds(box, devices) {
   box.appendChild(notifyEl("p", "nt-hint", "One set of choices for every device you turn on."));
   for (const g of groups) {
     box.appendChild(notifyEl("div", "nt-group", g.name));
+    const silence = notifySilence(g, Date.now());
+    if (silence) box.appendChild(notifyEl("p", "nt-hint", silence));
     const card = notifyEl("div", "nt-card nt-kinds");
     for (const k of g.kinds) {
       card.appendChild(notifySwitch(k));

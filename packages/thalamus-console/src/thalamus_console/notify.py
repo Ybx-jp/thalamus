@@ -17,7 +17,8 @@ State is one directory, named by the `Config` (`notify_dir`) and written only he
 0600: a subscription's address and keys are what it takes to send to that device. They
 never leave this module; `view` names a device by the hash of its address, which its own
 page can compute. `choices.json` holds which kinds of notification are switched on, one
-set for all devices, and `waits.py` keeps `told.json` beside them.
+set for all devices. `waits.py` keeps `told.json` beside them, and `notify_source.py` keeps
+`source.json`, the kinds an app source declared.
 
 A device whose push service answers that the subscription is gone is kept as *stopped*,
 with its name and the date and without its address and keys, until it is turned on again
@@ -68,7 +69,8 @@ TOKEN_S = 12 * 3600
 CONTACT = "https://github.com/Ybx-jp/thalamus"
 
 # The kinds of notification, in the groups the page draws them in. An id starts with the
-# name of whoever sends that kind; `on` is what holds until the operator chooses.
+# name of whoever sends that kind; `on` is what holds until the operator chooses. An app
+# source's own are one more group (`notify_source.py`), passed as `groups` beside these.
 SESSION_WAITING = "console/session-waiting"
 KINDS: tuple[dict[str, Any], ...] = (
     {"name": "Console", "kinds": (
@@ -76,6 +78,8 @@ KINDS: tuple[dict[str, Any], ...] = (
          "line": "A session has stopped to wait for your answer.", "on": True},
     )},
 )
+
+Groups = tuple[dict[str, Any], ...]
 
 
 class Refused(ValueError):
@@ -154,11 +158,11 @@ def _choices(state_dir: Path) -> dict[str, dict]:
         return {}
 
 
-def choose(state_dir: Path, kind: Any, on: Any) -> None:
+def choose(state_dir: Path, kind: Any, on: Any, groups: Groups = KINDS) -> None:
     """Switch one kind on or off, for every device."""
     if not isinstance(on, bool):
         raise Refused("that is neither on nor off")
-    if not any(k["id"] == kind for group in KINDS for k in group["kinds"]):
+    if not any(k["id"] == kind for group in groups for k in group["kinds"]):
         raise Refused("the console has no such kind of notification")
     with LOCK:
         choices = {**_choices(state_dir), kind: {"on": on, "at": int(time.time())}}
@@ -166,13 +170,20 @@ def choose(state_dir: Path, kind: Any, on: Any) -> None:
               (json.dumps({"version": VERSION, "kinds": choices}, indent=2) + "\n").encode())
 
 
-def recipients(state_dir: Path, kind: str, began: float | None = None) -> list[str]:
+def any_on(state_dir: Path) -> bool:
+    """Whether there is a device to notify at all."""
+    with LOCK:
+        return any("endpoint" in d for d in _devices(state_dir))
+
+
+def recipients(state_dir: Path, kind: str, began: float | None = None,
+               groups: Groups = KINDS) -> list[str]:
     """The devices to tell about something of this kind that began at `began`: those that
     were on by then, if the kind was. Turning either on does not bring what came before."""
     with LOCK:
         choice = _choices(state_dir).get(kind)
         devices = _devices(state_dir)
-    default = any(k["id"] == kind and k["on"] for group in KINDS for k in group["kinds"])
+    default = any(k["id"] == kind and k["on"] for group in groups for k in group["kinds"])
     if not (choice["on"] if choice else default):
         return []
     if began is not None and choice and began < choice["at"]:
@@ -202,7 +213,7 @@ def _point(public_key) -> bytes:
     return public_key.public_bytes(ser.Encoding.X962, ser.PublicFormat.UncompressedPoint)
 
 
-def view(state_dir: Path | None) -> dict:
+def view(state_dir: Path | None, groups: Groups = KINDS) -> dict:
     """What the settings page draws from. No address and no key but the public one, which
     a browser needs to subscribe."""
     why = unavailable(state_dir)
@@ -214,9 +225,8 @@ def view(state_dir: Path | None) -> dict:
             "key": _b64(_point(_private_key(state_dir).public_key())),
             "devices": [{"id": d["id"], "name": d["name"], "since": d["since"],
                          "stopped": d.get("stopped")} for d in devices],
-            "groups": [{"name": group["name"],
-                        "kinds": [{**k, "on": choices.get(k["id"], k)["on"]}
-                                  for k in group["kinds"]]} for group in KINDS]}
+            "groups": [{**group, "kinds": [{**k, "on": choices.get(k["id"], k)["on"]}
+                                           for k in group["kinds"]]} for group in groups]}
 
 
 def _checked_endpoint(value: Any) -> str:
@@ -393,6 +403,22 @@ def send(state_dir: Path, ident: Any, message: dict) -> None:
     except Gone:
         _mark_stopped(state_dir, device["id"], device["endpoint"])
         raise
+
+
+def send_all(state_dir: Path, idents: list[str], message: dict) -> tuple[list[str], int, str]:
+    """Send one message to several devices: which took it, how many failed, and the last
+    failure's reason. One found `Gone` is neither, being no longer a recipient."""
+    sent, failed, why = [], 0, ""
+    for ident in idents:
+        try:
+            send(state_dir, ident, message)
+        except Gone:
+            continue
+        except Exception as exc:  # noqa: BLE001 — one device must not hold up the rest
+            failed, why = failed + 1, str(exc) or repr(exc)
+            continue
+        sent.append(ident)
+    return sent, failed, why
 
 
 def send_test(state_dir: Path, ident: Any) -> None:

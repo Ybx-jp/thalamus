@@ -86,6 +86,7 @@ class Host:
     feed: Callable[[int, int], tuple[str, list[dict], int] | None]   # (index, since) -> (session, items, seq)
     close: Callable[[int], None]
     console_url: str = ""
+    notify: Callable[[dict], dict] | None = None       # tell the operator's devices what the source asks to
     waiting_text: Callable[[int], str] | None = None   # the prompt a blocked window shows, in a line
     pins_path: Path | None = None
     now: Callable[[], float] = time.time
@@ -215,17 +216,28 @@ class HandleLedger:
         self.refresh()
         return self._by.get(handle)
 
+    def session_ids(self) -> set[str]:
+        self.refresh()
+        return {str(row.get("session_id") or "") for row in self._by.values()} - {""}
+
 
 _LEDGERS: dict[str, HandleLedger] = {}
 
 
+def _ledger(path: Path | None) -> HandleLedger:
+    path = path or Path.home() / ".thalamus" / "pins" / "pins.jsonl"
+    return _LEDGERS.setdefault(str(path), HandleLedger(path))
+
+
 def ledger_row(host: Host, handle: str) -> dict | None:
-    path = host.pins_path or Path.home() / ".thalamus" / "pins" / "pins.jsonl"
     with LOCK:
-        led = _LEDGERS.get(str(path))
-        if led is None:
-            led = _LEDGERS[str(path)] = HandleLedger(path)
-        return led.row(handle)
+        return _ledger(host.pins_path).row(handle)
+
+
+def session_ids(pins_path: Path | None = None) -> set[str]:
+    """The Claude session now behind each handle: which sessions an app or its source started."""
+    with LOCK:
+        return _ledger(pins_path).session_ids()
 
 
 def resolve(host: Host, rec: dict) -> dict:

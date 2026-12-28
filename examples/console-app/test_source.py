@@ -31,7 +31,8 @@ class T(unittest.TestCase):
         return s, json.loads(b)
 
     def test_flow(self):
-        self.assertEqual(self.j("version"), (200, {"contract": "2.0"}))
+        self.assertEqual(self.j("version"), (200, {"contract": "2.1"}))
+        self.assertEqual([k["id"] for k in self.j("notifications")[1]["kinds"]], ["note-tidied"])
         s, d = self.j("apps")
         self.assertEqual(d["apps"][0]["id"], "notes")
         self.assertTrue(d["apps"][0]["sessions"])
