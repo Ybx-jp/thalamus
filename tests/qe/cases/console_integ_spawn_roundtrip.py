@@ -37,8 +37,13 @@ environment, and `/api/panes` joining the ledger back onto the window.
    roster, every sibling keeps its pane id, and a repeat close on the vanished index is a
    400, not a close of whichever window inherited it. The anchor cannot be closed.
 
-The stub agent is `cat`, which does not honour `/exit`; the case ends it with `C-d`
-after observing the typed text — the harness's part of the protocol, supplied by hand.
+The stub agent is `cat`, which does not honour `/exit`; the case ends it with `C-d` — the
+harness's part of the protocol, supplied by hand, so the window cannot leave before all
+six closes have been answered. It sends `C-d` only once `/exit` stands on two lines of the
+pane: the tty's echo of the typing, and the copy `cat` prints when Enter hands it the line.
+`close_window` types and presses Enter in two tmux calls, and a `C-d` between them meets a
+non-empty line, which the tty passes to `cat` as text instead of end of input; `cat` then
+runs on and the window stays.
 
 Two more cases in this module are defect reproductions, each red on the tree as it stands:
 
@@ -59,7 +64,10 @@ Two more cases in this module are defect reproductions, each red on the tree as 
 2026-11-24): in `windows._open_window` drop the `"-e", f"THALAMUS_SCOPE={scope}"` pair and
 property 1 reports `process env THALAMUS_SCOPE='main'` for the `qe` window; in
 `server.py::do_POST` change `already = idx in CLOSING` to `already = False` and property 6
-reports `already=[False, False, False, False, False, False]`; in `attach_ledger_facts`
+reports `already=[False, False, False, False, False, False]`; in `server.py::close_window`,
+drop the `Enter` and property 6 reports `/exit` was typed but never entered, or set
+`remain-on-exit on` for the window before typing and it reports the window still on the
+roster after its agent exited (both run 2026-12-27); in `attach_ledger_facts`
 (see `console_integ_roster`) replace the pane lookup with `None` and the ledger join
 properties report it.
 """
@@ -303,12 +311,21 @@ def run() -> Finding | None:
                       "did anything, so its dedupe proves nothing",
                       f"pane capture={rig.capture(target['index'])[-200:]!r}", _SERVER
                       + "::close_window", FailureClass.COLLAPSED_SENTINEL)
+        # The echo and `cat`'s copy: the line was entered, so `C-d` meets an empty one.
+        entered = rig.wait_for(lambda: [ln.strip() for ln in rig.capture(
+            target["index"]).splitlines()].count("/exit") >= 2, timeout=10)
+        if not entered:
+            return _f("close typed /exit into the window but never entered it, so no agent "
+                      "would have received it",
+                      f"pane capture={rig.capture(target['index']).rstrip()[-200:]!r}",
+                      _SERVER + "::close_window")
         rig.tmux("send-keys", "-t", target["pane_id"], "C-d")  # the agent honours /exit
         gone = rig.wait_for(lambda: target["pane_id"] not in {
             w["pane_id"] for w in C.windows(rig)}, timeout=15)
         if not gone:
             return _f("a closed window whose agent exited is still on the roster",
-                      f"windows={[(w['index'], w['name'], w['closing']) for w in C.windows(rig)]}",
+                      f"windows={[(w['index'], w['name'], w['closing']) for w in C.windows(rig)]} "
+                      f"pane capture={rig.capture(target['index']).rstrip()[-200:]!r}",
                       _SERVER + "::close_window")
         after = C.windows(rig)
         if {w["pane_id"] for w in after} != siblings or any(w["closing"] for w in after):
