@@ -969,7 +969,7 @@ def run_extraction(
         cli = cli_for(harness)
     except UnknownHarness as exc:
         raise ExtractionError(str(exc)) from None
-    model = model or cli.default_model
+    model = model or cli.current_default
 
     if cli.transport == "http-openai":
         return _run_http_openai(cli, model, prompt, timeout)

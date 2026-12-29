@@ -112,6 +112,97 @@ def test_current_follows_the_vendors_upgrade_and_leaves_unknown_slugs_alone(fake
     assert codex_models.current("gpt-gone", models) == "gpt-gone"
 
 
+@pytest.mark.parametrize("offered, expected", [
+    # The same family, by the vendor's own priority rather than by listing order.
+    (["gpt-7-astra", "gpt-6.2-terra", "gpt-6.1-terra", "gpt-6-luna"], "gpt-6.2-terra"),
+    # No terra left: the next family up, not the lighter one.
+    (["gpt-7-astra", "gpt-6-sol", "gpt-6-luna"], "gpt-6-sol"),
+    (["gpt-7-astra", "gpt-6-luna"], "gpt-7-astra"),
+    # Nothing above it: the next one down.
+    (["gpt-6-luna"], "gpt-6-luna"),
+    # No family this module knows: the slug stands and the call fails by name.
+    (["gpt-reserve"], "gpt-5.6-terra"),
+])
+def test_a_slug_the_catalog_dropped_runs_as_its_nearest_offered_model(offered, expected):
+    models = tuple(codex_models.CatalogModel(slug, i, True)
+                   for i, slug in enumerate(offered))
+
+    assert codex_models.current("gpt-5.6-terra", models) == expected
+
+
+def test_a_hidden_or_retired_model_never_stands_in():
+    models = (codex_models.CatalogModel("gpt-a-terra", 1, False),
+              codex_models.CatalogModel("gpt-b-terra", 2, True,
+                                        retires_at=datetime(2026, 1, 1, tzinfo=UTC)),
+              codex_models.CatalogModel("gpt-c-terra", 3, True))
+
+    assert codex_models.current("gpt-5.6-terra", models) == "gpt-c-terra"
+
+
+def test_an_upgrade_that_has_itself_been_dropped_is_followed_to_a_stand_in():
+    models = (codex_models.CatalogModel("gpt-5.6-terra", 1, True, upgrade="gpt-6-sol"),
+              codex_models.CatalogModel("gpt-6.2-sol", 2, True))
+
+    assert codex_models.current("gpt-5.6-terra", models) == "gpt-6.2-sol"
+
+
+def test_distillation_on_the_default_survives_the_default_being_withdrawn(
+        fake_codex, tmp_path, monkeypatch):
+    """
+    Scenario: the operator's setting is codex on its default model, and the vendor drops
+    that model from the catalog with no upgrade recorded. Every session that ends would
+    be refused; the pass, the panel and the extraction call must all move together.
+    """
+    from thalamus.harness import agents, extraction, extractor_policy
+
+    assert "gpt-6.1-terra" not in {m["slug"] for m in LIVE}
+    store, ledger = tmp_path / "policy.json", tmp_path / "policy.jsonl"
+    extractor_policy.select("codex", "", pass_="distill", store=store, ledger=ledger)
+
+    resolved = extractor_policy.resolve(pass_="distill", store=store)
+    panel = extractor_policy.describe("distill", store=store)
+    codex = next(o for o in panel["options"] if o["value"] == "codex")
+
+    assert resolved.model == "gpt-5.6-sol"
+    assert codex["default_model"] == "gpt-5.6-sol"
+    assert codex["default_model"] in codex["models"]
+    assert agents.default_model("codex") == "gpt-5.6-sol"
+
+    ran = []
+
+    def refuse(argv, **kwargs):
+        ran.append(argv)
+        raise FileNotFoundError
+
+    # Resolved before the stub: `subprocess` is one module, and the catalog read uses it.
+    monkeypatch.setattr(extraction.subprocess, "run", refuse)
+    with pytest.raises(extraction.ExtractionError):
+        extraction.run_extraction("prompt", harness="codex")
+    assert "gpt-5.6-sol" in ran[-1]
+
+
+def test_a_model_the_operator_names_is_never_substituted(fake_codex):
+    from thalamus.harness import extractor_policy
+
+    got = extractor_policy.resolve(harness="codex", model="gpt-5.6-terra")
+
+    assert got.model == "gpt-5.6-terra"
+
+
+def test_a_stored_model_the_catalog_drops_is_set_aside_and_the_card_says_so(
+        fake_codex, tmp_path):
+    from thalamus.harness import extractor_policy
+
+    store = tmp_path / "policy.json"
+    store.write_text(json.dumps({"version": 1, "passes": {
+        "distill": {"harness": "codex", "model": "gpt-5.6-terra"}}}))
+
+    got = extractor_policy.resolve(pass_="distill", source_harness="claude", store=store)
+
+    assert got.harness == "claude"
+    assert "following the session" in extractor_policy.unusable("distill", store=store)
+
+
 def test_an_upgrade_cycle_terminates():
     models = (codex_models.CatalogModel("a", 1, True, upgrade="b"),
               codex_models.CatalogModel("b", 2, True, upgrade="a"))
@@ -130,7 +221,7 @@ def test_no_codex_on_path_means_no_catalog_and_the_pinned_list_stands(monkeypatc
 def test_the_console_and_policy_offer_the_live_list(fake_codex):
     # Read against the real clock, so `gpt-5.5` (retired in `LIVE` at 2026-10-14) is
     # absent: the live list with retirements applied, and not the pinned list, which
-    # also carries `gpt-5.6-terra`.
+    # also carries `gpt-6.1-terra`.
     assert AGENT_CLIS["codex"].offered_models == (
         "gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-luna",
     )

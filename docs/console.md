@@ -801,6 +801,10 @@ action as the smaller target is how a mis-tap happens.
   models it lists for selection, in its own priority order, minus any past their
   retirement date — re-read when codex is updated or re-fetches the catalog, with the
   pinned list standing in when codex is absent.<!-- (A0164, cites-as-live) -->
+  A card left on Codex's default runs the pinned default, or the nearest model the catalog
+  offers once the vendor has withdrawn it. A model picked on the card that the catalog no
+  longer offers is set aside, and the pass runs as if the card had no
+  setting.<!-- (A0377, cites-as-live) -->
   `--model` on either command takes any slug the vendor accepts if you need one the panel
   does not carry. `local`'s list is the
   one configured model, because a local server serves whatever has been pulled onto the

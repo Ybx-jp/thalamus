@@ -16,9 +16,10 @@ between updates, which codex's own runs keep writing into the file. Everything h
 returns nothing rather than raising when codex is absent or answers badly, and callers
 keep their pinned lists for that case.
 
-The catalog has no notion of a model's tier, so which class a slug serves stays a table
-in `pin.py`. What the catalog does carry is the vendor's own retirement record — an
-`upgrade` naming the model to move to — which `current` follows.
+Which class a slug serves stays a table in `pin.py`. A pinned slug goes out of service in
+two ways, and `current` follows both: the catalog can carry an `upgrade` naming the model
+to move to, or drop the slug with no record. For the second, the stand-in comes from the
+slug's family (`FAMILIES`).
 """
 
 from __future__ import annotations
@@ -33,6 +34,9 @@ from datetime import UTC, datetime
 from thalamus.harness.codex_transcripts import codex_home
 
 CACHE_FILE = "models_cache.json"
+
+# The vendor's model families, lightest first: the last part of every listed slug.
+FAMILIES = ("luna", "terra", "sol", "astra")
 
 
 @dataclass(frozen=True)
@@ -125,18 +129,39 @@ def offered(models: tuple[CatalogModel, ...], now: datetime | None = None) -> tu
     )
 
 
-def current(slug: str, models: tuple[CatalogModel, ...] | None) -> str:
-    """`slug`, or the model the vendor's upgrade chain says replaces it.
+def _stand_in(slug: str, models: tuple[CatalogModel, ...]) -> str:
+    """The offered model nearest to a slug the catalog dropped, or the slug itself.
 
-    A slug the catalog does not carry comes back unchanged: it may be one the account
-    can still reach, and substituting a guess would change the model silently.
+    The vendor's own first choice within the same family, else the next family up, else
+    the next one down. A slug outside `FAMILIES` has no neighbour to name.
     """
-    by_slug = {m.slug: m for m in models or ()}
+    family = slug.rpartition("-")[2]
+    if family not in FAMILIES:
+        return slug
+    at = FAMILIES.index(family)
+    live = offered(models)
+    for name in (*FAMILIES[at:], *reversed(FAMILIES[:at])):
+        for candidate in live:
+            if candidate.endswith(f"-{name}"):
+                return candidate
+    return slug
+
+
+def current(slug: str, models: tuple[CatalogModel, ...] | None) -> str:
+    """The model a pinned slug should run as today.
+
+    Follows the vendor's upgrade chain, then `_stand_in` for a slug the catalog does not
+    carry. For slugs this repository pins, never one an operator typed: that one is
+    passed through as written, so a wrong name fails instead of running another model.
+    """
+    if not models:
+        return slug
+    by_slug = {m.slug: m for m in models}
     seen = {slug}
     while slug in by_slug and by_slug[slug].upgrade and by_slug[slug].upgrade not in seen:
         slug = by_slug[slug].upgrade
         seen.add(slug)
-    return slug
+    return slug if slug in by_slug else _stand_in(slug, models)
 
 
 def live_offered() -> tuple[str, ...]:

@@ -244,7 +244,7 @@ def _main():
         # is read from `transport` rather than from the head of a command line that
         # does not exist for every row.
         help="Extraction model. Defaults per harness: " + ", ".join(
-            f"`{agents.default_model(h)}` via "
+            f"`{agents.cli_for(h).default_model}` via "
             + (" ".join(agents.cli_for(h).argv("…")[:2])
                if agents.cli_for(h).transport == "subprocess"
                else agents.cli_for(h).endpoint)
@@ -2918,8 +2918,8 @@ def _print_codex_projection() -> None:
     """How each model class reaches codex today, against its live catalog.
 
     The class table is pinned; the catalog moves. A class whose slug the vendor has
-    retired in favour of another is followed at render time and shown here with the
-    arrow, and one whose slug has left the catalog altogether needs the table edited.
+    retired or withdrawn is followed at render time and shown here with the arrow; one
+    with no stand-in in the catalog needs the table edited.
     """
     from thalamus.harness.codex_models import catalog, current
     from thalamus.harness.pin import CODEX_MODELS

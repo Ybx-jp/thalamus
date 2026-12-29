@@ -69,15 +69,15 @@ CLAUDE_DEFAULT_MODEL = "sonnet"
 # and `MODEL_HINT` turns that failure into one command's worth of fixing.
 CURSOR_DEFAULT_MODEL = "composer-2.5"
 
-# Codex's mid-catalog slug, on the same trade Cursor's pick was made on: distillation
-# is a batch sweep where nothing waits on the result, so quality beats latency and cost
-# beats the top tier. `gpt-6-astra` heads the catalog (priority 1, "most capable") and
-# `gpt-5.6-sol` is the workhorse above this one (priority 6); both are being declined,
-# and all three are real identifiers.
+# Codex's mid-tier slug, on the same trade Cursor's pick was made on: distillation is a
+# batch sweep where nothing waits on the result, so quality beats latency and cost beats
+# the top tier. `gpt-6.3-astra` and `gpt-6.2-sol` are the two tiers above it, both being
+# declined.
 #
-# Verified against a live `codex debug models` (2026-09-10, codex-cli 0.154.0), which
-# renders the raw catalog as JSON and — unlike Cursor's — answers without auth.
-CODEX_DEFAULT_MODEL = "gpt-5.6-terra"
+# Each of the four answered a live `codex exec` on a ChatGPT account (2026-12-28,
+# codex-cli 0.180.0). The vendor withdraws slugs between releases, so this is the
+# preference and `AgentCLI.current_default` is what a run gets.
+CODEX_DEFAULT_MODEL = "gpt-6.1-terra"
 
 MODEL_HINT = "run `agent --list-models` for the accepted identifiers"
 CODEX_MODEL_HINT = "run `codex debug models` for the accepted identifiers"
@@ -162,6 +162,9 @@ class AgentCLI:
     # Returns () when the catalog cannot be read, and `models` stands in — so `models`
     # is the list as of the day it was pinned and the fallback, never the ceiling.
     live_models: Callable[[], tuple[str, ...]] | None = None
+    # Where a vendor withdraws models, what a pinned slug should run as today. Returns
+    # the slug itself when the catalog still has it or cannot be read.
+    live_successor: Callable[[str], str] | None = None
     # Flags this CLI needs before it will run non-interactively in a directory it
     # has never seen. Not a preference: Cursor refuses an untrusted workspace with
     # exit 1 and a human-readable prompt *instead of* the JSON envelope, so every
@@ -228,6 +231,14 @@ class AgentCLI:
         """The models to offer now: the vendor's live catalog, else the pinned list."""
         live = self.live_models() if self.live_models else ()
         return live or self.models
+
+    @property
+    def current_default(self) -> str:
+        """The model a caller gets by choosing nothing: `default_model`, or what stands
+        in for it once the vendor has withdrawn it."""
+        if self.live_successor is None:
+            return self.default_model
+        return self.live_successor(self.default_model)
 
     @property
     def display(self) -> str:
@@ -324,6 +335,13 @@ def _codex_live_models() -> tuple[str, ...]:
 
     return live_offered()
 
+
+def _codex_live_successor(slug: str) -> str:
+    from thalamus.harness.codex_models import catalog, current
+
+    return current(slug, catalog())
+
+
 AGENT_CLIS: dict[str, AgentCLI] = {
     "claude": AgentCLI(
         harness="claude",
@@ -380,12 +398,14 @@ AGENT_CLIS: dict[str, AgentCLI] = {
         # not instrumentation.
         reports_cost=False,
         model_hint=CODEX_MODEL_HINT,
-        # Every model the catalog lists, in the vendor's own `priority` order (2, 5,
-        # 8, 9). Verified live 2026-10-16, codex-cli 0.154.0. `gpt-reserve` and
-        # `codex-auto-review` are in the catalog and omitted: both ship
-        # `visibility: "hide"`, so they are not models the vendor offers for selection.
-        models=("gpt-6-astra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"),
+        # Every model the catalog lists, in the vendor's own `priority` order. Verified
+        # live 2026-12-28, codex-cli 0.180.0. `gpt-reserve` and `codex-auto-review` are
+        # in the catalog and omitted: both ship `visibility: "hide"`, so they are not
+        # models the vendor offers for selection.
+        models=("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra",
+                "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"),
         live_models=_codex_live_models,
+        live_successor=_codex_live_successor,
         invocation="exec",
         envelope="jsonl-events",
         # `--skip-git-repo-check` answers the trust refusal and nothing else — the
@@ -469,7 +489,7 @@ def cli_for(harness: str) -> AgentCLI:
 
 
 def default_model(harness: str) -> str:
-    return cli_for(harness).default_model
+    return cli_for(harness).current_default
 
 
 HARNESSES = tuple(sorted(AGENT_CLIS))

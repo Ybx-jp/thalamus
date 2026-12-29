@@ -246,8 +246,8 @@ def unusable(pass_: str = DEFAULT_PASS, *, store: Path | None = None) -> str:
     model = held.get("model", "")
     if model and cli.offered_models and model not in cli.offered_models:
         return (
-            f"`{model}` is no longer a model `{cli.binary}` offers, so the pass would "
-            f"use `{cli.default_model}`."
+            f"`{model}` is no longer a model `{cli.binary}` offers, so {spec.label} is "
+            f"{spec.inherit_label.replace('follow ', 'following ')} instead."
         )
     return ""
 
@@ -307,7 +307,7 @@ def resolve(
             chosen = source_harness or spec.default_harness
             why = spec.default_reason
     cli = cli_for(chosen)
-    return Extractor(harness=chosen, model=model or cli.default_model, reason=why)
+    return Extractor(harness=chosen, model=model or cli.current_default, reason=why)
 
 
 def describe(pass_: str = DEFAULT_PASS, *, store: Path | None = None) -> dict:
@@ -350,7 +350,7 @@ def describe(pass_: str = DEFAULT_PASS, *, store: Path | None = None) -> dict:
             # is not offered says nothing at all.
             "available": cli.available,
             "models": list(cli.offered_models),
-            "default_model": cli.default_model,
+            "default_model": cli.current_default,
         })
     resolved: dict[str, str] = {}
     if live.get("harness") or spec.inherits or spec.default_harness:
