@@ -621,20 +621,17 @@ def codex_profile_name(scope: str) -> str:
     return agent_name(scope)
 
 
-# Codex's projection of a model class, from `codex debug models` on codex-cli 0.154.0
-# (2026-09-23), matched on each listed model's own description: astra "frontier
-# intelligence", sol "for complex work", terra "balanced", luna "fast and efficient".
-# Slugs, not aliases — codex has none. A slug the live catalog marks with an `upgrade`
-# is replaced by the model it names when the profile is rendered
-# (`codex_models.current`); one the catalog drops entirely is left as written and
-# reported by `thalamus preset list`, since the catalog says nothing about which
-# remaining model would serve the class. All four accept every effort in
-# `capabilities.EFFORTS`.
+# Codex's projection of a model class, from `codex debug models` on codex-cli 0.180.0
+# (2026-12-28): the newest listed model of each of the vendor's families, luna, terra,
+# sol and astra, from lightest to most capable. Slugs, not aliases — codex has none. A
+# slug the live catalog has retired or dropped is replaced when the profile is rendered
+# (`codex_models.current`), and `thalamus preset list` shows the replacement. All four
+# accept every effort in `capabilities.EFFORTS`.
 CODEX_MODELS = {
-    "light": "gpt-5.6-luna",
-    "standard": "gpt-5.6-terra",
-    "strong": "gpt-5.6-sol",
-    "frontier": "gpt-6-astra",
+    "light": "gpt-6-luna",
+    "standard": "gpt-6.1-terra",
+    "strong": "gpt-6.2-sol",
+    "frontier": "gpt-6.3-astra",
 }
 
 

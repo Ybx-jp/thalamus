@@ -50,6 +50,14 @@ none
 - 2026-09-24T00:40:00-07:00 · corroborated · grade: measured · author: main
   evidence: code: src/thalamus/harness/pin.py § "codex_profile_name" =sha256:7a3602b8211b25645dfe36c22d9042701c39a2c0f0ecd6532b1d32fdfa7a24d8
   note: the CODEX_MODELS comment block read into this section was reworded; the function and the profile path are unchanged
+- 2026-12-28T22:44:02-08:00 · contested · grade: measured · author: propagation
+  evidence: code: src/thalamus/harness/pin.py § "codex_profile_name" =sha256:7a3602b8211b25645dfe36c22d9042701c39a2c0f0ecd6532b1d32fdfa7a24d8
+  artifact: sha256:6cc45429dc06d18004426e449126ce48fe619bcd8be92c68007d68bc38336bc1
+  note: propagated from a moved ground
+
+- 2026-12-28T22:46:00-08:00 · corroborated · grade: measured · author: main
+  evidence: code: src/thalamus/harness/pin.py § "codex_profile_name" =sha256:6cc45429dc06d18004426e449126ce48fe619bcd8be92c68007d68bc38336bc1
+  note: the CODEX_MODELS comment block read into this section was reworded; the function and the profile path are unchanged
 
 ## References
 

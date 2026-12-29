@@ -122,9 +122,11 @@ A manifest can also declare:
   On Codex it is written into the scope's generated profile as `model` and
   `model_reasoning_effort`, so it binds a `--profile` pin; a preset that sets neither
   leaves `~/.codex/config.toml` governing.<!-- (A0162, cites-as-live) -->
-  A class whose Codex model the vendor retires in favour of another renders as the
-  replacement its catalog names; `thalamus preset list` shows each class's Codex model
-  against the live catalog.<!-- (A0164, cites-as-live) -->
+  A class whose Codex model the vendor retires renders as the replacement its catalog
+  names, or as the nearest model it offers when the catalog drops the slug
+  outright;<!-- (A0377, cites-as-live) -->
+  `thalamus preset list` shows each class's Codex model against the live
+  catalog.<!-- (A0164, cites-as-live) -->
   Cursor sessions do not receive it yet.
 - **`budget`** — the name of a preset capping what the scope's sessions may spend,
   defined the same way in `presets/budget.yaml`; `inherit` sets no cap. Five keys, each

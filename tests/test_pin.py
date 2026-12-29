@@ -1170,7 +1170,7 @@ def test_a_cost_preset_lands_in_the_codex_profile_as_top_level_keys(tmp_path):
 
     profile = tomllib.loads(render_codex_profile(load_manifest("designer", tmp_path), servers))
 
-    assert profile["model"] == "gpt-5.6-luna"
+    assert profile["model"] == "gpt-6-luna"
     assert profile["model_reasoning_effort"] == "low"
     assert "model" not in profile["mcp_servers"]["penpot"]
 
