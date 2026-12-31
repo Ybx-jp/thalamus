@@ -39,13 +39,7 @@ let appListError = "";        // why GET apps failed, when it did
 
 // ---------------------------------------------------------------- the console's own API
 
-// A fresh AbortController per request: a signal is single-use.
-async function hostFetch(url, opts) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), HOST_TIMEOUT_MS);
-  try { return await fetch(url, Object.assign({}, opts, { signal: ctl.signal })); }
-  finally { clearTimeout(timer); }
-}
+async function hostFetch(url, opts) { return netFetch(url, opts, HOST_TIMEOUT_MS); }
 
 /** The parsed body, or an Error carrying the console's or source's own `error` sentence. */
 async function hostBody(res) {
@@ -66,11 +60,19 @@ async function hostPost(path, body) {
   }));
 }
 
-/** The source's apps, once per page; an unreachable source is no apps. */
+/**
+ * The source's apps, asked for until it answers once. No answer is no apps for this call, with
+ * the reason in `appListError`; the next call asks again.
+ */
 async function ensureAppList() {
   if (appList) return appList;
-  try { appList = (await hostApi("source/apps")).apps || []; }
-  catch (e) { appList = []; appListError = (e && e.message) || "no answer"; }
+  try {
+    appList = (await hostApi("source/apps")).apps || [];
+    appListError = "";
+  } catch (e) {
+    appListError = (e && e.message) || "no answer";
+    return [];
+  }
   return appList;
 }
 
@@ -210,8 +212,11 @@ function sessionsAllowed(appList, app) {
 // `allow-scripts` and nothing else: no allow-same-origin (the frame would share this page's
 // origin and could call the console's API directly), no allow-popups, no
 // allow-top-navigation, no allow-forms.
+//
+// The view goes twice: in the hash, which only the page can read, and as `?view=`, so a source
+// whose app is several pages can answer with the one the view is on.
 function appFrame(app, view) {
-  const hash = view ? "#" + view : "";
+  const hash = view ? "?view=" + encodeURIComponent(view) + "#" + view : "";
   const f = document.createElement("iframe");
   f.className = "b-app-frame";
   f.setAttribute("sandbox", "allow-scripts");

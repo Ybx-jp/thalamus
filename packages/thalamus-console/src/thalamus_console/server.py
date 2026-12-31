@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import errno
+import gzip
 import hashlib
 import io
 import ipaddress
@@ -874,6 +875,8 @@ STATIC = {
     "/markdown.js": ("markdown.js", "application/javascript; charset=utf-8"),
     # The bottom-sheet drag.
     "/sheet.js": ("sheet.js", "application/javascript; charset=utf-8"),
+    # Every request the pages make goes through it (`netFetch`).
+    "/net.js": ("net.js", "application/javascript; charset=utf-8"),
     "/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/media.js": ("media.js", "application/javascript; charset=utf-8"),
     "/notify.js": ("notify.js", "application/javascript; charset=utf-8"),
@@ -909,6 +912,35 @@ STATIC = {
     # The OFL requires the licence travel with the fonts.
     "/PLEX-OFL.txt": ("PLEX-OFL.txt", "text/plain; charset=utf-8"),
 }
+
+
+def shell_version() -> str:
+    """A digest of the files the console's pages are made of, for the service worker's VERSION.
+
+    Read from disk at each request for the worker, as the files themselves are, so a checkout
+    that moves under a running console serves a worker that knows it did
+    (A0382, cites-as-live).
+    """
+    digest = hashlib.sha256()
+    for name in sorted({name for name, _ in STATIC.values()}):
+        path = STATIC_DIR / name
+        digest.update(name.encode() + b"\0" + (path.read_bytes() if path.is_file() else b"") + b"\0")
+    return digest.hexdigest()[:16]
+
+
+# A reply is compressed when it is text and long enough for it to matter. The page's own
+# files and an app's are read over a phone's link, and shrink to about a quarter.
+GZIP_MIN = 1024
+GZIP_TYPES = ("text/", "application/json", "application/javascript", "application/manifest+json", "image/svg+xml")
+
+
+def accepts_gzip(header: str) -> bool:
+    """Does an `Accept-Encoding` header take gzip? `gzip;q=0` is a refusal (RFC 9110 §12.5.3)."""
+    for part in header.split(","):
+        name, _, params = part.partition(";")
+        if name.strip().lower() == "gzip":
+            return not re.fullmatch(r"\s*q\s*=\s*0(\.0*)?\s*", params.strip() or "q=1")
+    return False
 
 
 @dataclass
@@ -3015,8 +3047,16 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(body).encode()
         elif isinstance(body, str):
             body = body.encode()
+        text = ctype.startswith(GZIP_TYPES) and len(body) >= GZIP_MIN
+        packed = text and accepts_gzip(self.headers.get("Accept-Encoding", ""))
+        if packed:
+            body = gzip.compress(body, compresslevel=5, mtime=0)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+        if text:
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache or
                          ("no-store" if ctype.startswith("application/json") else "no-cache"))
@@ -3627,7 +3667,10 @@ class Handler(BaseHTTPRequestHandler):
             fname, ctype = STATIC[path]
             fpath = STATIC_DIR / fname
             if fpath.exists():
-                return self._send(200, fpath.read_bytes(), ctype)
+                body = fpath.read_bytes()
+                if fname == "sw.js":
+                    body = body.replace(b"console-unversioned", f"console-{shell_version()}".encode())
+                return self._send(200, body, ctype)
             return self._send(404, {"error": "not found"})
         return self._send(404, {"error": "not found"})
 

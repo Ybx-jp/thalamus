@@ -1,16 +1,18 @@
-// Console service worker. Shell strategy is NETWORK-FIRST with cache
-// fallback: the app is useless without its server, so when the server is
-// reachable we always want the latest shell (no two-launch update dance after an
-// upgrade), and when it isn't, the API is unreachable too — the cached shell is
-// just a nicer error state than a browser error page. API calls are never
-// intercepted (live tmux state must never be cached).
+// Console service worker. The shell is CACHE-FIRST: the page is drawn from this phone before
+// anything is asked of the network, so opening the console or tapping a notification never
+// waits on a connection that is slow, or dead since the phone slept. Everything the page then
+// shows is live: API calls are never intercepted (tmux state must never be cached).
+// The shell is cached whole under VERSION, which the server fills in with a digest of the
+// shell's files as it serves this one (`server.shell_version`). So a changed file makes this
+// a changed worker: the browser, which asks for it at every opening, installs it with all the
+// new files beside the old, and app.js reloads the page onto them. There is no version to
+// bump. A page the new worker takes over while it is still loading can hold files of both,
+// until that reload.
 // All shell URLs are relative to the SW's own location, so the app works under
 // whatever path a reverse proxy mounts it at without caring where it's rooted.
-// Upgrades need no VERSION bump to become visible; bump only to purge renamed or
-// removed files from the cache.
-const VERSION = "console-v4";
+const VERSION = "console-unversioned";
 const SHELL = [
-  "./", "index.html", "markdown.js", "sheet.js", "app.js", "media.js", "work.js", "notify.js", "style.css",
+  "./", "index.html", "markdown.js", "sheet.js", "net.js", "app.js", "media.js", "work.js", "notify.js", "style.css",
   "manifest.webmanifest", "bud-192.png", "bud-512.png", "bud-maskable-512.png",
   "apple-touch-icon-180.png", "favicon.svg", "favicon-32.png", "favicon-16.png",
   // The app host's shell. Listed so a phone that cannot reach the box shows its shell and
@@ -26,7 +28,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
@@ -43,17 +45,18 @@ self.addEventListener("fetch", (e) => {
   // here would pin megabytes per frame in the phone's storage — the one device that
   // can never display them — and nothing but a VERSION bump would ever evict it.
   if (url.pathname.includes("/frame/")) return;
-  e.respondWith(
-    fetch(e.request).then((res) => {
-      if (res.ok && url.origin === location.origin) {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(e.request, copy));
-      }
-      return res;
-    }).catch(() =>
-      caches.match(e.request).then((hit) => hit || caches.match("./"))
-    )
-  );
+  e.respondWith((async () => {
+    // A query (`./?session=…`) is for the page to read; the file is the same.
+    const hit = await (await caches.open(VERSION)).match(e.request, { ignoreSearch: true });
+    if (hit) return hit;
+    try {
+      return await fetch(e.request);
+    } catch (err) {
+      const page = e.request.mode === "navigate" && await caches.match("./");
+      if (page) return page;
+      throw err;
+    }
+  })());
 });
 
 // ---- Notifications ----

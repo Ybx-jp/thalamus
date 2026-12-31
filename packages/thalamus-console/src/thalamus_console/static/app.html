@@ -40,6 +40,14 @@
 </head>
 <body class="app-page">
 <main class="ap-main" id="main"></main>
+<!-- Over the frame until the app speaks or its page loads (apppage.js). In the page itself,
+     so a tap on a notification shows something before anything has been fetched. -->
+<div class="ap-wait" id="wait">
+  <span class="ap-bar" aria-hidden="true"></span>
+  <a class="ap-back" href="./" aria-label="Back to the console">‹</a>
+  <p role="status" id="wait-text">Opening…</p>
+</div>
+<script src="net.js"></script>
 <script src="bridge.js"></script>
 <script src="apppage.js"></script>
 </body>

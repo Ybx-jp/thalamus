@@ -124,4 +124,47 @@ for (const out of ["https://evil.example/", "//evil.example/console/", "../elsew
   check(`a tap never leaves the console: ${out}`, has(await worker([]).tap(out), "open", SCOPE));
 }
 
+suite("sw.js — the shell");
+{
+  const on = {}, kept = new Map(), asked = [];
+  let online = true;
+  const at = (r) => new URL(typeof r === "string" ? r : r.url, SCOPE);
+  const cache = {
+    addAll: async (rs) => { for (const r of rs) kept.set(at(r).pathname, "kept " + at(r).pathname); },
+    match: async (r, o) => (o && o.ignoreSearch) || !at(r).search ? kept.get(at(r).pathname) : undefined,
+  };
+  const names = [];
+  const caches = { open: async (n) => { names.push(n); return cache; }, match: (r) => cache.match(r), keys: async () => [], delete: async () => {} };
+  const self = { addEventListener: (k, f) => { on[k] = f; }, skipWaiting() {}, clients: { claim() {} }, registration: { scope: SCOPE } };
+  new Function("self", "caches", "location", "fetch", "Request", sw)(self, caches, { origin: "https://host.example" },
+    async (r) => { asked.push(r.url); if (!online) throw new Error("offline"); return "live " + at(r).pathname; },
+    function Request(url, o) { this.url = new URL(url, SCOPE).href; this.cache = o.cache; });
+  let installing;
+  on.install({ waitUntil: (p) => { installing = p; } });
+  await installing;
+  const get = async (p, extra) => { let r = null; on.fetch({ request: Object.assign({ url: SCOPE + p, method: "GET", mode: "navigate" }, extra), respondWith: (x) => { r = x; } }); return r; };
+  check("a page opens from the cache, with nothing asked of the network",
+    await get("app.html") === "kept /console/app.html" && await get("") === "kept /console/" && !asked.length);
+  check("a session's address is the same page", await get("?session=abc") === "kept /console/" && !asked.length);
+  check("the API is never answered from here", await get("api/panes") === null && await get("app.js", { method: "POST" }) === null);
+  check("a file outside the shell comes from the network", await get("PLEX-OFL.txt") === "live /console/PLEX-OFL.txt");
+  online = false;
+  check("and offline, a page outside it falls back to the shell", await get("elsewhere") === "kept /console/");
+  check("one cache holds it, named for the version", new Set(names).size === 1 && names[0] === "console-unversioned");
+}
+
+suite("app.js — reloading onto a new shell");
+{
+  const { mayReload } = evaluate("const JUST_OPENED_MS = 5000;\n" + extractFunction("mayReload"), ["mayReload"]);
+  const doc = (hidden, typed = [""], { view = "roster", tray = false } = {}) => ({ hidden, body: { dataset: { view } },
+    getElementById: () => ({ hidden: !tray }), querySelectorAll: () => typed.map((value) => ({ value })) });
+  check("just opened, it reloads", mayReload(doc(false), 900));
+  check("being read, it waits", !mayReload(doc(false), 60000));
+  check("the roster out of sight, it reloads", mayReload(doc(true), 60000));
+  check("a session out of sight, it waits: the file picker may be over it", !mayReload(doc(true, [""], { view: "session" }), 60000));
+  check("never over something typed", !mayReload(doc(true, ["half a mess"]), 60000) && !mayReload(doc(false, ["", "x"]), 900));
+  check("never over an attachment not sent", !mayReload(doc(true, [""], { tray: true }), 60000)
+    && !mayReload(doc(false, [""], { tray: true }), 900));
+}
+
 done();

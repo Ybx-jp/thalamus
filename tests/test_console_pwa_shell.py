@@ -14,8 +14,10 @@ entry 404s, so one untracked asset disables the PWA on a clean clone, offline sh
 and web fonts together, with nothing red anywhere.
 """
 
+import gzip
 import json
 import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -161,6 +163,53 @@ def booted(tmp_path):
         if booted_server:
             booted_server[0].shutdown()
         thread.join(timeout=10)
+
+
+def _worker_version(port: int) -> str:
+    found = re.search(rb'const VERSION = "([^"]+)"', _fetch(port, "/sw.js")[2])
+    assert found, "sw.js no longer declares `const VERSION = \"...\"`"
+    return found.group(1).decode()
+
+
+def test_the_worker_names_the_files_it_was_served_with(booted, tmp_path, monkeypatch):
+    """The shell is served from the worker's cache, so a deploy reaches a phone only as a
+    changed sw.js: the same bytes after a change to any file would keep the old page forever."""
+    static = tmp_path / "static"
+    shutil.copytree(STATIC_DIR, static)
+    monkeypatch.setattr(server, "STATIC_DIR", static)
+
+    first = _worker_version(booted)
+    assert first != "console-unversioned"
+    assert _worker_version(booted) == first
+
+    (static / "style.css").write_text("body {}")
+    assert _worker_version(booted) != first
+
+
+@pytest.mark.parametrize(("accepts", "packed"), [
+    ("gzip, deflate, br", True), ("br, gzip;q=0.5", True), ("gzip;q=0", False), ("br", False), (None, False)])
+def test_a_page_is_compressed_for_a_browser_that_takes_it(booted, accepts, packed):
+    conn = HTTPConnection("127.0.0.1", booted, timeout=10)
+    conn.request("GET", "/app.js", headers={"Accept-Encoding": accepts} if accepts else {})
+    response = conn.getresponse()
+    body = response.read()
+    conn.close()
+
+    assert (response.getheader("Content-Encoding") == "gzip") is packed
+    assert response.getheader("Vary") == "Accept-Encoding"
+    assert (gzip.decompress(body) if packed else body) == (STATIC_DIR / "app.js").read_bytes()
+    if packed:
+        assert len(body) < (STATIC_DIR / "app.js").stat().st_size / 2
+
+
+def test_a_font_is_sent_as_it_is(booted):
+    conn = HTTPConnection("127.0.0.1", booted, timeout=10)
+    conn.request("GET", "/plex-sans-400.woff2", headers={"Accept-Encoding": "gzip"})
+    response = conn.getresponse()
+    response.read()
+    conn.close()
+
+    assert response.getheader("Content-Encoding") is None
 
 
 def _fetch(port: int, path: str) -> tuple[int, str, bytes]:

@@ -880,10 +880,20 @@ it or shown on a desktop.
 
 On a secure origin, Chrome offers an install prompt and the app gets its own icon,
 no browser chrome, and an offline shell. iOS Safari never offers the prompt: use
-Share → *Add to Home Screen*. The service worker caches the shell network-first,
-so the app is always the latest version when the server is reachable, and shows
-the cached shell rather than a browser error page when it isn't. API calls are
-never cached — a stale pane would be a lie.
+Share → *Add to Home Screen*. The service worker serves the shell from its
+cache, so the page is on screen before the network has answered. API calls are never
+cached — a stale pane would be a lie.<!-- (A0381, cites-as-live) -->
+The server puts a digest of the shell's files in the worker it serves, so a deploy is a
+new worker.<!-- (A0382, cites-as-live) -->
+The browser installs it at the next opening, or when you come back to an open app, which
+asks at most once a minute. The page then reloads onto the new files as it opens or, on
+the roster, while it is out of sight, never over a message or an attachment not sent.<!-- (A0386, cites-as-live) -->
+
+A read the server has not answered after 1.2 seconds is asked again on a second connection
+(`static/net.js`); a write is never repeated.<!-- (A0384, cites-as-live) -->
+A phone that slept can hold a connection nothing answers any more, and
+every request made on it would wait for the browser to give it up, 10 to 20 seconds in
+Chrome.<!-- (A0385, cites-as-live) -->
 
 ---
 
@@ -950,8 +960,8 @@ each one on again after that.
 An app source can serve apps: pages of its own that the console shows without knowing what
 they are. Each app the source lists with `nav` is a word in the header, at most three of
 them, and opens the app full page at `app.html#<app>`. The page puts the app's frame over
-the whole screen and draws nothing of its own, so the app draws its own way back; the
-system's back returns to the roster.<!-- (A0320, cites-as-live) -->
+the whole screen and, once the app has opened, draws nothing of its own, so the app draws
+its own way back; the system's back returns to the roster.<!-- (A0378, cites-as-live) -->
 
 The frame is sandboxed to scripts alone, so it has an opaque origin, and reaches the console
 only by message. The console acts on a message only when it comes from the app's frame, and
@@ -1192,8 +1202,9 @@ branch, no index — so it is safe against a checkout other sessions are working
 `--fetch-interval 0` turns the thread off, and `behind` then means only "behind as of
 whenever somebody last fetched".
 
-The service worker is not a suspect in a stale surface: the shell is fetched
-network-first, so a reload always takes the newest files the server hands out.
+The first page after a deploy can be the shell from before it: the service worker answers
+from its cache and installs the new files behind it, and the page then reloads by
+itself.<!-- (A0386, cites-as-live) -->
 
 The checkout the console reports on is the one its **code** is imported from, which is
 not necessarily `--project-root`. That flag says where roster sync runs; this is a
@@ -1499,8 +1510,9 @@ each one masks the next:
    matters and the problem is tmux or the console.
 3. Load the page in a desktop browser on the same network. If desktop is right and
    the phone is wrong, it is the client, not the server.
-4. In the phone's browser, unregister the service worker and hard-reload. The shell
-   is network-first, so a stale SW is rare but not impossible.
+4. In the phone's browser, unregister the service worker and hard-reload. A worker
+   replaces itself when any file of the shell changes, but only once every file it lists
+   has been fetched, so one that 404s leaves the old shell in place.<!-- (A0382, cites-as-live) -->
 5. If the phone is a home-screen install, suspect **WebAPK scope**. Android installs
    ignore ports and match on path prefix, so two apps published under overlapping
    paths on one host collide, and the icon can silently open the other one. Keep

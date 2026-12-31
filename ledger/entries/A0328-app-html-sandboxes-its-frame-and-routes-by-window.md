@@ -78,6 +78,14 @@ none
 - 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:58a6f3242a1194d35df9db29b9fd60fa5bd957853bc424d8f35ac1c76b2d1529
   note: Only the session/start case changed, carrying open when the message's open is true; the registry lookup by sending window and every other case are unchanged. The assertion is unaffected.
+- 2026-12-31T13:50:27-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appFrame" =sha256:d64d56cfd3c733fabaaa755b66199ffa3b1099baec3efd51156fe77cb9d496d5
+  artifact: sha256:74f8d8b1a2712409fc2fbd475790f9731955eb9d9ebd4d6c7bd56060fe6a8a8c
+  note: propagated from a moved ground
+
+- 2026-12-31T13:51:42-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "appFrame" =sha256:74f8d8b1a2712409fc2fbd475790f9731955eb9d9ebd4d6c7bd56060fe6a8a8c
+  note: appFrame puts the view in the frame's address as ?view= as well as in the hash; the sandbox attribute is still allow-scripts alone. app.html now registers the frame before the source's list has answered, and still finds an app only by the sending window. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

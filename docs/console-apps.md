@@ -61,9 +61,20 @@ raise the minor; a removal or a changed meaning raises the major. Any `2.x` is a
 `"sessions": true` lets the app start sessions (below). Both default to false.
 
 An app's files are relayed with the source's `Content-Type` (`text/html`, `text/javascript`,
-`text/css`, …); the console forwards `<path>` as given, without a query string, and does not
-map a directory to an index file. The console opens an app full page at
-`app.html#<app>[/<view>]`, and the app's first page is `apps/<app>/files/index.html`.
+`text/css`, …); the console forwards `<path>` as given and does not map a directory to an index file. The
+console opens an app full page at `app.html#<app>[/<view>]`, and the app's first page is
+`apps/<app>/files/index.html`. When the address names a view the page gets it as its hash, and
+the source gets it as `?view=<view>`: an app of several pages can answer with the page the view
+is on, and any other app ignores it.<!-- (A0380, cites-as-live) --> Chrome 156 asks for an
+app's scripts and stylesheets again on every page of the app, whatever `Cache-Control` says,
+because the frame is sandboxed.<!-- (A0387, cites-as-live) --> So a page that only sends the
+reader on to another costs those files twice.
+
+The page opens the frame at once and reads the app list beside it, then takes the frame away
+if the list does not name the app.<!-- (A0378, cites-as-live) --> So a source answers `files` and `api` only for apps it lists.
+The page shows "Opening…" and a way back until the app sends its first message or its page
+finishes loading, and asks again by itself while the source does not
+answer.<!-- (A0379, cites-as-live) -->
 
 The browser reaches only these three kinds of path, through the console's `/api/source/<path>`;
 any other path is answered 404 without reaching the source.

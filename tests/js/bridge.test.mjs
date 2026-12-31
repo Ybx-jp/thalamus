@@ -169,10 +169,65 @@ suite("app.html — the page policy");
   check("no inline script", !/<script>(?!<\/script>)/.test(html) && !/<script(?![^>]*\bsrc=)[^>]*>/.test(html));
   check("bridge.js loads before apppage.js", html.indexOf('src="bridge.js"') >= 0
     && html.indexOf('src="bridge.js"') < html.indexOf('src="apppage.js"'));
+  check("net.js, which both request through, loads first", html.indexOf('src="net.js"') >= 0
+    && html.indexOf('src="net.js"') < html.indexOf('src="bridge.js"'));
+  check("the page says it is opening, with a way back, before any script runs",
+    /id="wait"[\s\S]*?href="\.\/"[\s\S]*?role="status"[^>]*>Opening/.test(html));
   lacksMatch("nothing grants allow-same-origin", stripComments(bridge) + stripComments(apppage), /allow-same-origin/);
   const sw = read("sw.js");
   check("the service worker's shell lists the host's files", ["app.html", "apppage.js", "apppage.css", "bridge.js"]
     .every((f) => sw.includes(`"${f}"`)));
+}
+
+// apppage.js as the page runs it, with its page, frame and app list stood in.
+async function page({ hash = "#notes/a/b", lists }) {
+  const cover = { hidden: false }, words = { textContent: "Opening…" }, on = {}, frameOn = {}, timers = [];
+  const main = { replaceChildren: (...n) => { main.held = n; } };
+  const opened = [];
+  const frame = { contentWindow: {}, addEventListener: (k, f) => { frameOn[k] = f; },
+    get src() { return opened[opened.length - 1]; }, set src(u) { opened.push(u); } };
+  const g = { appListError: "" };
+  const deps = {
+    location: { hash }, history: { replaceState() {} },
+    window: { addEventListener: (k, f) => { on[k] = f; } },
+    document: { getElementById: (id) => ({ wait: cover, "wait-text": words, main }[id]),
+      createElement: () => ({ append(...t) { this.said = (this.said || "") + t.filter((x) => typeof x === "string").join(""); } }) },
+    appFrame: (app, view) => { frame.src = app + "|" + view; return frame; },
+    registerFrame() {}, hostMessage() {}, apps: new Map(),
+    setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout: (n) => { if (n) timers[n - 1] = null; },
+    ensureAppList: async () => { const l = lists.length > 1 ? lists.shift() : lists[0]; g.appListError = typeof l === "string" ? l : ""; return typeof l === "string" ? [] : l; },
+    APP_ID: /^[A-Za-z0-9._-]+$/, APP_VIEW: /^[A-Za-z0-9._:/-]+$/, g,
+  };
+  new Function(...Object.keys(deps), apppage.replace(/\bappListError\b/g, "g.appListError"))(...Object.values(deps));
+  const settle = () => new Promise((r) => setImmediate(r));
+  await settle();
+  return { cover, words, main, frame, opened, settle, speak: () => on.message({ source: frame.contentWindow }),
+    load: () => frameOn.load(), run: async (ms) => { for (const t of timers.splice(0)) if (t && t[1] === ms) t[0](); await settle(); } };
+}
+const NOTES = [{ id: "notes", title: "Notes" }];
+
+suite("app.html — opening an app on a slow link");
+{
+  let p = await page({ lists: [NOTES] });
+  check("the frame opens at once, on its view", p.opened.join() === "notes|a/b" && p.main.held[0] === p.frame);
+  check("the cover stays until the app has something to show", !p.cover.hidden);
+  await p.run(4000);
+  check("after a while it says what it waits for", p.words.textContent === "Still connecting…");
+  p.speak();
+  check("the app's first message lifts it", p.cover.hidden);
+  p = await page({ lists: [NOTES] });
+  p.load();
+  check("so does an app that sends none, once its page has loaded", p.cover.hidden);
+  p = await page({ lists: ["no answer", NOTES] });
+  p.load();
+  check("a page that loaded while nothing answered is the browser's error: the cover stays and says so",
+    !p.cover.hidden && /could not be reached \(no answer\)/.test(p.words.textContent));
+  await p.run(2000);
+  check("it asks again by itself, and opens the frame again", p.opened.length === 2 && !p.cover.hidden);
+  p.load();
+  check("then shows it", p.cover.hidden);
+  p = await page({ lists: [[]] });
+  check("an app the source does not list is said to be missing", p.cover.hidden && /lists no app named notes/.test(p.main.held[0].said));
 }
 
 done();

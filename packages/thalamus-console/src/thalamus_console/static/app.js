@@ -26,13 +26,14 @@ const REQ_TIMEOUT_MS = 10000;
 const POLL_STUCK_MS = REQ_TIMEOUT_MS * 2;
 
 // Same signature as `fetch`, so call sites read unchanged. AbortError surfaces as
-// a rejection, which every caller already handles as "this poll failed".
-function req(url, opts) {
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), REQ_TIMEOUT_MS);
-  return fetch(url, Object.assign({}, opts, { signal: ctl.signal }))
-    .finally(() => clearTimeout(timer));
-}
+// a rejection, which every caller already handles as "this poll failed". A read that
+// gets no answer is also asked on a second connection (net.js).
+function req(url, opts) { return netFetch(url, opts, REQ_TIMEOUT_MS); }
+
+// How often coming back to the page asks for a newer shell, and how long after opening a
+// reload onto one still reads as the opening.
+const SHELL_CHECK_MS = 60000;
+const JUST_OPENED_MS = 5000;
 
 // Per-session channel hue. `main` is fixed — it is the anchor every roster has —
 // and every other scope draws a stable colour from its own name, so adding an
@@ -4034,16 +4035,49 @@ pollLoop();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLoop(); });
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-  // A deploy while the app is open: the updated SW skipWaiting+claims this page,
-  // which fires controllerchange — reload so the fresh shell shows immediately.
+  const registered = navigator.serviceWorker.register("sw.js").catch(() => null);
+  // The shell comes from the worker's cache, so a deploy reaches this page as a new worker:
+  // it takes the page over (controllerchange) and the page reloads onto the new files. An
+  // installed app can stay open for days without a navigation, which is when a browser looks
+  // for a new worker by itself, so coming back to it asks too.
   // Guard: on the FIRST-ever install there was no previous controller; claiming
   // then must not reload the page out from under the user.
   let hadController = !!navigator.serviceWorker.controller;
+  let newShell = false;
+  const openedAt = Date.now();
+  const takeShell = () => {
+    if (!newShell || !mayReload(document, Date.now() - openedAt)) return;
+    // Back to the session on screen, by its own address: a reload alone lands on the roster.
+    const w = document.body.dataset.view === "session" && windows.find((x) => x.index === activeIdx);
+    if (w && w.session_id) location.replace("./?session=" + encodeURIComponent(w.session_id));
+    else location.reload();
+  };
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hadController) location.reload();
+    newShell = hadController;
     hadController = true;
+    takeShell();
   });
+  let askedAt = Date.now();
+  document.addEventListener("visibilitychange", () => {
+    takeShell();
+    if (document.hidden || Date.now() - askedAt < SHELL_CHECK_MS) return;
+    askedAt = Date.now();
+    registered.then((reg) => reg && reg.update()).catch(() => {});
+  });
+}
+
+/**
+ * May the page reload onto new files now? Not over anything typed or attached and not sent, and
+ * not while it is being read: only just after it opened, or while the roster is out of sight. A
+ * session's page out of sight may be behind the phone's file picker, whose choice a reload
+ * would lose (A0386, cites-as-live).
+ */
+function mayReload(doc, openMs) {
+  for (const el of doc.querySelectorAll("textarea, input:not([type]), input[type=text], input[type=search]")) {
+    if (el.value.trim()) return false;
+  }
+  if (!doc.getElementById("tray").hidden) return false;
+  return openMs < JUST_OPENED_MS || (doc.hidden && doc.body.dataset.view !== "session");
 }
 
 // ---- The room dialogue ----

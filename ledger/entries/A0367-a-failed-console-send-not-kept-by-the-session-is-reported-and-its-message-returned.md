@@ -51,6 +51,14 @@ none
 - 2026-12-26T21:55:49-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "sendEchoed" =sha256:47218b5176469e57300d5e868d23249cb3d7364143d45fb7a3b14fa6a7eef3f5
   note: sendEchoed now drops, before it adds the new echo, earlier echoes that failed, were not kept, and have the same text. What it does when post reports a failure is unchanged: the new echo is marked, putBack is tried, and noteUnsent is called when it did not refill. The assertion covers marking a failed send and returning its message, not how long the mark lasts once the text is sent again, which is A0369. It is unaffected.
+- 2026-12-31T13:50:27-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "req" =sha256:269468e19d7ba14c3b86d89d7c56250575755fabc062e6778d1b5cb9b35a6119
+  artifact: sha256:25a31e46104af6d31d8424e544639ee1cc9ac57ea691dbdf3260dbe9becf9b1b
+  note: propagated from a moved ground
+
+- 2026-12-31T13:51:42-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "req" =sha256:25a31e46104af6d31d8424e544639ee1cc9ac57ea691dbdf3260dbe9becf9b1b
+  note: req calls netFetch (net.js) with the same timeout. The composer's send is a POST, which netFetch makes once, and it still rejects on a network error or at the timeout, so post gives sendMessage a reason as before; only a GET is asked twice (A0384). The assertion is unaffected.
 
 ## References
 
