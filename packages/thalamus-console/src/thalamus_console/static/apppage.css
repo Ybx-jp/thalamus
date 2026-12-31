@@ -11,3 +11,23 @@ html, body.app-page { height: 100%; margin: 0; background: var(--bg); }
   font: 400 1rem/1.5 var(--ui);
 }
 .ap-none a { color: var(--ink); display: inline-block; min-height: 44px; line-height: 44px; }
+
+/* Over the frame until the app has something to show: a bar along the top edge, one line, and
+   the way back, so a slow link never leaves an empty page with no way off it. */
+.ap-wait {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--muted); font: 400 1rem/1.5 var(--ui);
+}
+.ap-wait[hidden] { display: none; }
+.ap-wait p { max-width: 24rem; margin: 0; padding: 0 1rem; text-align: center; }
+.ap-back {
+  position: absolute; top: env(safe-area-inset-top, 0); left: 0; min-width: 44px; min-height: 44px;
+  font-size: 1.5rem; line-height: 44px; text-align: center; color: var(--ink); text-decoration: none;
+}
+.ap-bar { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; }
+.ap-bar::before {
+  content: ""; display: block; width: 40%; height: 100%; background: var(--ink);
+  animation: ap-slide 1.2s ease-in-out infinite;
+}
+@keyframes ap-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .ap-bar::before { width: 100%; animation: none; } }

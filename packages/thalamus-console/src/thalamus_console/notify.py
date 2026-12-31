@@ -430,7 +430,7 @@ def send_test(state_dir: Path, ident: Any) -> None:
             "body": f"Sent at {time.strftime('%H:%M', time.localtime(now))}. "
                     "Tap to open the console's settings.",
             # Its own tag, or a second test would silently replace the first.
-            "tag": f"test-{int(now * 1000)}",
+            "tag": f"test-{time.time_ns()}",
             "url": "./#settings",
         })
     except Gone:

@@ -171,12 +171,11 @@ with a confusing "not defined".
 
 ## Traps that make a correct change look broken
 
-- **A stale service-worker shell.** The shell is network-first, so online is always
-  fresh and the SW hides nothing while the network is up. The failure is the
-  opposite: a phone that briefly cannot reach the box falls back to a cached shell
-  and looks fine while being arbitrarily old. The discriminator is a **full close
-  from the recents switcher and reopen** — not a pull-to-refresh. The cache version
-  needs bumping only to purge a renamed or removed file.
+- **A stale service-worker shell.** The shell is cache-first: the first load after a
+  change shows the old files, and the page reloads onto the new ones once the new worker
+  has installed (it waits while something is typed). `curl …/sw.js | grep VERSION` gives
+  the digest being served; compare it with `caches.keys()` on the page. An `install` that
+  fails, as when a listed file 404s, keeps the old shell. There is no version to bump.
 - **WebAPK scope is baked at install time**, and Android installs match on **path
   prefix, ignoring the port**. Changing the mount path or the manifest scope orphans
   every already-installed icon and there is no migration — the operator must

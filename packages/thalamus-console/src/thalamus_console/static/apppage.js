@@ -30,25 +30,64 @@ function noApp(text) {
   main.replaceChildren(p);
 }
 
+// How long the page says "Opening…" before it says the connection is what it waits for, and
+// how long after a failed ask for the app list it asks again.
+const SLOW_MS = 4000;
+const LIST_RETRY_MS = 2000;
+
+/** The cover over the frame: `text` on it, or off for good once the app has drawn. */
+function waitCover() {
+  const el = document.getElementById("wait"), words = document.getElementById("wait-text");
+  const slow = setTimeout(() => { words.textContent = "Still connecting…"; }, SLOW_MS);
+  return {
+    say(text) { clearTimeout(slow); words.textContent = text; },
+    off() { clearTimeout(slow); el.hidden = true; },
+  };
+}
+
 async function bootAppPage() {
   const at = parseAppHash(location.hash);
-  if (!at) return noApp("This address names no app.");
-  const list = await ensureAppList();
-  const meta = list.find((a) => a && a.id === at.app);
-  if (!meta) {
-    return noApp(appListError ? `The app source could not be reached (${appListError}).`
-      : `The app source lists no app named ${at.app}.`);
-  }
-  if (typeof meta.title === "string" && meta.title) document.title = meta.title + " · Thalamus Console";
+  const cover = waitCover();
+  if (!at) { cover.off(); return noApp("This address names no app."); }
+  // The frame opens at once and the list is read beside it: a source serves no file of an app
+  // it does not list, so waiting for the list first would only add a round trip.
+  let spoke = false, loaded = false, listed = false;
   const frame = appFrame(at.app, at.view);
-  document.getElementById("main").replaceChildren(frame);
-  registerFrame(frame, at.app);
-  window.addEventListener("message", (ev) => hostMessage(ev, {
-    close: () => { location.href = "./"; },
-    navigate: (win, r) => { history.replaceState(null, "", appHash(at.app, r.view)); },
-  }));
+  // `load` also fires for the browser's own error page, so it lifts the cover only once the
+  // console is known to answer.
+  frame.addEventListener("load", () => { loaded = true; if (listed) cover.off(); });
+  window.addEventListener("message", (ev) => {
+    if (ev.source === frame.contentWindow) { spoke = true; cover.off(); }
+    hostMessage(ev, {
+      close: () => { location.href = "./"; },
+      navigate: (win, r) => { history.replaceState(null, "", appHash(at.app, r.view)); },
+    });
+  });
   // replaceState fires no hashchange, so this is only an address he changed himself.
   window.addEventListener("hashchange", () => location.reload());
+  document.getElementById("main").replaceChildren(frame);
+  registerFrame(frame, at.app);
+
+  let list = await ensureAppList();
+  let failed = false;
+  while (appListError) {
+    failed = true;
+    if (!spoke) cover.say(`The app source could not be reached (${appListError}). Trying again…`);
+    await new Promise((resolve) => setTimeout(resolve, LIST_RETRY_MS));
+    list = await ensureAppList();
+  }
+  const meta = list.find((a) => a && a.id === at.app);
+  if (!meta) {
+    cover.off();
+    apps.delete(frame.contentWindow);
+    return noApp(`The app source lists no app named ${at.app}.`);
+  }
+  if (typeof meta.title === "string" && meta.title) document.title = meta.title + " · Thalamus Console";
+  listed = true;
+  if (spoke) return;
+  // A frame that opened while nothing answered holds an error page: open it again.
+  if (failed) frame.src = String(frame.src);
+  else if (loaded) cover.off();
 }
 
 bootAppPage();

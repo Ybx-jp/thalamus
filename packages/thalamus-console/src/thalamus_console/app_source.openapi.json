@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Thalamus console app source",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "The paths an app source serves to the Thalamus console. The browser reaches the app list, an app's files and an app's own API through /api/source/<path>, which the console forwards to <source>/v2/console/<path> with the bearer token attached; the console itself asks the version, the kinds of notification, a session's plan and a session's tool calls. The rules are in docs/console-apps.md."
  },
  "servers": [
@@ -89,6 +89,15 @@
       "schema": {
        "type": "string",
        "pattern": "^(?!.*\\.\\.)(?!.*//)[A-Za-z0-9._:-]+(/[A-Za-z0-9._:-]+)*$"
+      }
+     },
+     {
+      "name": "view",
+      "in": "query",
+      "required": false,
+      "description": "On index.html: the view the console opens the app on, which the page also has as its hash. An app of several pages may answer with the page that view is on; any other app ignores it.",
+      "schema": {
+       "type": "string"
       }
      }
     ],

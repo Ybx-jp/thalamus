@@ -61,9 +61,18 @@ raise the minor; a removal or a changed meaning raises the major. Any `2.x` is a
 `"sessions": true` lets the app start sessions (below). Both default to false.
 
 An app's files are relayed with the source's `Content-Type` (`text/html`, `text/javascript`,
-`text/css`, …); the console forwards `<path>` as given, without a query string, and does not
-map a directory to an index file. The console opens an app full page at
-`app.html#<app>[/<view>]`, and the app's first page is `apps/<app>/files/index.html`.
+`text/css`, …); the console forwards `<path>` as given and does not map a directory to an index file. The
+console opens an app full page at `app.html#<app>[/<view>]`, and the app's first page is
+`apps/<app>/files/index.html`. When the address names a view the page gets it as its hash, and
+the source gets it as `?view=<view>`: an app of several pages can answer with the page the view
+is on, and any other app ignores it. A browser keeps none of an app's files between two pages
+of a sandboxed frame, whatever `Cache-Control` says, so a page that only sends the reader on
+to another costs every file twice.
+
+The page opens the frame at once and reads the app list beside it, then takes the frame away
+if the list does not name the app. So a source answers `files` and `api` only for apps it lists.
+The page shows "Opening…" and a way back until the app sends its first message or its page
+finishes loading, and asks again by itself while the source does not answer.
 
 The browser reaches only these three kinds of path, through the console's `/api/source/<path>`;
 any other path is answered 404 without reaching the source.
