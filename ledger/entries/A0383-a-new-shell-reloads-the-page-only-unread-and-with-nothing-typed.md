@@ -37,8 +37,13 @@ none
 
 ## Verdicts
 
-## References
+- 2026-12-31T13:55:45-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/app.js § "mayReload" =sha256:dc36eb5f669625472abb4a8e597912bef2090d2ddb16cccf6d15e952e6ec3fe2
+  artifact: sha256:f7632a79678d4f93cc06d9d5cd260765d5b7d3c0f2799145c0ad44f8d7524a0c
+  note: propagated from a moved ground
 
-- docs/console.md · standing · cites-as-live
-- packages/thalamus-console/src/thalamus_console/static/app.js · standing · cites-as-live
-- src/thalamus/harness/skills/ship-a-browser-surface/SKILL.md · standing · cites-as-live
+- 2026-12-31T13:56:18-08:00 · superseded · grade: argued · author: cl-master
+  evidence: entry: A0386-a-new-shell-reloads-an-unread-roster-page-with-nothing-typed-or-attached · supersedes
+  note: mayReload now also refuses while an attachment waits in the tray, and a page out of sight reloads only when it is not showing a session, so being hidden with empty text boxes is no longer enough. The five seconds, the retry on showing and hiding, and the once-a-minute ask are unchanged.
+
+## References

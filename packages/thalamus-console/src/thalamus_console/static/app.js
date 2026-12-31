@@ -4070,7 +4070,7 @@ if ("serviceWorker" in navigator) {
  * May the page reload onto new files now? Not over anything typed or attached and not sent, and
  * not while it is being read: only just after it opened, or while the roster is out of sight. A
  * session's page out of sight may be behind the phone's file picker, whose choice a reload
- * would lose (A0383, cites-as-live).
+ * would lose (A0386, cites-as-live).
  */
 function mayReload(doc, openMs) {
   for (const el of doc.querySelectorAll("textarea, input:not([type]), input[type=text], input[type=search]")) {

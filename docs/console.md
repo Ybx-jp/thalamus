@@ -887,7 +887,7 @@ The server puts a digest of the shell's files in the worker it serves, so a depl
 new worker.<!-- (A0382, cites-as-live) -->
 The browser installs it at the next opening, or when you come back to an open app, which
 asks at most once a minute. The page then reloads onto the new files as it opens or, on
-the roster, while it is out of sight, never over a message or an attachment not sent.<!-- (A0383, cites-as-live) -->
+the roster, while it is out of sight, never over a message or an attachment not sent.<!-- (A0386, cites-as-live) -->
 
 A read the server has not answered after 1.2 seconds is asked again on a second connection
 (`static/net.js`); a write is never repeated.<!-- (A0384, cites-as-live) -->
@@ -1204,7 +1204,7 @@ whenever somebody last fetched".
 
 The first page after a deploy can be the shell from before it: the service worker answers
 from its cache and installs the new files behind it, and the page then reloads by
-itself.<!-- (A0383, cites-as-live) -->
+itself.<!-- (A0386, cites-as-live) -->
 
 The checkout the console reports on is the one its **code** is imported from, which is
 not necessarily `--project-root`. That flag says where roster sync runs; this is a
