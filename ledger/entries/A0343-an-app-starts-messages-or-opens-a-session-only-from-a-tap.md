@@ -46,6 +46,14 @@ none
 - 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionMessage" =sha256:5135e9d01635eb388299f593776641c38c065f270ad73b237e00ce4942236db7
   note: The tap check still comes before any request for start, say and open. A start with open true now goes to the session's window once it has an id, without a second tap, as part of the start that tap allowed; a say to a starting session is retried within the same tapped message (A0349). The assertion is unaffected.
+- 2026-12-31T13:50:27-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionsAllowed" =sha256:44edc9569678909aac3e335abcd64312be3131cccc46fa635caf13a6bbc2228c
+  artifact: sha256:be5e1ee349cfa642606b25dbd4afd12da689bc52804f05731b6a3e9f98c97659
+  note: propagated from a moved ground
+
+- 2026-12-31T13:51:42-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "sessionsAllowed" =sha256:be5e1ee349cfa642606b25dbd4afd12da689bc52804f05731b6a3e9f98c97659
+  note: The function is unchanged; its section carries the comment above appFrame, which gained two lines about the view's query. ensureAppList now asks again after a failure instead of keeping an empty list, so a start still needs a list that names the app with sessions true. The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

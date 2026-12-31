@@ -918,7 +918,8 @@ def shell_version() -> str:
     """A digest of the files the console's pages are made of, for the service worker's VERSION.
 
     Read from disk at each request for the worker, as the files themselves are, so a checkout
-    that moves under a running console serves a worker that knows it did.
+    that moves under a running console serves a worker that knows it did
+    (A0382, cites-as-live).
     """
     digest = hashlib.sha256()
     for name in sorted({name for name, _ in STATIC.values()}):

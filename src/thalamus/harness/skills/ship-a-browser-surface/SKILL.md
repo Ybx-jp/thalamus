@@ -173,7 +173,7 @@ with a confusing "not defined".
 
 - **A stale service-worker shell.** The shell is cache-first: the first load after a
   change shows the old files, and the page reloads onto the new ones once the new worker
-  has installed (it waits while something is typed). `curl …/sw.js | grep VERSION` gives
+  has installed (it waits while something is typed).<!-- (A0383, cites-as-live) --> `curl …/sw.js | grep VERSION` gives
   the digest being served; compare it with `caches.keys()` on the page. An `install` that
   fails, as when a listed file 404s, keeps the old shell. There is no version to bump.
 - **WebAPK scope is baked at install time**, and Android installs match on **path

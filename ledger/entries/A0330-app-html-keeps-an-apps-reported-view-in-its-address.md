@@ -79,6 +79,14 @@ none
 - 2026-12-13T14:00:00-08:00 · corroborated · grade: argued · author: cl-master
   evidence: js: packages/thalamus-console/src/thalamus_console/static/bridge.js § "routeAppMessage" =sha256:58a6f3242a1194d35df9db29b9fd60fa5bd957853bc424d8f35ac1c76b2d1529
   note: Only the session/start case changed, carrying open when the message's open is true; the registry lookup by sending window and every other case are unchanged. The assertion is unaffected.
+- 2026-12-31T13:50:27-08:00 · contested · grade: argued · author: propagation
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:07184b5802e31b9ef61b64fd51328be1244f17d23bc68600f0c0aebf4913278d
+  artifact: sha256:71955e975333b4dcbd161bef1a384c082722e450f15a2ca38531dab42955216c
+  note: propagated from a moved ground
+
+- 2026-12-31T13:51:42-08:00 · corroborated · grade: argued · author: cl-master
+  evidence: js: packages/thalamus-console/src/thalamus_console/static/apppage.js § "bootAppPage" =sha256:71955e975333b4dcbd161bef1a384c082722e450f15a2ca38531dab42955216c
+  note: bootAppPage opens and registers the frame before it reads the app list, and adds the cover; the navigate hook still writes appHash with history.replaceState, and the view parseAppHash reads still goes to appFrame, which puts it in the frame's hash and now also in its query (A0380). The assertion is unaffected.
 
 ## References
 - docs/console.md · standing · cites-as-live

@@ -11,6 +11,7 @@
 // again on the other connection, and the first good answer wins.
 "use strict";
 
+// Under Chrome's own check of a silent connection (A0385, cites-as-live).
 const HEDGE_MS = 1200;
 
 // The connection requests start on: "same-origin" (the browser's default) or "omit". It
@@ -23,7 +24,8 @@ function otherLane(lane) { return lane === "omit" ? "same-origin" : "omit"; }
  * `fetch`, failing after `timeoutMs` instead of hanging. A GET is asked a second time on the
  * other connection after HEDGE_MS of silence; a write never is, since it could land twice.
  * Only a good (2xx) answer from the second attempt counts: a proxy that signs people in by
- * cookie refuses a request without one, and that is not the console's answer.
+ * cookie refuses a request without one, and that is not the console's answer
+ * (A0384, cites-as-live).
  */
 function netFetch(url, opts, timeoutMs) {
   const reads = !opts || !opts.method || opts.method === "GET";

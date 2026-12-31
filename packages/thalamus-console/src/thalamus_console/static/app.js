@@ -4068,7 +4068,8 @@ if ("serviceWorker" in navigator) {
 
 /**
  * May the page reload onto new files now? Not over anything typed and not sent, and not while
- * it is being read: only just after it opened, or while it is out of sight.
+ * it is being read: only just after it opened, or while it is out of sight
+ * (A0383, cites-as-live).
  */
 function mayReload(doc, openMs) {
   for (const el of doc.querySelectorAll("textarea, input:not([type]), input[type=text], input[type=search]")) {
