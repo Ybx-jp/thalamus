@@ -886,8 +886,8 @@ cached — a stale pane would be a lie.<!-- (A0381, cites-as-live) -->
 The server puts a digest of the shell's files in the worker it serves, so a deploy is a
 new worker.<!-- (A0382, cites-as-live) -->
 The browser installs it at the next opening, or when you come back to an open app, which
-asks at most once a minute. The page then reloads onto the new files as it opens or while
-it is out of sight, never over a message being typed.<!-- (A0383, cites-as-live) -->
+asks at most once a minute. The page then reloads onto the new files as it opens or, on
+the roster, while it is out of sight, never over a message or an attachment not sent.<!-- (A0383, cites-as-live) -->
 
 A read the server has not answered after 1.2 seconds is asked again on a second connection
 (`static/net.js`); a write is never repeated.<!-- (A0384, cites-as-live) -->

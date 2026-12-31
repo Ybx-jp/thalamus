@@ -156,11 +156,15 @@ suite("sw.js — the shell");
 suite("app.js — reloading onto a new shell");
 {
   const { mayReload } = evaluate("const JUST_OPENED_MS = 5000;\n" + extractFunction("mayReload"), ["mayReload"]);
-  const doc = (hidden, ...typed) => ({ hidden, querySelectorAll: () => typed.map((value) => ({ value })) });
-  check("just opened, it reloads", mayReload(doc(false, ""), 900));
-  check("being read, it waits", !mayReload(doc(false, ""), 60000));
-  check("out of sight, it reloads", mayReload(doc(true, ""), 60000));
-  check("never over something typed", !mayReload(doc(true, "half a mess"), 60000) && !mayReload(doc(false, "", "x"), 900));
+  const doc = (hidden, typed = [""], { view = "roster", tray = false } = {}) => ({ hidden, body: { dataset: { view } },
+    getElementById: () => ({ hidden: !tray }), querySelectorAll: () => typed.map((value) => ({ value })) });
+  check("just opened, it reloads", mayReload(doc(false), 900));
+  check("being read, it waits", !mayReload(doc(false), 60000));
+  check("the roster out of sight, it reloads", mayReload(doc(true), 60000));
+  check("a session out of sight, it waits: the file picker may be over it", !mayReload(doc(true, [""], { view: "session" }), 60000));
+  check("never over something typed", !mayReload(doc(true, ["half a mess"]), 60000) && !mayReload(doc(false, ["", "x"]), 900));
+  check("never over an attachment not sent", !mayReload(doc(true, [""], { tray: true }), 60000)
+    && !mayReload(doc(false, [""], { tray: true }), 900));
 }
 
 done();

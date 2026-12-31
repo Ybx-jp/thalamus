@@ -6,7 +6,8 @@
 // shell's files as it serves this one (`server.shell_version`). So a changed file makes this
 // a changed worker: the browser, which asks for it at every opening, installs it with all the
 // new files beside the old, and app.js reloads the page onto them. There is no version to
-// bump, and a page never mixes files of two versions.
+// bump. A page the new worker takes over while it is still loading can hold files of both,
+// until that reload.
 // All shell URLs are relative to the SW's own location, so the app works under
 // whatever path a reverse proxy mounts it at without caring where it's rooted.
 const VERSION = "console-unversioned";
