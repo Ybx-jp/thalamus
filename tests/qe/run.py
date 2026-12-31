@@ -142,6 +142,7 @@ CASE_MODULES = (
     "qe.cases.codex_scope_not_forwarded",
     "qe.cases.codex_profile_without_registration",
     "qe.cases.codex_profile_bare_toml_keys",
+    "qe.cases.agent_frontmatter_expert_name",
     "qe.cases.session_end_log_per_session",
     "qe.cases.dispatch_confirmation",
     "qe.cases.graph_guard_script_pairing",

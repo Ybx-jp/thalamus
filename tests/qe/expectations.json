@@ -123,6 +123,13 @@
       "witness_contains": "plan() gave {'~/code/B/src/b/x.py': ('A', '~/code/B/src/b/x.py'), 'src/b/x.py': ('A', 'src/b/x.py')}",
       "triaged_at_rev": "10d0235",
       "note": "Issue #568. artifact_paths.plan anchors every identifier relativize does not resolve to the repo_root all its touching sessions share, so a home-relative spelling and a relative path that exists only in another checkout are both stamped with the touching session's repo. The pin is the two (A, path) projections for files that live in B; the controls (a relative path present in A stays (A, path), B's absolute path projects to B) are asserted in the case. A fix that leaves these two unresolved or checks the path against the anchoring checkout changes the witness and this entry goes stale."
+    },
+    {
+      "case": "agent-frontmatter-quotes-the-expert-name",
+      "failure_class": "invariant-falsified",
+      "witness_contains": "colon: ScannerError: mapping values are not allowed here",
+      "triaged_at_rev": "4a9a322",
+      "note": "Issue #693. pin.render_agent writes the manifest's display name into the frontmatter description as a bare YAML scalar, so a name with ': ' makes the frontmatter unparseable and a name with a newline declares frontmatter keys. The pin is the colon name failing to parse; quoting the description makes it round-trip and this entry goes stale."
     }
   ]
 }
